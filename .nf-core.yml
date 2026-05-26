@@ -1,0 +1,31 @@
+repository_type: pipeline
+
+nf_core_version: 4.0.2
+
+lint:
+  files_exist:
+    - conf/igenomes.config
+    - conf/igenomes_ignored.config
+
+template:
+  org: nf-core
+  name: gwasgeneassociationtesting
+  description: gwasgeneassociationtesting is designed to perform gene-based association
+    analyses from genome-wide association studies (GWAS) summary statistics in a fully
+    reproducible and transparent manner, thereby automating one of the key steps in
+    post-GWAS interpretation. The workflow covers GWAS data harmonization, different
+    SNP-to-gene mapping strategies,  the execution of gene-based tests, and the benchmarking
+    of mapping and statistical results. Importantly, gwasgeneassociationtesting bridges
+    the gap between population genomics and network medicine by translating SNP-level
+    associations to gene-level statistics, thereby enabling the application of gene-based
+    downstream analyses, such as those implemented in the diseasemodulediscovery nf-core
+    pipeline.
+  author: Lis Arend
+  version: 1.0.0dev
+  force: true
+  outdir: .
+  skip_features:
+    - igenomes
+    - fastqc
+    - gpu
+  is_nfcore: true
