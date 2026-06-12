@@ -3,11 +3,21 @@
     IMPORT MODULES / SUBWORKFLOWS / FUNCTIONS
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 */
-include { MULTIQC                } from '../modules/nf-core/multiqc/main'
-include { paramsSummaryMap       } from 'plugin/nf-schema'
-include { paramsSummaryMultiqc   } from '../subworkflows/nf-core/utils_nfcore_pipeline'
-include { softwareVersionsToYAML } from '../subworkflows/nf-core/utils_nfcore_pipeline'
-include { methodsDescriptionText } from '../subworkflows/local/utils_nfcore_gwasgeneassociationtesting_pipeline'
+
+include { NORMALIZE                   } from '../modules/local/normalize/main'
+include { POSITIONAL_MAPPING          } from '../modules/local/positional_mapping/main'
+include { EQTL_MAPPING                } from '../modules/local/eqtl_mapping/main'
+include { HIC_MAPPING                 } from '../modules/local/hic_mapping/main'
+include { MERGE                       } from '../modules/local/merge/main'
+include { MAGMA                       } from '../modules/local/magma/main'
+include { MEAN_SNP_PVALUE             } from '../modules/local/mean_snp_pvalue/main'
+include { GENERATE_MAPPING_MULTIQC    } from '../modules/local/generate_mapping_multiqc/main'
+include { GENERATE_GENE_SCORE_MULTIQC } from '../modules/local/generate_gene_score_multiqc/main'
+include { MULTIQC                     } from '../modules/nf-core/multiqc/main'
+include { paramsSummaryMap            } from 'plugin/nf-schema'
+include { paramsSummaryMultiqc        } from '../subworkflows/nf-core/utils_nfcore_pipeline'
+include { softwareVersionsToYAML      } from '../subworkflows/nf-core/utils_nfcore_pipeline'
+include { methodsDescriptionText      } from '../subworkflows/local/utils_nfcore_gwasgeneassociationtesting_pipeline'
 
 /*
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -18,7 +28,7 @@ include { methodsDescriptionText } from '../subworkflows/local/utils_nfcore_gwas
 workflow GWASGENEASSOCIATIONTESTING {
 
     take:
-    ch_samplesheet // channel: samplesheet read in from --input
+    ch_samplesheet           // channel: raw CSV row maps from splitCsv
     multiqc_config
     multiqc_logo
     multiqc_methods_description
@@ -26,50 +36,277 @@ workflow GWASGENEASSOCIATIONTESTING {
 
     main:
 
-    def ch_versions = channel.empty()
+    ch_versions = channel.empty()
+
+    // =========================================================================
+    // 1. PARSE SAMPLESHEET
+    //    Parse each CSV row into typed meta objects with MD5-based IDs for
+    //    deduplication across mapping strategies.
+    // =========================================================================
+
+    ch_raw_input = ch_samplesheet.map { row ->
+        def pheno       = row.gwas_phenocode?.toString()?.trim()
+        def num_samples = row.num_samples?.toString()?.trim()
+        def gwas_path   = row.gwas_file?.toString()?.trim()
+
+        if (!pheno || !gwas_path || !num_samples) {
+            error "FATAL: Row missing mandatory GWAS data (phenocode, file, or samples).\nOffending row: ${row}"
+        }
+
+        def gwas_file = file(gwas_path, checkIfExists: true)
+
+        // --- Positional ---
+        def pos_window_up   = row.pos_window_up?.toString()?.trim()
+        def pos_window_down = row.pos_window_down?.toString()?.trim()
+        def has_pos = pos_window_up && pos_window_down && pos_window_up != "" && pos_window_down != ""
+        def pos_id  = "SKIP_POS"
+        if (has_pos) {
+            pos_id = "pos_${"${pos_window_up}_${pos_window_down}".md5().substring(0, 6)}"
+        }
+
+        // --- eQTL ---
+        def has_eqtl_file = row.eqtl_tissue_file && row.eqtl_tissue_file.trim() != ""
+        def eqtl_id       = "SKIP_EQTL"
+        def eqtl_file     = []
+        def eqtl_base     = "SKIP_EQTL"
+        def pval = ""; def tss = ""
+        if (has_eqtl_file) {
+            eqtl_file = file(row.eqtl_tissue_file, checkIfExists: true)
+            eqtl_base = eqtl_file.simpleName
+            pval = row.eqtl_pval_thresh?.toString()?.trim() ?: ""
+            tss  = row.eqtl_tss_thresh?.toString()?.trim()  ?: ""
+            def eqtl_sig = [eqtl_file.simpleName, pval, tss].findAll { it }.join('_')
+            eqtl_id = "eqtl_${eqtl_sig.md5().substring(0, 6)}"
+        }
+
+        // --- Hi-C ---
+        def has_hic_file = row.hic_path && row.hic_path.trim() != ""
+        def hic_id   = "SKIP_HIC"
+        def hic_file = []
+        def hic_base = "SKIP_HIC"
+        def h_dist = ""; def h_score = ""; def h_up = ""; def h_down = ""; def h_res = ""
+        if (has_hic_file) {
+            hic_file = file(row.hic_path, checkIfExists: true)
+            hic_base = hic_file.baseName
+            h_dist  = row.hic_max_interaction_distance?.toString()?.trim() ?: ""
+            h_score = row.min_hic_score?.toString()?.trim()                ?: ""
+            h_up    = row.hic_promoter_upstream?.toString()?.trim()        ?: ""
+            h_down  = row.hic_promoter_downstream?.toString()?.trim()      ?: ""
+            h_res   = row.hic_resolution?.toString()?.trim()               ?: ""
+            def hic_sig = [hic_file.baseName, h_dist, h_score, h_up, h_down, h_res].findAll { it }.join('_')
+            hic_id = "hic_${hic_sig.md5().substring(0, 6)}"
+        }
+
+        def mapping_sig = "${pos_id}_${eqtl_id}_${hic_id}"
+        def mapping_id  = "merge_${mapping_sig.md5().substring(0, 6)}"
+        def magma_sig   = "${pheno}_${num_samples}_${mapping_id}"
+        def magma_id    = "magma_${magma_sig.md5().substring(0, 6)}"
+
+        return [
+            meta_normalize: [ id: "normalize_${pheno}", phenocode: pheno ],
+            meta_pos:       [ id: pos_id, up: has_pos ? pos_window_up : '0', down: has_pos ? pos_window_down : '0' ],
+            meta_eqtl:      [ id: eqtl_id, tissue: eqtl_base, pval: pval, tss: tss ],
+            meta_hic:       [ id: hic_id, hic: hic_base, dist: h_dist, score: h_score, up: h_up, down: h_down, res: h_res ],
+            meta_merge:     [ mapping_id: mapping_id, pos_id: pos_id, eqtl_id: eqtl_id, hic_id: hic_id ],
+            meta_magma:     [ id: magma_id, trait_id: pheno, mapping_id: mapping_id, num_samples: num_samples,
+                              pos_id: pos_id, pos_up: has_pos ? pos_window_up : '', pos_down: has_pos ? pos_window_down : '',
+                              eqtl_id: eqtl_id, eqtl_tissue: eqtl_base, eqtl_pval: pval, eqtl_tss: tss,
+                              hic_id: hic_id, hic_file: hic_base, hic_dist: h_dist, hic_score: h_score,
+                              hic_up: h_up, hic_down: h_down, hic_res: h_res ],
+            gwas_file: gwas_file,
+            eqtl_file: eqtl_file,
+            hic_file:  hic_file
+        ]
+    }
+
+    ch_normalize_params          = ch_raw_input.map { row -> tuple(row.meta_normalize, row.gwas_file) }.unique()
+    ch_positional_mapping_params = ch_raw_input.map { row -> row.meta_pos }.unique()
+    ch_eqtl_mapping_params       = ch_raw_input.map { row -> tuple(row.meta_eqtl, row.eqtl_file) }.unique()
+    ch_hic_mapping_params        = ch_raw_input.map { row -> tuple(row.meta_hic, row.hic_file) }.unique()
+    ch_merge_params              = ch_raw_input.map { row -> row.meta_merge }.unique()
+    ch_magma_params              = ch_raw_input.map { row -> row.meta_magma }.unique()
+
+    // =========================================================================
+    // MANIFEST FILES (written to outdir for downstream reference)
+    // =========================================================================
+
+    ch_positional_mapping_params
+        .filter { it.id != "SKIP_POS" }
+        .map { meta -> "${meta.id},${meta.up},${meta.down}" }
+        .collectFile(name: 'positional_mapping_manifest.csv', storeDir: "${params.outdir}/pos",
+                     newLine: true, sort: true, seed: "id,pos_window_up,pos_window_down")
+
+    ch_eqtl_mapping_params
+        .filter { meta, f -> meta.id != "SKIP_EQTL" }
+        .map { meta, f -> "${meta.id},${meta.tissue},${meta.pval},${meta.tss},${f.name}" }
+        .collectFile(name: 'eqtl_mapping_manifest.csv', storeDir: "${params.outdir}/eqtl",
+                     newLine: true, sort: true, seed: "id,tissue,pval,tss,original_eqtl_file")
+
+    ch_hic_mapping_params
+        .filter { meta, f -> meta.id != "SKIP_HIC" }
+        .map { meta, f -> "${meta.id},${meta.hic},${meta.dist},${meta.score},${meta.up},${meta.down},${meta.res},${f.name}" }
+        .collectFile(name: 'hic_mapping_manifest.csv', storeDir: "${params.outdir}/hic",
+                     newLine: true, sort: true,
+                     seed: "id,hic_file,hic_max_interaction_distance,min_hic_score,hic_promoter_upstream,hic_promoter_downstream,hic_resolution,original_hic_file")
+
+    ch_merge_params
+        .map { meta -> "${meta.mapping_id},${meta.pos_id},${meta.eqtl_id},${meta.hic_id}" }
+        .collectFile(name: 'merged_mappings_manifest.csv', storeDir: "${params.outdir}/merge",
+                     newLine: true, sort: true,
+                     seed: "mapping_id,positional_mapping_id,eqtl_mapping_id,hic_mapping_id")
+
+    ch_magma_manifest = ch_magma_params
+        .collect()
+        .map { rows -> buildMagmaManifest(rows) }
+        .collectFile(name: 'magma_analyses_manifest.csv', storeDir: "${params.outdir}/magma",
+                     newLine: true, sort: false)
+
+    // =========================================================================
+    // 2. PRE-PROCESSING & MAPPINGS
+    // =========================================================================
+
+    if (!params.bim_file || !params.gtf_file) {
+        error "FATAL: Both --bim_file and --gtf_file must be provided for positional and Hi-C mapping."
+    }
+
+    def bim_file = file(params.bim_file, checkIfExists: true)
+    def gtf_file = file(params.gtf_file, checkIfExists: true)
+
+    NORMALIZE(ch_normalize_params)
+    ch_versions = ch_versions.mix(NORMALIZE.out.versions.first())
+
+    // Positional mapping — only run for non-SKIP items
+    ch_positional_mapping_params.branch {
+        skip: it.id.startsWith("SKIP")
+        run:  true
+    }.set { pos_branches }
+
+    ch_pos_active = POSITIONAL_MAPPING(pos_branches.run, bim_file, gtf_file).positional_mapping_output
+    ch_versions   = ch_versions.mix(POSITIONAL_MAPPING.out.versions.first())
+    ch_pos_skip   = pos_branches.skip.map { meta -> tuple(meta, []) }
+    ch_pos_res    = ch_pos_active.mix(ch_pos_skip)
+
+    // eQTL mapping — only run for non-SKIP items
+    ch_eqtl_mapping_params.branch {
+        skip: it[0].id.startsWith("SKIP")
+        run:  true
+    }.set { eqtl_branches }
+
+    ch_eqtl_active = EQTL_MAPPING(eqtl_branches.run).eqtl_mapping_output
+    ch_versions    = ch_versions.mix(EQTL_MAPPING.out.versions.first())
+    ch_eqtl_skip   = eqtl_branches.skip.map { meta, f -> tuple(meta, []) }
+    ch_eqtl_res    = ch_eqtl_active.mix(ch_eqtl_skip)
+
+    // Hi-C mapping — only run for non-SKIP items
+    ch_hic_mapping_params.branch {
+        skip: it[0].id.startsWith("SKIP")
+        run:  true
+    }.set { hic_branches }
+
+    ch_hic_active = HIC_MAPPING(hic_branches.run, bim_file, gtf_file).hic_mapping_output
+    ch_versions   = ch_versions.mix(HIC_MAPPING.out.versions.first())
+    ch_hic_skip   = hic_branches.skip.map { meta, f -> tuple(meta, []) }
+    ch_hic_res    = ch_hic_active.mix(ch_hic_skip)
+
+    // =========================================================================
+    // 3. MERGE — join all three mapping outputs per unique mapping combination
+    // =========================================================================
+
+    ch_merge_input = ch_merge_params
+        .map { m -> [ m.pos_id, m ] }
+        .combine( ch_pos_res.map { m, f -> [ m.id, f ] }, by: 0 )
+        .map { id, m, p -> [ m.eqtl_id, m, p ] }
+        .combine( ch_eqtl_res.map { m, f -> [ m.id, f ] }, by: 0 )
+        .map { id, m, p, e -> [ m.hic_id, m, p, e ] }
+        .combine( ch_hic_res.map { m, f -> [ m.id, f ] }, by: 0 )
+        .map { id, m, p, e, h -> [ m, p, e, h ] }
+
+    MERGE(ch_merge_input)
+    ch_versions = ch_versions.mix(MERGE.out.versions.first())
+
+    // =========================================================================
+    // 4. GENE SCORING — run enabled methods on normalised GWAS + annotation
+    // =========================================================================
+
+    if (!params.run_magma && !params.run_mean_snp_pvalue) {
+        error "FATAL: At least one gene-scoring method must be enabled. Set --run_magma or --run_mean_snp_pvalue."
+    }
+
+    ch_scoring_input = ch_magma_params
+        .map { m -> [ m.trait_id, m ] }
+        .combine( NORMALIZE.out.norm_output.map { m, f -> [ m.phenocode, f ] }, by: 0 )
+        .map { id, m, gwas -> [ m.mapping_id, m, gwas ] }
+        .combine( MERGE.out.final_mapping_output.map { m, f -> [ m.mapping_id, f ] }, by: 0 )
+        .map { id, m, gwas, annot -> [ m, gwas, annot ] }
+
+    ch_gene_scores = channel.empty()
+
+    if (params.run_magma) {
+        ch_bfiles = channel.fromPath("${params.bfile_dir}/*.{bed,bim,fam}").collect()
+        MAGMA(ch_scoring_input, ch_bfiles)
+        ch_versions   = ch_versions.mix(MAGMA.out.versions.first())
+        ch_gene_scores = ch_gene_scores.mix(MAGMA.out.genes_out)
+    }
+
+    if (params.run_mean_snp_pvalue) {
+        ch_baseline_input = ch_scoring_input.map { meta, pval, annot ->
+            [ meta + [id: meta.id.replace('magma_', 'baseline_')], pval, annot ]
+        }
+        MEAN_SNP_PVALUE(ch_baseline_input)
+        ch_versions    = ch_versions.mix(MEAN_SNP_PVALUE.out.versions.first())
+        ch_gene_scores = ch_gene_scores.mix(MEAN_SNP_PVALUE.out.genes_out)
+    }
+
+    // =========================================================================
+    // 5. MULTIQC DATA GENERATION
+    // =========================================================================
+
+    ch_all_annot_files = MERGE.out.final_mapping_output
+        .map { meta, annot -> annot }
+        .collect()
+
+    GENERATE_MAPPING_MULTIQC(ch_all_annot_files, ch_magma_manifest.collect())
+    ch_versions = ch_versions.mix(GENERATE_MAPPING_MULTIQC.out.versions.first())
+
+    ch_gene_scores_by_trait = ch_gene_scores
+        .map { meta, genes_out ->
+            def trait_id = meta.trait_id ?: meta.id
+            [ [id: trait_id], genes_out ]
+        }
+        .groupTuple()
+
+    GENERATE_GENE_SCORE_MULTIQC(ch_gene_scores_by_trait, ch_magma_manifest.collect())
+    ch_versions = ch_versions.mix(GENERATE_GENE_SCORE_MULTIQC.out.versions.first())
+
+    // =========================================================================
+    // 6. MULTIQC REPORT (nf-core module)
+    // =========================================================================
+
     def ch_multiqc_files = channel.empty()
+    ch_multiqc_files = ch_multiqc_files.mix(GENERATE_MAPPING_MULTIQC.out.mapping_mqc_files.flatten())
+    ch_multiqc_files = ch_multiqc_files.mix(
+        GENERATE_GENE_SCORE_MULTIQC.out.gene_score_mqc_files.map { meta, files -> files }.flatten()
+    )
 
-    //
-    // Collate and save software versions
-    //
-    def topic_versions = channel.topic("versions")
-        .distinct()
-        .branch { entry ->
-            versions_file: entry instanceof Path
-            versions_tuple: true
-        }
-
-    def topic_versions_string = topic_versions.versions_tuple
-        .map { process, tool, version ->
-            [ process[process.lastIndexOf(':')+1..-1], "  ${tool}: ${version}" ]
-        }
-        .groupTuple(by:0)
-        .map { process, tool_versions ->
-            tool_versions.unique().sort()
-            "${process}:\n${tool_versions.join('\n')}"
-        }
-
-    def ch_collated_versions = softwareVersionsToYAML(ch_versions.mix(topic_versions.versions_file))
-        .mix(topic_versions_string)
+    def ch_collated_versions = softwareVersionsToYAML(ch_versions)
         .collectFile(
-            storeDir: "${outdir}/pipeline_info",
-            name: 'nf_core_'  +  'gwasgeneassociationtesting_software_'  + 'mqc_'  + 'versions.yml',
-            sort: true,
-            newLine: true
+            storeDir: "${params.outdir}/pipeline_info",
+            name:     'nf_core_gwasgeneassociationtesting_software_mqc_versions.yml',
+            sort:     true,
+            newLine:  true
         )
-
-    //
-    // MODULE: MultiQC
-    //
     ch_multiqc_files = ch_multiqc_files.mix(ch_collated_versions)
+
     def ch_summary_params = paramsSummaryMap(workflow, parameters_schema: "nextflow_schema.json")
     def ch_workflow_summary = channel.value(paramsSummaryMultiqc(ch_summary_params))
     ch_multiqc_files = ch_multiqc_files.mix(ch_workflow_summary.collectFile(name: 'workflow_summary_mqc.yaml'))
+
     def ch_multiqc_custom_methods_description = multiqc_methods_description
         ? file(multiqc_methods_description, checkIfExists: true)
         : file("${projectDir}/assets/methods_description_template.yml", checkIfExists: true)
     def ch_methods_description = channel.value(methodsDescriptionText(ch_multiqc_custom_methods_description))
     ch_multiqc_files = ch_multiqc_files.mix(ch_methods_description.collectFile(name: 'methods_description_mqc.yaml', sort: true))
+
     MULTIQC(
         ch_multiqc_files.flatten().collect().map { files ->
             [
@@ -84,8 +321,37 @@ workflow GWASGENEASSOCIATIONTESTING {
             ]
         }
     )
-    emit:multiqc_report = MULTIQC.out.report.map { _meta, report -> [report] }.toList() // channel: /path/to/multiqc_report.html
-    versions       = ch_versions                 // channel: [ path(versions.yml) ]
+    ch_versions = ch_versions.mix(MULTIQC.out.versions)
+
+    emit:
+    multiqc_report = MULTIQC.out.report.map { _meta, report -> [report] }.toList()
+    gene_scores    = ch_gene_scores
+    mappings       = MERGE.out.final_mapping_output
+    versions       = ch_versions
+}
+
+/*
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    FUNCTIONS
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+*/
+
+// Build the dynamic MAGMA manifest CSV, keeping only columns that have at least
+// one non-empty, non-SKIP value across all rows.
+def buildMagmaManifest(rows) {
+    def headers = ["id", "trait_id", "num_samples", "mapping_id",
+                   "pos_up", "pos_down",
+                   "eqtl_tissue", "eqtl_pval", "eqtl_tss",
+                   "hic_file", "hic_dist", "hic_score", "hic_up", "hic_down", "hic_res"]
+    def active = headers.findAll { h -> rows.any { r -> isValidManifestValue(r[h]) } }
+    def lines  = [active.join(',')] + rows.collect { r ->
+        active.collect { h -> isValidManifestValue(r[h]) ? r[h] : '' }.join(',')
+    }
+    return lines.join('\n')
+}
+
+def isValidManifestValue(v) {
+    v != null && v.toString().trim() != '' && v != 'NONE' && !v.toString().startsWith('SKIP_')
 }
 
 /*

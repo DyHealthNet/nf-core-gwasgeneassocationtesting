@@ -65,6 +65,17 @@ nextflow run nf-core/gwasgeneassociationtesting \
    --outdir <OUTDIR>
 ```
 
+Example:
+
+```bash
+nextflow run . \
+    -profile conda,slurm \
+    --input assets/samplesheet_short.csv \
+    --outdir results \
+    -resume \
+    -c 'custom_nextflow.config'
+```
+
 > [!WARNING]
 > Please provide pipeline parameters via the CLI or Nextflow `-params-file` option. Custom config files including those provided by the `-c` Nextflow option can be used to provide any configuration _**except for parameters**_; see [docs](https://nf-co.re/docs/running/run-pipelines#using-parameter-files).
 

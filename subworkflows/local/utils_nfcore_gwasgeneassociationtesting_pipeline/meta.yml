@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/nf-core/modules/master/subworkflows/yaml-schema.json
+name: "pipeline_initialisation"
+description: nf-core utility subworkflow for the gwasgeneassociationtesting pipeline
+keywords:
+  - utility
+  - pipeline
+  - initialisation
+  - completion
+components:
+  - utils_nfschema_plugin
+  - utils_nfcore_pipeline
+  - utils_nextflow_pipeline
+  - completionemail
+  - completionsummary
+input: []
+output: []
+authors:
+  - "@lsima"
+maintainers:
+  - "@lsima"

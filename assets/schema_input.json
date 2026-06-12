@@ -7,27 +7,74 @@
     "items": {
         "type": "object",
         "properties": {
-            "sample": {
+            "gwas_phenocode": {
                 "type": "string",
                 "pattern": "^\\S+$",
-                "errorMessage": "Sample name must be provided and cannot contain spaces",
+                "errorMessage": "Phenotype code must be provided and cannot contain spaces",
                 "meta": ["id"]
             },
-            "fastq_1": {
+            "gwas_file": {
                 "type": "string",
                 "format": "file-path",
                 "exists": true,
-                "pattern": "^([\\S\\s]*\\/)?[^\\s\\/]+\\.f(ast)?q\\.gz$",
-                "errorMessage": "FastQ file for reads 1 must be provided, cannot contain spaces and must have extension '.fq.gz' or '.fastq.gz'"
+                "errorMessage": "GWAS summary statistics file must be provided and must exist"
             },
-            "fastq_2": {
+            "num_samples": {
+                "type": "integer",
+                "minimum": 1,
+                "errorMessage": "num_samples must be a positive integer"
+            },
+            "pos_window_up": {
+                "type": "integer",
+                "minimum": 0,
+                "errorMessage": "pos_window_up must be a non-negative integer"
+            },
+            "pos_window_down": {
+                "type": "integer",
+                "minimum": 0,
+                "errorMessage": "pos_window_down must be a non-negative integer"
+            },
+            "eqtl_tissue_file": {
                 "type": "string",
-                "format": "file-path",
-                "exists": true,
-                "pattern": "^([\\S\\s]*\\/)?[^\\s\\/]+\\.f(ast)?q\\.gz$",
-                "errorMessage": "FastQ file for reads 2 cannot contain spaces and must have extension '.fq.gz' or '.fastq.gz'"
+                "errorMessage": "eQTL tissue file path must be a string"
+            },
+            "eqtl_pval_thresh": {
+                "type": "number",
+                "errorMessage": "eqtl_pval_thresh must be a number"
+            },
+            "eqtl_tss_thresh": {
+                "type": "integer",
+                "errorMessage": "eqtl_tss_thresh must be an integer"
+            },
+            "hic_path": {
+                "type": "string",
+                "errorMessage": "Hi-C file path must be a string"
+            },
+            "hic_max_interaction_distance": {
+                "type": "integer",
+                "minimum": 0,
+                "errorMessage": "hic_max_interaction_distance must be a non-negative integer"
+            },
+            "min_hic_score": {
+                "type": "number",
+                "errorMessage": "min_hic_score must be a number"
+            },
+            "hic_promoter_upstream": {
+                "type": "integer",
+                "minimum": 0,
+                "errorMessage": "hic_promoter_upstream must be a non-negative integer"
+            },
+            "hic_promoter_downstream": {
+                "type": "integer",
+                "minimum": 0,
+                "errorMessage": "hic_promoter_downstream must be a non-negative integer"
+            },
+            "hic_resolution": {
+                "type": "integer",
+                "minimum": 1,
+                "errorMessage": "hic_resolution must be a positive integer"
             }
         },
-        "required": ["sample", "fastq_1"]
+        "required": ["gwas_phenocode", "gwas_file", "num_samples"]
     }
 }

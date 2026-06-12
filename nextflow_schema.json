@@ -91,6 +91,165 @@
                 }
             }
         },
+        "pipeline_options": {
+            "title": "Pipeline options",
+            "type": "object",
+            "fa_icon": "fas fa-dna",
+            "description": "Options specific to the GWAS gene association testing pipeline.",
+            "properties": {
+                "bim_file": {
+                    "type": "string",
+                    "format": "file-path",
+                    "exists": true,
+                    "description": "Path to PLINK BIM file for the reference panel (e.g. 1000 Genomes EUR).",
+                    "fa_icon": "fas fa-file"
+                },
+                "gtf_file": {
+                    "type": "string",
+                    "format": "file-path",
+                    "exists": true,
+                    "description": "Path to GENCODE GTF gene annotation file.",
+                    "fa_icon": "fas fa-file"
+                },
+                "bfile_dir": {
+                    "type": "string",
+                    "format": "directory-path",
+                    "description": "Directory containing PLINK bfiles (.bed/.bim/.fam) for MAGMA.",
+                    "fa_icon": "fas fa-folder"
+                },
+                "normalize_max_workers": {
+                    "type": "integer",
+                    "default": 1,
+                    "minimum": 1,
+                    "description": "Number of parallel workers for GWAS normalisation.",
+                    "fa_icon": "fas fa-cogs",
+                    "hidden": true
+                },
+                "chr_col": {
+                    "type": "integer",
+                    "description": "0-based column index for chromosome in the GWAS file.",
+                    "fa_icon": "fas fa-list-ol"
+                },
+                "pos_col": {
+                    "type": "integer",
+                    "description": "0-based column index for base-pair position in the GWAS file.",
+                    "fa_icon": "fas fa-list-ol"
+                },
+                "ref_col": {
+                    "type": "integer",
+                    "description": "0-based column index for reference allele in the GWAS file.",
+                    "fa_icon": "fas fa-list-ol"
+                },
+                "alt_col": {
+                    "type": "integer",
+                    "description": "0-based column index for alternative allele in the GWAS file.",
+                    "fa_icon": "fas fa-list-ol"
+                },
+                "norm_pval_col": {
+                    "type": "integer",
+                    "description": "0-based column index for p-value in the GWAS file.",
+                    "fa_icon": "fas fa-list-ol"
+                },
+                "sep": {
+                    "type": "string",
+                    "default": "\\t",
+                    "description": "Field separator used in the GWAS file.",
+                    "fa_icon": "fas fa-columns",
+                    "hidden": true
+                },
+                "gene_id_col": {
+                    "type": "integer",
+                    "description": "0-based column index for gene ID in eQTL files.",
+                    "fa_icon": "fas fa-list-ol",
+                    "hidden": true
+                },
+                "var_id_col": {
+                    "type": "integer",
+                    "description": "0-based column index for variant ID in eQTL files.",
+                    "fa_icon": "fas fa-list-ol",
+                    "hidden": true
+                },
+                "eqtl_pval_col": {
+                    "type": "integer",
+                    "description": "0-based column index for p-value in eQTL files.",
+                    "fa_icon": "fas fa-list-ol",
+                    "hidden": true
+                },
+                "tss_dist_col": {
+                    "type": "integer",
+                    "description": "0-based column index for TSS distance in eQTL files.",
+                    "fa_icon": "fas fa-list-ol",
+                    "hidden": true
+                },
+                "hic_chrom1_col": {
+                    "type": "integer",
+                    "default": 0,
+                    "description": "0-based column index for chrom1 in Hi-C BEDPE files.",
+                    "fa_icon": "fas fa-list-ol",
+                    "hidden": true
+                },
+                "hic_start1_col": {
+                    "type": "integer",
+                    "default": 1,
+                    "description": "0-based column index for start1 in Hi-C BEDPE files.",
+                    "fa_icon": "fas fa-list-ol",
+                    "hidden": true
+                },
+                "hic_end1_col": {
+                    "type": "integer",
+                    "default": 2,
+                    "description": "0-based column index for end1 in Hi-C BEDPE files.",
+                    "fa_icon": "fas fa-list-ol",
+                    "hidden": true
+                },
+                "hic_chrom2_col": {
+                    "type": "integer",
+                    "default": 3,
+                    "description": "0-based column index for chrom2 in Hi-C BEDPE files.",
+                    "fa_icon": "fas fa-list-ol",
+                    "hidden": true
+                },
+                "hic_start2_col": {
+                    "type": "integer",
+                    "default": 4,
+                    "description": "0-based column index for start2 in Hi-C BEDPE files.",
+                    "fa_icon": "fas fa-list-ol",
+                    "hidden": true
+                },
+                "hic_end2_col": {
+                    "type": "integer",
+                    "default": 5,
+                    "description": "0-based column index for end2 in Hi-C BEDPE files.",
+                    "fa_icon": "fas fa-list-ol",
+                    "hidden": true
+                },
+                "hic_score_col": {
+                    "type": "integer",
+                    "description": "0-based column index for score in Hi-C BEDPE files. Leave unset if no score column.",
+                    "fa_icon": "fas fa-list-ol",
+                    "hidden": true
+                },
+                "magma_num_workers": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Number of parallel batches for MAGMA gene-based tests. Defaults to task.cpus.",
+                    "fa_icon": "fas fa-cogs",
+                    "hidden": true
+                },
+                "run_magma": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Run MAGMA gene-based association test.",
+                    "fa_icon": "fas fa-play"
+                },
+                "run_mean_snp_pvalue": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Run mean SNP p-value baseline gene-scoring method.",
+                    "fa_icon": "fas fa-play"
+                }
+            }
+        },
         "generic_options": {
             "title": "Generic options",
             "type": "object",
@@ -197,6 +356,9 @@
     "allOf": [
         {
             "$ref": "#/$defs/input_output_options"
+        },
+        {
+            "$ref": "#/$defs/pipeline_options"
         },
         {
             "$ref": "#/$defs/institutional_config_options"
