@@ -242,11 +242,102 @@
                     "description": "Run MAGMA gene-based association test.",
                     "fa_icon": "fas fa-play"
                 },
-                "run_mean_snp_pvalue": {
+                "run_mean_snp_pvalue_baseline": {
                     "type": "boolean",
                     "default": false,
                     "description": "Run mean SNP p-value baseline gene-scoring method.",
                     "fa_icon": "fas fa-play"
+                },
+                "run_pascalx": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Run PascalX gene scoring (LD-aware aggregation of SNP p-values).",
+                    "fa_icon": "fas fa-play"
+                },
+                "run_mbat_combo": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Run the mBAT-combo (GCTA) gene-based association test.",
+                    "fa_icon": "fas fa-play"
+                },
+                "pascalx_refpanel_dir": {
+                    "type": "string",
+                    "format": "directory-path",
+                    "description": "Directory with a prebuilt PascalX reference panel. Built from bfile_dir when unset.",
+                    "fa_icon": "fas fa-folder-open",
+                    "hidden": true
+                },
+                "pascalx_maf": {
+                    "type": "number",
+                    "default": 0.05,
+                    "description": "Minor allele frequency cutoff used by PascalX.",
+                    "fa_icon": "fas fa-filter",
+                    "hidden": true
+                },
+                "pascalx_varcutoff": {
+                    "type": "number",
+                    "default": 0.99,
+                    "description": "Variance cutoff for the LD approximation in PascalX.",
+                    "fa_icon": "fas fa-filter",
+                    "hidden": true
+                },
+                "mbat_prop": {
+                    "type": "number",
+                    "default": 0.9,
+                    "description": "Proportion of eigenvalue variance retained in the mBAT truncated-eigendecomposition.",
+                    "fa_icon": "fas fa-percent",
+                    "hidden": true
+                },
+                "mbat_fastbat_max_entries": {
+                    "type": "integer",
+                    "default": 80000,
+                    "minimum": 1,
+                    "description": "Maximum total SNP-set pair entries per GCTA fastBAT chunk. GCTA fastBAT allocates an LD matrix of n_entries^2 * 8 bytes where n_entries is the count of (SNP, gene-set) pairs in the BED. At 80K entries the LD matrix is ~51 GB, well within the 200 GB job ceiling.",
+                    "fa_icon": "fas fa-memory",
+                    "hidden": true
+                },
+                "ma_effect_allele_col": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "1-based effect allele (A1) column in the raw GWAS, for the mBAT-combo .ma input.",
+                    "fa_icon": "fas fa-list-ol",
+                    "hidden": true
+                },
+                "ma_other_allele_col": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "1-based other allele (A2) column in the raw GWAS, for the mBAT-combo .ma input.",
+                    "fa_icon": "fas fa-list-ol",
+                    "hidden": true
+                },
+                "ma_freq_col": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "1-based effect-allele frequency column in the raw GWAS, for the mBAT-combo .ma input.",
+                    "fa_icon": "fas fa-list-ol",
+                    "hidden": true
+                },
+                "ma_beta_col": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "1-based effect size (beta) column in the raw GWAS, for the mBAT-combo .ma input.",
+                    "fa_icon": "fas fa-list-ol",
+                    "hidden": true
+                },
+                "ma_se_col": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "1-based standard error column in the raw GWAS, for the mBAT-combo .ma input.",
+                    "fa_icon": "fas fa-list-ol",
+                    "hidden": true
+                },
+                "summary_top_n": {
+                    "type": "integer",
+                    "default": 50,
+                    "minimum": 1,
+                    "description": "Number of top genes listed in each per-method gene-score summary file.",
+                    "fa_icon": "fas fa-sort-amount-down",
+                    "hidden": true
                 }
             }
         },

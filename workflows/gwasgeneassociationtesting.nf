@@ -11,6 +11,11 @@ include { HIC_MAPPING                 } from '../modules/local/hic_mapping/main'
 include { MERGE                       } from '../modules/local/merge/main'
 include { MAGMA                       } from '../modules/local/magma/main'
 include { MEAN_SNP_PVALUE             } from '../modules/local/mean_snp_pvalue/main'
+include { PREPARE_GENE_ANNOTATION     } from '../modules/local/prepare_gene_annotation/main'
+include { BUILD_PASCALX_REFPANEL      } from '../modules/local/build_pascalx_refpanel/main'
+include { PASCALX                     } from '../modules/local/pascalx/main'
+include { MBAT_COMBO                  } from '../modules/local/mbat_combo/main'
+include { SUMMARIZE_GENE_SCORES       } from '../modules/local/summarize_gene_scores/main'
 include { GENERATE_MAPPING_MULTIQC    } from '../modules/local/generate_mapping_multiqc/main'
 include { GENERATE_GENE_SCORE_MULTIQC } from '../modules/local/generate_gene_score_multiqc/main'
 include { MULTIQC                     } from '../modules/nf-core/multiqc/main'
@@ -228,8 +233,8 @@ workflow GWASGENEASSOCIATIONTESTING {
     // 4. GENE SCORING — run enabled methods on normalised GWAS + annotation
     // =========================================================================
 
-    if (!params.run_magma && !params.run_mean_snp_pvalue) {
-        error "FATAL: At least one gene-scoring method must be enabled. Set --run_magma or --run_mean_snp_pvalue."
+    if (!params.run_magma && !params.run_mean_snp_pvalue_baseline && !params.run_pascalx && !params.run_mbat_combo) {
+        error "FATAL: At least one gene-scoring method must be enabled. Set --run_magma, --run_mean_snp_pvalue_baseline, --run_pascalx or --run_mbat_combo."
     }
 
     ch_scoring_input = ch_magma_params
@@ -241,6 +246,7 @@ workflow GWASGENEASSOCIATIONTESTING {
 
     ch_gene_scores = channel.empty()
 
+    // MAGMA
     if (params.run_magma) {
         ch_bfiles = channel.fromPath("${params.bfile_dir}/*.{bed,bim,fam}").collect()
         MAGMA(ch_scoring_input, ch_bfiles)
@@ -248,7 +254,8 @@ workflow GWASGENEASSOCIATIONTESTING {
         ch_gene_scores = ch_gene_scores.mix(MAGMA.out.genes_out)
     }
 
-    if (params.run_mean_snp_pvalue) {
+    // Mean SNP p-value baseline
+    if (params.run_mean_snp_pvalue_baseline) {
         ch_baseline_input = ch_scoring_input.map { meta, pval, annot ->
             [ meta + [id: meta.id.replace('magma_', 'baseline_')], pval, annot ]
         }
@@ -256,6 +263,71 @@ workflow GWASGENEASSOCIATIONTESTING {
         ch_versions    = ch_versions.mix(MEAN_SNP_PVALUE.out.versions.first())
         ch_gene_scores = ch_gene_scores.mix(MEAN_SNP_PVALUE.out.genes_out)
     }
+
+    // -------------------------------------------------------------------------
+    // PascalX and mBAT-combo do their own (window based) SNP-to-gene assignment,
+    // so they run once per trait on the GWAS rather than per mapping combination
+    // and do not consume the merged .annot file. Both need a gene annotation
+    // derived from the GTF.
+    // -------------------------------------------------------------------------
+
+    // Unique (trait, num_samples, raw GWAS file) per trait.
+    ch_trait_raw = ch_raw_input
+        .map { row -> tuple(row.meta_normalize.phenocode, row.meta_magma.num_samples, row.gwas_file) }
+        .unique()
+
+    if (params.run_pascalx || params.run_mbat_combo) {
+        PREPARE_GENE_ANNOTATION(gtf_file)
+        ch_versions        = ch_versions.mix(PREPARE_GENE_ANNOTATION.out.versions)
+        // .first() turns the single-item queue into a value channel so it
+        // broadcasts to every per-trait scoring task.
+        ch_gene_annotation = PREPARE_GENE_ANNOTATION.out.annotation.first()
+    }
+
+    // PascalX
+    if (params.run_pascalx) {
+        if (params.pascalx_refpanel_dir) {
+            ch_pascalx_panel = channel.fromPath(params.pascalx_refpanel_dir, type: 'dir', checkIfExists: true).first()
+        }
+        else {
+            ch_pascalx_bfiles = channel.fromPath("${params.bfile_dir}/*.{bed,bim,fam}").collect()
+            BUILD_PASCALX_REFPANEL(ch_pascalx_bfiles)
+            ch_versions      = ch_versions.mix(BUILD_PASCALX_REFPANEL.out.versions)
+            ch_pascalx_panel = BUILD_PASCALX_REFPANEL.out.refpanel.first()
+        }
+
+        // Score the pipeline's SNP-to-gene mapping (positional + eQTL + Hi-C),
+        // like MAGMA: one run per (trait x mapping combination).
+        ch_pascalx_input = ch_scoring_input.map { meta, pval, annot ->
+            [ meta + [ id: meta.id.replace('magma_', 'pascalx_') ], pval, annot ]
+        }
+
+        PASCALX(ch_pascalx_input, ch_pascalx_panel, ch_gene_annotation)
+        ch_versions    = ch_versions.mix(PASCALX.out.versions.first())
+        ch_gene_scores = ch_gene_scores.mix(PASCALX.out.genes_out)
+    }
+
+    // mBAT-combo
+    if (params.run_mbat_combo) {
+        ch_mbat_bfiles = channel.fromPath("${params.bfile_dir}/*.{bed,bim,fam}").collect()
+
+        // Score the pipeline's .annot mapping (pos+eQTL+Hi-C): one run per
+        // (trait x mapping), from the raw GWAS (for effect sizes) + the .annot.
+        ch_mbat_input = ch_magma_params
+            .map { m -> [ m.trait_id, m ] }
+            .combine( ch_trait_raw.map { trait, _n, raw -> [ trait, raw ] }, by: 0 )
+            .map { _trait, m, raw -> [ m.mapping_id, m, raw ] }
+            .combine( MERGE.out.final_mapping_output.map { mm, f -> [ mm.mapping_id, f ] }, by: 0 )
+            .map { _id, m, raw, annot -> [ m + [ id: m.id.replace('magma_', 'mbat_') ], raw, annot ] }
+
+        MBAT_COMBO(ch_mbat_input, ch_mbat_bfiles, ch_gene_annotation)
+        ch_versions    = ch_versions.mix(MBAT_COMBO.out.versions.first())
+        ch_gene_scores = ch_gene_scores.mix(MBAT_COMBO.out.genes_out)
+    }
+
+    // Per-method summary file (top genes + headline statistics) for every result.
+    SUMMARIZE_GENE_SCORES(ch_gene_scores)
+    ch_versions = ch_versions.mix(SUMMARIZE_GENE_SCORES.out.versions.first())
 
     // =========================================================================
     // 5. MULTIQC DATA GENERATION
