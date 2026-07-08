@@ -10,3 +10,14 @@ null/
 .lineage/
 .claude/
 CLAUDE.md
+
+# Local manual-test outputs and scratch artifacts (not part of the pipeline)
+results_manual_test/
+*.sbatch
+slurm-*.out
+*_[0-9]*.out
+*_[0-9]*.err
+bin/mbat_*.ma
+bin/mbat_*.log
+bin/mbat_*.badsnps
+bin/sets.txt
