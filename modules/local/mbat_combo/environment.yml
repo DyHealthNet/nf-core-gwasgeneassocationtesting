@@ -1,0 +1,15 @@
+---
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - gcta>=1.94.1
+  - pandas>=2.2
+  - numpy>=2.0
+  - scipy>=1.9
+  # R stack for the mapping-mode fork (authors' mBAT + ACAT functions)
+  - r-base>=4.2
+  - r-data.table
+  - r-dplyr
+  - r-bedmatrix
+  - r-optparse
