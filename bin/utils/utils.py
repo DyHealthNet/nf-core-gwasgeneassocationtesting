@@ -5,6 +5,76 @@ import pandas as pd
 import yaml
 import numpy as np
 
+# Human-readable labels for the gene-scoring tools. Gene-score result files are
+# named ``<tool>_<hash>.genes.out`` where ``<hash>`` is shared across tools for a
+# given (trait x mapping) combination, so the tool can be recovered from the
+# filename prefix.
+TOOL_LABELS = {
+    'magma': 'MAGMA',
+    'baseline': 'Mean-SNP-p baseline',
+    'pascalx': 'PascalX',
+    'mbat': 'mBAT-combo',
+}
+
+# SNP-p-value aggregation baselines. Several can be enabled at once
+# (params.baseline_methods), and each is reported as its own tool named
+# ``baseline-<method>``. Mirrors METHODS in bin/mean_snp_pvalue.py.
+BASELINE_METHOD_LABELS = {
+    'meanchi2': 'Baseline mean-chi2',
+    'fisher':   'Baseline Fisher',
+    'minp':     'Baseline min-p (Sidak)',
+    'meanp':    'Baseline mean-p',
+}
+
+
+def tool_label(tool: str) -> str:
+    """Human-readable label for a gene-scoring tool id (the filename prefix)."""
+    name = str(tool)
+    if name.startswith('baseline-'):
+        method = name[len('baseline-'):]
+        return BASELINE_METHOD_LABELS.get(method, f'Baseline {method}')
+    return TOOL_LABELS.get(name, name)
+
+
+def split_tool_id(name: str):
+    """Split a gene-score result id ``<tool>_<hash>`` into (tool, hash).
+
+    Returns (None, name) if the name has no underscore.
+    """
+    if '_' in name:
+        tool, hash_part = name.split('_', 1)
+        return tool, hash_part
+    return None, name
+
+
+def build_strategy_name(metadata: Dict) -> str:
+    """Build a human-readable mapping-strategy label from manifest metadata.
+
+    Robust to columns being absent from the manifest (buildMagmaManifest only
+    keeps columns that have at least one non-empty value across all rows).
+    """
+    parts = []
+    pos_up, pos_down = metadata.get('pos_up'), metadata.get('pos_down')
+    if pd.notna(pos_up) and pd.notna(pos_down):
+        parts.append(f"U{int(pos_up / 1000)}D{int(pos_down / 1000)}")
+    eqtl_tissue = metadata.get('eqtl_tissue')
+    if pd.notna(eqtl_tissue):
+        parts.append(f"EQTL_{eqtl_tissue}")
+    hic_file = metadata.get('hic_file')
+    if pd.notna(hic_file):
+        hic_up = metadata.get('hic_up')
+        hic_down = metadata.get('hic_down')
+        hic_up = int(hic_up / 1000) if pd.notna(hic_up) else 0
+        hic_down = int(hic_down / 1000) if pd.notna(hic_down) else 0
+        clean = str(hic_file).replace('_hic', '').replace('hic_', '')
+        parts.append(f"HIC_U{hic_up}D{hic_down}_{clean}")
+    tom_expr = metadata.get('tom_expr')
+    if pd.notna(tom_expr):
+        parts.append(f"TOM_{tom_expr}")
+    display = '_'.join(parts).replace('_', ' ').strip()
+    return display or 'unmapped'
+
+
 def string_replace_multiple(s: str, substrings: list, replacement: str = '') -> str:
     """Replace multiple substrings in a string with a single replacement."""
     for substr in substrings:
@@ -28,10 +98,22 @@ def write_yaml(data: Union[Dict, List[Dict], None], filenames: Union[str, List[s
     return filenames
 
 def map_gene_symbols(gene_ids: List[str]) -> Dict[str, Optional[str]]:
-    """Map a gene ID to its gene symbol using mygene."""
-    import mygene
-    mg = mygene.MyGeneInfo()
-    query_results = mg.querymany(gene_ids, scopes='ensembl.gene', fields='symbol', species='human', as_dataframe=True)
+    """Map a gene ID to its gene symbol using mygene.
+
+    Never raises: if the lookup fails (no network, unknown ids, missing 'symbol'
+    column in the response) every id simply maps to None so the caller can fall
+    back to raw gene ids rather than aborting the whole report.
+    """
+    try:
+        import mygene
+        mg = mygene.MyGeneInfo()
+        query_results = mg.querymany(gene_ids, scopes='ensembl.gene', fields='symbol', species='human', as_dataframe=True)
+    except Exception as e:
+        print(f"  Warning: gene-symbol lookup failed ({e}); using raw gene ids")
+        return {gene_id: None for gene_id in gene_ids}
+    if 'symbol' not in getattr(query_results, 'columns', []):
+        print("  Warning: gene-symbol lookup returned no 'symbol' column; using raw gene ids")
+        return {gene_id: None for gene_id in gene_ids}
     gene_symbol_map = {}
     for gene_id in gene_ids:
         if gene_id in query_results.index:
@@ -46,30 +128,55 @@ def map_gene_symbols(gene_ids: List[str]) -> Dict[str, Optional[str]]:
             gene_symbol_map[gene_id] = None
     return gene_symbol_map
 
-def merge_manifest_metadata(data: Dict[str, pd.DataFrame], manifest_path: Path, id_key: str) -> Dict[str, Dict]:
-    """Merge manifest metadata into gene scores dataframes."""
+def merge_manifest_metadata(data: Dict[str, pd.DataFrame], manifest_path: Path, id_key: str,
+                            report_type: Optional[str] = None) -> Dict[str, Dict]:
+    """Merge manifest metadata into gene-score / mapping dataframes.
+
+    ``id_key`` is the manifest column used for matching:
+      * ``'mapping_id'`` for annotation (.annot) files, matched directly.
+      * ``'id'`` for gene-score files. Those files are named ``<tool>_<hash>``
+        while the manifest id column is ``magma_<hash>``, so we match on the
+        shared ``<hash>`` suffix and record which tool produced the file.
+
+    ``report_type`` controls the ``display_name`` used as the MultiQC sample
+    label: for ``'by_mapping'`` reports (mapping fixed, tools compared) the label
+    is the tool name; otherwise it is the mapping-strategy label.
+    """
     manifest_df = pd.read_csv(manifest_path)
+    manifest_df['__hash'] = manifest_df['id'].astype(str).apply(lambda v: split_tool_id(v)[1]) \
+        if 'id' in manifest_df.columns else None
 
     print('data keys:', list(data.keys()))
     data_with_metadata = {}
     for name, df in data.items():
-        if id_key not in manifest_df.columns:
-            continue
-        manifest_row = manifest_df[manifest_df[id_key] == name]
+        tool = None
+        if id_key == 'id':
+            tool, hash_part = split_tool_id(name)
+            manifest_row = manifest_df[manifest_df['__hash'] == hash_part]
+        else:
+            if id_key not in manifest_df.columns:
+                continue
+            manifest_row = manifest_df[manifest_df[id_key] == name]
+
         if manifest_row.empty:
+            print(f"  Warning: no manifest row found for '{name}' (id_key={id_key}); skipping")
             continue
+
         metadata = manifest_row.iloc[0].to_dict()
-        display_name = []
-        if not np.isnan(metadata['pos_up']) and not np.isnan(metadata['pos_down']):
-            display_name.append(f"U{int(metadata['pos_up']/1000)}D{int(metadata['pos_down']/1000)}")
-        if 'eqtl_tissue' in metadata and pd.notna(metadata['eqtl_tissue']):
-            display_name.append(f"EQTL_{metadata['eqtl_tissue']}")
-        if 'hic_file' in metadata and pd.notna(metadata['hic_file']):
-            display_name.append(f"HIC_U{int(metadata['hic_up']/1000)}D{int(metadata['hic_down']/1000)}_{metadata['hic_file'].replace('_hic','').replace('hic_','')}")
-        display_name = '_'.join(display_name)
-        metadata['display_name'] = display_name.replace('_', ' ').strip()
+        metadata.pop('__hash', None)
+        strategy_name = build_strategy_name(metadata)
+
+        if tool is not None:
+            metadata['tool'] = tool
+            metadata['tool_label'] = tool_label(tool)
+
+        if report_type == 'by_mapping' and tool is not None:
+            metadata['display_name'] = metadata['tool_label']
+        else:
+            metadata['display_name'] = strategy_name
+
         data_with_metadata[name] = {'metadata': metadata, 'data': df}
-        print('data:', name, metadata['display_name'])
+        print('data:', name, '->', metadata['display_name'])
 
     def sort_key_func(item):
         # first low UD sums, then high UD sums, then without UD sums

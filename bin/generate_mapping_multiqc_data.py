@@ -28,6 +28,15 @@ except ImportError:
     from utils import string_replace_multiple, write_yaml, merge_manifest_metadata
 
 
+# Optional label (typically the trait) woven into section titles so each
+# per-trait mapping-overview report reads clearly. Set from CLI in __main__.
+GROUP_LABEL: Optional[str] = None
+
+
+def _parent_name() -> str:
+    return f"Mapping Comparison — {GROUP_LABEL}" if GROUP_LABEL else "Mapping Comparison"
+
+
 # =============================================================================
 # PARSING FUNCTIONS
 # =============================================================================
@@ -113,7 +122,7 @@ def create_snp_gene_overlap_heatmap(mapping_data: Dict[str, Dict], order: int = 
         'section_name': 'Pairwise Gene Overlap Heatmap',
         'order': order,
         'parent_id': 'gwas_mapping_comparison',
-        'parent_name': 'Mapping Comparison',
+        'parent_name': _parent_name(),
         'parent_description': 'Comparison of different SNP-to-Gene mapping strategies.',
         'description': 'Heatmap showing pairwise overlap of genes between mapping strategies. Values represent the Jaccard similarity index (percentage of shared genes over the union of genes).',
         'plot_type': 'heatmap',
@@ -136,7 +145,7 @@ def create_snp_gene_overlap_heatmap(mapping_data: Dict[str, Dict], order: int = 
         'section_name': 'Pairwise SNP Overlap Heatmap',
         'order': order - 1,
         'parent_id': 'gwas_mapping_comparison',
-        'parent_name': 'Mapping Comparison',
+        'parent_name': _parent_name(),
         'parent_description': 'Comparison of different SNP-to-Gene mapping strategies.',
         'description': 'Heatmap showing pairwise overlap of SNPs between mapping strategies. Values represent the Jaccard similarity index (percentage of shared SNPs over the union of SNPs).',
         'plot_type': 'heatmap',
@@ -174,7 +183,7 @@ def create_snps_per_gene_boxplot(mapping_data: Dict[str, Dict], order: int = 90)
         'section_name': 'SNPs per Gene Distribution',
         'order': order,
         'parent_id': 'gwas_mapping_comparison', 
-        'parent_name': 'Mapping Comparison',
+        'parent_name': _parent_name(),
         'parent_description': 'Comparison of different SNP-to-Gene mapping strategies.',
         'description': 'Distribution of SNPs mapped to each gene. The x-axis is on a log scale.',
         'plot_type': 'boxplot',
@@ -226,7 +235,7 @@ def create_gene_snp_mapping_stats(mapping_data: Dict[str, Dict], order: int = 10
         'section_name': 'Mapping Strategy Summary',
         'order': order,
         'parent_id': 'gwas_mapping_comparison',
-        'parent_name': 'Mapping Comparison',
+        'parent_name': _parent_name(),
         'parent_description': 'Comparison of different SNP-to-Gene mapping strategies.',
         'description': 'Comparison of mapping strategies.',
         'plot_type': 'table',
@@ -394,8 +403,12 @@ if __name__ == '__main__':
     parser.add_argument('-m', '--manifest', type=Path, required=True, help='Path to manifest file (optional)')
     parser.add_argument('-c', '--config', type=Path, help='Path to MultiQC configuration file')
     parser.add_argument('-f', '--force', action='store_true', help='Force overwrite of output directory if it exists')
+    parser.add_argument('--group-label', type=str, default=None,
+                        help='Label (typically the trait) woven into section titles.')
     parser.add_argument('--run-multiqc', action='store_true', help='Run MultiQC after generating files')
     args = parser.parse_args()
+
+    GROUP_LABEL = args.group_label
 
     input_files = None
     if args.input_files:
