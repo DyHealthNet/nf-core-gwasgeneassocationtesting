@@ -21,51 +21,51 @@
 
 ## Introduction
 
-**nf-core/gwasgeneassociationtesting** is a bioinformatics pipeline that ...
+**nf-core/gwasgeneassociationtesting** turns GWAS summary statistics into gene-level
+association scores. It harmonises the input GWAS, assigns SNPs to genes using one or
+more mapping strategies, scores genes with one or more statistical methods, and
+produces MultiQC reports that compare those choices against each other.
 
-<!-- TODO nf-core:
-   Complete this sentence with a 2-3 sentence summary of what types of data the pipeline ingests, a brief overview of the
-   major pipeline sections and the types of output it produces. You're giving an overview to someone new
-   to nf-core here, in 15-20 seconds. For an example, see https://github.com/nf-core/rnaseq/blob/master/README.md#introduction
--->
+The point of the pipeline is that **mapping strategy and scoring method are
+independent axes**: every scoring method consumes the same SNP-to-gene annotation and
+emits the same MAGMA `.genes.out` format, so any combination is directly comparable —
+and gene scores feed straight into downstream network analyses such as the
+[diseasemodulediscovery](https://github.com/nf-core/diseasemodulediscovery) pipeline.
 
-<!-- TODO nf-core: Include a figure that guides the user through the major workflow steps. Many nf-core
-     workflows use the "tube map" design for that. See https://nf-co.re/docs/community/brand/workflow-schematics#examples for examples.   -->
-<!-- TODO nf-core: Fill in short bullet-pointed list of the default steps in the pipeline -->2. Present QC for raw reads ([`MultiQC`](http://multiqc.info/))
+1. Harmonise GWAS summary statistics to a canonical `CHR:POS:REF:ALT`, p-value format
+2. Assign SNPs to genes with any combination of:
+   - **Positional** mapping (bp window around the gene)
+   - **eQTL** mapping (tissue eQTLs)
+   - **Hi-C** mapping (H-MAGMA style chromatin contacts)
+   - **TOM / co-expression** mapping ([nMAGMA](https://doi.org/10.1093/bib/bbaa298): eQTL SNPs propagated across co-expressed genes)
+3. Merge the mappings into one annotation per unique combination
+4. Score genes with any combination of:
+   - [**MAGMA**](https://ctg.cncr.nl/software/magma) (PCA regression)
+   - [**PascalX**](https://github.com/BergmannLab/PascalX) (LD-aware p-value aggregation, optionally GPU-accelerated)
+   - [**mBAT-combo**](https://yanglab.westlake.edu.cn/software/gcta/) (GCTA set-based fastBAT + mBAT)
+   - **SNP-p-value baselines** (mean-χ², Fisher, Šidák min-p, mean-p — several at once)
+5. Summarise and compare everything with [MultiQC](http://multiqc.info/)
+
+See [SNP-to-gene mappings and gene-scoring methods](docs/mapping_strategies_and_scoring.md)
+for the samplesheet columns, the co-expression network step, how to enable several
+baselines, and how to switch PascalX between its native window mode and the pipeline's
+mapping mode.
 
 ## Usage
 
 > [!NOTE]
 > If you are new to Nextflow and nf-core, please refer to [this page](https://nf-co.re/docs/get_started/environment_setup/overview) on how to set-up Nextflow. Make sure to [test your setup](https://nf-co.re/docs/get_started/run-your-first-pipeline) with `-profile test` before running the workflow on actual data.
 
-<!-- TODO nf-core: Describe the minimum required steps to execute the pipeline, e.g. how to prepare samplesheets.
-     Explain what rows and columns represent. For instance (please edit as appropriate):
-
-First, prepare a samplesheet with your input data that looks as follows:
-
-`samplesheet.csv`:
-
-```csv
-sample,fastq_1,fastq_2
-CONTROL_REP1,AEG588A1_S1_L002_R1_001.fastq.gz,AEG588A1_S1_L002_R2_001.fastq.gz
-```
-
-Each row represents a fastq file (single-end) or a pair of fastq files (paired end).
-
--->
-
-Now, you can run the pipeline using:
-
-<!-- TODO nf-core: update the following command to include all required parameters for a minimal example -->
+### Quick start
 
 ```bash
 nextflow run nf-core/gwasgeneassociationtesting \
-   -profile <docker/singularity/.../institute> \
+   -profile <conda/docker/singularity/.../institute> \
    --input samplesheet.csv \
    --outdir <OUTDIR>
 ```
 
-Example:
+On the cluster, the typical development command is:
 
 ```bash
 nextflow run . \
@@ -73,19 +73,157 @@ nextflow run . \
     --input assets/samplesheet_short.csv \
     --outdir results \
     -resume \
-    -c 'custom_nextflow.config'
+    -c custom_nextflow.config
 ```
+
+### Samplesheet
+
+Each **row** is one (GWAS × mapping-strategy) combination. The same GWAS may appear on
+several rows with different mapping columns filled in — that is how mapping strategies
+are compared against each other. A strategy is enabled simply by filling in its columns
+and skipped by leaving them empty. Rows sharing the same mapping parameters are
+deduplicated internally (MD5 short ids), so an expensive mapping runs once and is reused.
+
+Only `gwas_phenocode`, `gwas_file` and `num_samples` are required.
+
+```csv title="samplesheet.csv"
+gwas_phenocode,gwas_file,num_samples,pos_window_up,pos_window_down,eqtl_tissue_file,tom_expression_file,tom_beta
+atrial_fibrillation,/data/afib.tbl,1030836,10000,10000,,,
+atrial_fibrillation,/data/afib.tbl,1030836,10000,10000,/data/Brain.signif_variant_gene_pairs.txt.gz,,
+atrial_fibrillation,/data/afib.tbl,1030836,10000,10000,/data/Brain.signif_variant_gene_pairs.txt.gz,/data/GTEx_v8_Cortex_Expression.txt,24
+```
+
+| Column | Required | Enables | Description |
+| --- | --- | --- | --- |
+| `gwas_phenocode` | yes | — | Trait label; identifies the GWAS across rows and reports |
+| `gwas_file` | yes | — | Path to the GWAS summary statistics |
+| `num_samples` | yes | — | GWAS sample size, passed to the scoring tools |
+| `pos_window_up` / `pos_window_down` | no | **Positional** | bp window up/downstream of the gene body |
+| `eqtl_tissue_file` | no | **eQTL** | Tissue eQTL file (e.g. GTEx `signif_variant_gene_pairs`) |
+| `eqtl_pval_thresh` / `eqtl_tss_thresh` | no | | Optional eQTL filters (p-value, distance to TSS) |
+| `hic_path` | no | **Hi-C** | `.bedpe` of chromatin interactions (H-MAGMA style) |
+| `hic_max_interaction_distance`, `min_hic_score`, `hic_promoter_upstream`, `hic_promoter_downstream`, `hic_resolution` | no | | Optional Hi-C parameters |
+| `tom_expression_file` | no | **TOM / co-expression** | Genes × samples expression matrix. **Requires `eqtl_tissue_file` on the same row** |
+| `tom_threshold` | no | | Minimum topological overlap for a co-expressed pair (default 0.15) |
+| `tom_beta` | no | | WGCNA soft-thresholding power; chosen automatically when empty |
+
+Ready-made examples: [`assets/samplesheet_short.csv`](assets/samplesheet_short.csv) and
+[`assets/samplesheet_tom.csv`](assets/samplesheet_tom.csv) (a 3-row ablation of the
+co-expression step).
+
+### SNP-to-gene mapping strategies
+
+All enabled strategies are unioned into one annotation per unique combination, which
+every scoring method then consumes.
+
+| Strategy | What it assigns |
+| --- | --- |
+| Positional | SNPs within a bp window around the gene |
+| eQTL | SNPs that are significant eQTLs of the gene |
+| Hi-C | SNPs in regulatory elements contacting the gene's promoter |
+| **TOM (nMAGMA)** | **eQTL SNPs propagated across strongly co-expressed genes** |
+
+The TOM step implements the co-expression half of
+[nMAGMA](https://doi.org/10.1093/bib/bbaa298): a WGCNA topological overlap matrix is
+built from a tissue expression matrix, and for every gene pair above `tom_threshold`
+**both genes receive the union of both genes' eQTL SNPs** — so a gene with no eQTLs of
+its own inherits its co-expressed partner's. The implementation reproduces the original
+R/WGCNA code exactly (identical gene pairs, TOM correlation 1.0).
+
+TOM-specific parameters: `--tom_threshold` (0.15), `--tom_cut_height` (110000),
+`--tom_rsquared_cut` (0.85), `--tom_variance_quantile` (0.8).
+
+### Gene-scoring methods
+
+Enable any combination — each result is reported as its own tool and compared in the
+MultiQC reports.
+
+```bash
+--run_magma                       # MAGMA (default: on)
+--run_pascalx                     # PascalX
+--run_mbat_combo                  # mBAT-combo (GCTA)
+--baseline_methods meanchi2         # SNP-p-value baselines (one or more, comma-separated)
+```
+
+#### Baselines — several at once
+
+`--baseline_methods` takes a comma-separated list; **each method runs separately and is
+reported as its own tool** (`baseline-<method>`):
+
+```bash
+--baseline_methods 'meanchi2,fisher,minp'
+```
+
+| Value | Statistic |
+| --- | --- |
+| `meanchi2` (default) | MAGMA-lite: sum of per-SNP χ², no LD correction |
+| `fisher` | Fisher's combined test |
+| `minp` | Šidák-corrected minimum p-value |
+| `meanp` | Naive mean of raw p-values |
+
+#### PascalX: native vs mapping mode
+
+```bash
+--pascalx_mode mapping   # default — score the pipeline's merged .annot
+--pascalx_mode native    # PascalX's own positional-window assignment
+```
+
+- **`mapping`** gives PascalX the same SNP sets MAGMA and mBAT-combo receive
+  (positional + eQTL + Hi-C + TOM), so all tools are directly comparable.
+- **`native`** lets PascalX do its own windowing, using each row's `pos_window_up`. Only
+  window-only rows are scored in this mode, because PascalX's window logic cannot
+  express eQTL or Hi-C links.
+
+Both modes produce identical scores when the window definitions match (Pearson r = 1.0).
+
+Add `--pascalx_gpu` to move PascalX's per-gene linear algebra onto the GPU via cupy. The
+process declares `accelerator = 1`, which cloud/Kubernetes executors honour; **Nextflow's
+SLURM executor ignores it**, so on SLURM the GPU partition and `--gres=gpu:1` must come
+from your cluster config (see the `PASCALX` block in `custom_nextflow.config`). Requires a
+CUDA-capable node and cupy in the PascalX environment.
+
+#### MAGMA / PascalX truncation settings
+
+Both truncate the eigen-decomposition of the per-gene SNP correlation matrix, but feed
+the result into different statistics, so each keeps its own native default:
+`--magma_prune` (0.95, max 0.9999) and `--pascalx_varcutoff` (0.99).
 
 > [!WARNING]
 > Please provide pipeline parameters via the CLI or Nextflow `-params-file` option. Custom config files including those provided by the `-c` Nextflow option can be used to provide any configuration _**except for parameters**_; see [docs](https://nf-co.re/docs/running/run-pipelines#using-parameter-files).
 
-For more details and further functionality, please refer to the [usage documentation](https://nf-co.re/gwasgeneassociationtesting/usage) and the [parameter documentation](https://nf-co.re/gwasgeneassociationtesting/parameters).
+For the full picture — how each mapping works, the co-expression network step in detail,
+and the expression-matrix format — see
+**[SNP-to-gene mappings and gene-scoring methods](docs/mapping_strategies_and_scoring.md)**,
+plus the [usage documentation](docs/usage.md) and the
+[parameter documentation](https://nf-co.re/gwasgeneassociationtesting/parameters).
 
 ## Pipeline output
 
-To see the results of an example test run with a full size dataset refer to the [results](https://nf-co.re/gwasgeneassociationtesting/results) tab on the nf-core website pipeline page.
-For more details about the output files and reports, please refer to the
-[output documentation](https://nf-co.re/gwasgeneassociationtesting/output).
+Results are written to `--outdir`, one subdirectory per step:
+
+| Directory | Contents |
+| --- | --- |
+| `normalized_gwas/` | GWAS harmonised to `SNP` (`CHR:POS:REF:ALT`) + `P` |
+| `pos/`, `eqtl/`, `hic/` | Per-strategy SNP-to-gene pickles + a manifest of the parameters behind each id |
+| `tom/` | Co-expressed gene pairs (`<id>.signifgenepairs.txt`), the scale-free-topology fit table (`<id>.sft.tsv`, when beta is auto-selected), the propagated annotation pickle, and `tom_manifest.csv` |
+| `merge/` | The merged `<mapping_id>.annot` per unique mapping combination, plus `merged_mappings_manifest.csv` linking each mapping id back to its component strategies |
+| `magma/`, `pascalx/`, `mbat_combo/`, `mean_snp_pvalue/` | Gene scores as `<tool>_<hash>.genes.out`, all in the MAGMA column layout (`GENE CHR START STOP NSNPS NPARAM N ZSTAT P`) |
+| `summaries/` | Per-result top-gene tables and headline statistics |
+| `gene_annotation/`, `pascalx_refpanel/` | Derived reference data built once and reused (gene annotation from the GTF; PascalX panel when not supplied) |
+| `multiqc/` | One HTML per report group (see below) |
+| `pipeline_info/` | Execution reports, software versions |
+
+Gene-score files share a `<hash>` across tools for the same (trait × mapping)
+combination, which is how the reports line results up. Three report families are
+produced, each scoped to one trait:
+
+- **mapping overview** — structural comparison of that trait's mapping strategies
+- **by_tool** — one scoring tool, its mapping strategies compared
+- **by_mapping** — one mapping strategy, its scoring tools compared
+
+Because every method emits the same `.genes.out` format, the outputs feed directly into
+downstream gene-level analyses such as the
+[diseasemodulediscovery](https://github.com/nf-core/diseasemodulediscovery) pipeline.
 
 ## Credits
 
@@ -117,3 +255,5 @@ You can cite the `nf-core` publication as follows:
 > Philip Ewels, Alexander Peltzer, Sven Fillinger, Harshil Patel, Johannes Alneberg, Andreas Wilm, Maxime Ulysse Garcia, Paolo Di Tommaso & Sven Nahnsen.
 >
 > _Nat Biotechnol._ 2020 Feb 13. doi: [10.1038/s41587-020-0439-x](https://dx.doi.org/10.1038/s41587-020-0439-x).
+
+nextflow run . -profile conda,slurm --input assets/samplesheet_short.csv --outdir results -resume -c '/nfs/home/students/l.sima/code/nf-core-gwasgeneassociationtesting/custom_nextflow.config'
