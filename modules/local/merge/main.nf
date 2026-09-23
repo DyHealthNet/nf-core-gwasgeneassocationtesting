@@ -6,7 +6,7 @@ process MERGE {
     container "quay.io/biocontainers/pandas:1.5.2--pyh1a96a4e_1"
 
     input:
-    tuple val(meta), path(pos_pkl), path(eqtl_pkl), path(hic_pkl)
+    tuple val(meta), path(pos_pkl), path(eqtl_pkl), path(hic_pkl), path(tom_pkl)
 
     output:
     tuple val(meta), path("${meta.mapping_id}.annot"), emit: final_mapping_output
@@ -15,7 +15,7 @@ process MERGE {
     script:
     """
     REAL_FILES=""
-    for f in ${pos_pkl} ${eqtl_pkl} ${hic_pkl} "EMPTY_MARKER"; do
+    for f in ${pos_pkl} ${eqtl_pkl} ${hic_pkl} ${tom_pkl} "EMPTY_MARKER"; do
         if [ "\$f" != "EMPTY_MARKER" ] && [ -f "\$f" ] && [ -s "\$f" ]; then
             REAL_FILES="\$REAL_FILES \$f"
         fi

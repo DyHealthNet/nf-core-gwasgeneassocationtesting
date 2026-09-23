@@ -229,6 +229,34 @@
                     "fa_icon": "fas fa-list-ol",
                     "hidden": true
                 },
+                "tom_threshold": {
+                    "type": "number",
+                    "default": 0.15,
+                    "description": "Minimum topological overlap (TOM) for a gene pair to count as co-expressed in the nMAGMA network step. Enabled per samplesheet row via 'tom_expression_file'; a row's 'tom_threshold' column overrides this.",
+                    "fa_icon": "fas fa-project-diagram",
+                    "hidden": true
+                },
+                "tom_cut_height": {
+                    "type": "number",
+                    "default": 110000,
+                    "description": "Sample-outlier clustering cut height used when building the co-expression network (nMAGMA's value).",
+                    "fa_icon": "fas fa-cut",
+                    "hidden": true
+                },
+                "tom_rsquared_cut": {
+                    "type": "number",
+                    "default": 0.85,
+                    "description": "Target scale-free-topology R^2 used when the soft-thresholding power (beta) is chosen automatically. WGCNA falls back to the largest tested power if no power reaches it, and the log warns when that happens.",
+                    "fa_icon": "fas fa-chart-line",
+                    "hidden": true
+                },
+                "tom_variance_quantile": {
+                    "type": "number",
+                    "default": 0.8,
+                    "description": "Keep genes whose across-sample expression variance exceeds this quantile before building the network (0.8 = top 20% most variable genes).",
+                    "fa_icon": "fas fa-filter",
+                    "hidden": true
+                },
                 "magma_num_workers": {
                     "type": "integer",
                     "minimum": 1,

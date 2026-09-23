@@ -1,0 +1,17 @@
+---
+# PyWGCNA is only on PyPI, so it is installed through pip here. A prebuilt env
+# can be used instead by overriding the conda path for this process, exactly as
+# PascalX does (process.withName: 'CALCULATE_TOM' { conda = '<env path>' }).
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - python>=3.9
+  - pandas>=1.5
+  - numpy
+  - scipy
+  - matplotlib-base
+  - anndata
+  - pip
+  - pip:
+      - PyWGCNA

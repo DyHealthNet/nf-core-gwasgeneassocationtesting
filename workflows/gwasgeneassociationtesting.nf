@@ -8,6 +8,8 @@ include { NORMALIZE                   } from '../modules/local/normalize/main'
 include { POSITIONAL_MAPPING          } from '../modules/local/positional_mapping/main'
 include { EQTL_MAPPING                } from '../modules/local/eqtl_mapping/main'
 include { HIC_MAPPING                 } from '../modules/local/hic_mapping/main'
+include { CALCULATE_TOM               } from '../modules/local/calculate_tom/main'
+include { TOM_MAPPING                 } from '../modules/local/tom_mapping/main'
 include { MERGE                       } from '../modules/local/merge/main'
 include { MAGMA                       } from '../modules/local/magma/main'
 include { MEAN_SNP_PVALUE             } from '../modules/local/mean_snp_pvalue/main'
@@ -102,7 +104,36 @@ workflow GWASGENEASSOCIATIONTESTING {
             hic_id = "hic_${hic_sig.md5().substring(0, 6)}"
         }
 
-        def mapping_sig = "${pos_id}_${eqtl_id}_${hic_id}"
+        // --- TOM (nMAGMA co-expression network) ---
+        // The network step propagates eQTL SNPs across strongly co-expressed
+        // gene pairs, so it is only meaningful alongside an eQTL mapping.
+        def has_tom_file = row.tom_expression_file && row.tom_expression_file.trim() != ""
+        def tom_id     = "SKIP_TOM"
+        def tommap_id  = "SKIP_TOM"
+        def tom_file   = []
+        def tom_base   = "SKIP_TOM"
+        def tom_thresh = ""; def tom_beta = ""
+        if (has_tom_file) {
+            if (eqtl_id == "SKIP_EQTL") {
+                error "FATAL: 'tom_expression_file' is set but 'eqtl_tissue_file' is not. The nMAGMA " +
+                      "co-expression step expands eQTL SNPs across co-expressed genes, so it needs an " +
+                      "eQTL mapping on the same row.\nOffending row: ${row}"
+            }
+            tom_file   = file(row.tom_expression_file, checkIfExists: true)
+            tom_base   = tom_file.simpleName
+            tom_thresh = row.tom_threshold?.toString()?.trim() ?: params.tom_threshold.toString()
+            tom_beta   = row.tom_beta?.toString()?.trim() ?: ""
+            // The TOM itself depends only on the expression matrix and its own
+            // parameters, so it is deduplicated separately from the (TOM x eQTL)
+            // propagation that actually produces the annotation.
+            def tom_sig = [tom_base, tom_thresh, tom_beta].findAll { it }.join('_')
+            tom_id      = "tom_${tom_sig.md5().substring(0, 6)}"
+            tommap_id   = "tommap_${"${tom_id}_${eqtl_id}".md5().substring(0, 6)}"
+        }
+
+        // The TOM id is only appended when the network step is actually active, so
+        // mapping ids of existing pos/eQTL/Hi-C runs stay stable (and -resume keeps working).
+        def mapping_sig = "${pos_id}_${eqtl_id}_${hic_id}" + (tommap_id != "SKIP_TOM" ? "_${tommap_id}" : "")
         def mapping_id  = "merge_${mapping_sig.md5().substring(0, 6)}"
         def magma_sig   = "${pheno}_${num_samples}_${mapping_id}"
         def magma_id    = "magma_${magma_sig.md5().substring(0, 6)}"
@@ -112,15 +143,22 @@ workflow GWASGENEASSOCIATIONTESTING {
             meta_pos:       [ id: pos_id, up: has_pos ? pos_window_up : '0', down: has_pos ? pos_window_down : '0' ],
             meta_eqtl:      [ id: eqtl_id, tissue: eqtl_base, pval: pval, tss: tss ],
             meta_hic:       [ id: hic_id, hic: hic_base, dist: h_dist, score: h_score, up: h_up, down: h_down, res: h_res ],
-            meta_merge:     [ mapping_id: mapping_id, pos_id: pos_id, eqtl_id: eqtl_id, hic_id: hic_id ],
+            meta_tom:       [ id: tom_id, expr: tom_base, threshold: tom_thresh, beta: tom_beta ],
+            meta_tom_map:   (tommap_id == "SKIP_TOM"
+                              ? [ id: "SKIP_TOM", tom_id: "SKIP_TOM", eqtl_id: "SKIP_TOM" ]
+                              : [ id: tommap_id, tom_id: tom_id, eqtl_id: eqtl_id ]),
+            meta_merge:     [ mapping_id: mapping_id, pos_id: pos_id, eqtl_id: eqtl_id, hic_id: hic_id,
+                              tommap_id: tommap_id ],
             meta_magma:     [ id: magma_id, trait_id: pheno, mapping_id: mapping_id, num_samples: num_samples,
                               pos_id: pos_id, pos_up: has_pos ? pos_window_up : '', pos_down: has_pos ? pos_window_down : '',
                               eqtl_id: eqtl_id, eqtl_tissue: eqtl_base, eqtl_pval: pval, eqtl_tss: tss,
                               hic_id: hic_id, hic_file: hic_base, hic_dist: h_dist, hic_score: h_score,
-                              hic_up: h_up, hic_down: h_down, hic_res: h_res ],
+                              hic_up: h_up, hic_down: h_down, hic_res: h_res,
+                              tom_id: tommap_id, tom_expr: tom_base, tom_threshold: tom_thresh, tom_beta: tom_beta ],
             gwas_file: gwas_file,
             eqtl_file: eqtl_file,
-            hic_file:  hic_file
+            hic_file:  hic_file,
+            tom_file:  tom_file
         ]
     }
 
@@ -128,6 +166,8 @@ workflow GWASGENEASSOCIATIONTESTING {
     ch_positional_mapping_params = ch_raw_input.map { row -> row.meta_pos }.unique()
     ch_eqtl_mapping_params       = ch_raw_input.map { row -> tuple(row.meta_eqtl, row.eqtl_file) }.unique()
     ch_hic_mapping_params        = ch_raw_input.map { row -> tuple(row.meta_hic, row.hic_file) }.unique()
+    ch_tom_params                = ch_raw_input.map { row -> tuple(row.meta_tom, row.tom_file) }.unique()
+    ch_tom_map_params            = ch_raw_input.map { row -> row.meta_tom_map }.unique()
     ch_merge_params              = ch_raw_input.map { row -> row.meta_merge }.unique()
     ch_magma_params              = ch_raw_input.map { row -> row.meta_magma }.unique()
 
@@ -154,11 +194,17 @@ workflow GWASGENEASSOCIATIONTESTING {
                      newLine: true, sort: true,
                      seed: "id,hic_file,hic_max_interaction_distance,min_hic_score,hic_promoter_upstream,hic_promoter_downstream,hic_resolution,original_hic_file")
 
+    ch_tom_params
+        .filter { meta, f -> meta.id != "SKIP_TOM" }
+        .map { meta, f -> "${meta.id},${meta.expr},${meta.threshold},${meta.beta},${f.name}" }
+        .collectFile(name: 'tom_manifest.csv', storeDir: "${params.outdir}/tom",
+                     newLine: true, sort: true, seed: "id,expression_matrix,tom_threshold,tom_beta,original_expression_file")
+
     ch_merge_params
-        .map { meta -> "${meta.mapping_id},${meta.pos_id},${meta.eqtl_id},${meta.hic_id}" }
+        .map { meta -> "${meta.mapping_id},${meta.pos_id},${meta.eqtl_id},${meta.hic_id},${meta.tommap_id}" }
         .collectFile(name: 'merged_mappings_manifest.csv', storeDir: "${params.outdir}/merge",
                      newLine: true, sort: true,
-                     seed: "mapping_id,positional_mapping_id,eqtl_mapping_id,hic_mapping_id")
+                     seed: "mapping_id,positional_mapping_id,eqtl_mapping_id,hic_mapping_id,tom_mapping_id")
 
     ch_magma_manifest = ch_magma_params
         .collect()
@@ -213,8 +259,32 @@ workflow GWASGENEASSOCIATIONTESTING {
     ch_hic_skip   = hic_branches.skip.map { meta, f -> tuple(meta, []) }
     ch_hic_res    = ch_hic_active.mix(ch_hic_skip)
 
+    // TOM (nMAGMA co-expression network) — two stages: the TOM itself, computed
+    // once per expression matrix, then the eQTL-SNP propagation across the
+    // co-expressed pairs, computed once per (TOM x eQTL) combination.
+    ch_tom_params.branch {
+        skip: it[0].id.startsWith("SKIP")
+        run:  true
+    }.set { tom_branches }
+
+    ch_tom_pairs = CALCULATE_TOM(tom_branches.run).tom_pairs
+    ch_versions  = ch_versions.mix(CALCULATE_TOM.out.versions.first())
+
+    ch_tom_map_input = ch_tom_map_params
+        .filter { it.id != "SKIP_TOM" }
+        .map { m -> [ m.tom_id, m ] }
+        .combine( ch_tom_pairs.map { meta, f -> [ meta.id, f ] }, by: 0 )
+        .map { _id, m, pairs -> [ m.eqtl_id, m, pairs ] }
+        .combine( ch_eqtl_res.map { meta, f -> [ meta.id, f ] }, by: 0 )
+        .map { _id, m, pairs, eqtl -> [ m, pairs, eqtl ] }
+
+    ch_tom_active = TOM_MAPPING(ch_tom_map_input).tom_mapping_output
+    ch_versions   = ch_versions.mix(TOM_MAPPING.out.versions.first())
+    ch_tom_skip   = ch_tom_map_params.filter { it.id == "SKIP_TOM" }.map { meta -> tuple(meta, []) }
+    ch_tom_res    = ch_tom_active.mix(ch_tom_skip)
+
     // =========================================================================
-    // 3. MERGE — join all three mapping outputs per unique mapping combination
+    // 3. MERGE — join all mapping outputs per unique mapping combination
     // =========================================================================
 
     ch_merge_input = ch_merge_params
@@ -224,7 +294,9 @@ workflow GWASGENEASSOCIATIONTESTING {
         .combine( ch_eqtl_res.map { m, f -> [ m.id, f ] }, by: 0 )
         .map { id, m, p, e -> [ m.hic_id, m, p, e ] }
         .combine( ch_hic_res.map { m, f -> [ m.id, f ] }, by: 0 )
-        .map { id, m, p, e, h -> [ m, p, e, h ] }
+        .map { id, m, p, e, h -> [ m.tommap_id, m, p, e, h ] }
+        .combine( ch_tom_res.map { m, f -> [ m.id, f ] }, by: 0 )
+        .map { id, m, p, e, h, t -> [ m, p, e, h, t ] }
 
     MERGE(ch_merge_input)
     ch_versions = ch_versions.mix(MERGE.out.versions.first())
@@ -414,7 +486,8 @@ def buildMagmaManifest(rows) {
     def headers = ["id", "trait_id", "num_samples", "mapping_id",
                    "pos_up", "pos_down",
                    "eqtl_tissue", "eqtl_pval", "eqtl_tss",
-                   "hic_file", "hic_dist", "hic_score", "hic_up", "hic_down", "hic_res"]
+                   "hic_file", "hic_dist", "hic_score", "hic_up", "hic_down", "hic_res",
+                   "tom_expr", "tom_threshold", "tom_beta"]
     def active = headers.findAll { h -> rows.any { r -> isValidManifestValue(r[h]) } }
     def lines  = [active.join(',')] + rows.collect { r ->
         active.collect { h -> isValidManifestValue(r[h]) ? r[h] : '' }.join(',')

@@ -11,7 +11,9 @@
                 "type": "string",
                 "pattern": "^\\S+$",
                 "errorMessage": "Phenotype code must be provided and cannot contain spaces",
-                "meta": ["id"]
+                "meta": [
+                    "id"
+                ]
             },
             "gwas_file": {
                 "type": "string",
@@ -73,8 +75,27 @@
                 "type": "integer",
                 "minimum": 1,
                 "errorMessage": "hic_resolution must be a positive integer"
+            },
+            "tom_expression_file": {
+                "type": "string",
+                "errorMessage": "tom_expression_file must be a string (path to a genes x samples expression matrix)"
+            },
+            "tom_threshold": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "errorMessage": "tom_threshold must be a number between 0 and 1"
+            },
+            "tom_beta": {
+                "type": "integer",
+                "minimum": 1,
+                "errorMessage": "tom_beta must be a positive integer (soft-thresholding power)"
             }
         },
-        "required": ["gwas_phenocode", "gwas_file", "num_samples"]
+        "required": [
+            "gwas_phenocode",
+            "gwas_file",
+            "num_samples"
+        ]
     }
 }
