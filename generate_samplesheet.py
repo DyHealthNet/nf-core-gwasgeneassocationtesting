@@ -12,13 +12,13 @@ gwas_pgc1 = "/nfs/data/DyHealthNet/gwasgeneassociationtesting/GWAS_examples/PGC1
 gwas_pgc1 = "/nfs/data/DyHealthNet/gwasgeneassociationtesting/GWAS_examples/scz.swe.pgc1.results.v3.txt.gz"
 gwas_pgc2 = "/nfs/data/DyHealthNet/gwasgeneassociationtesting/GWAS_examples/clozuk_pgc2.meta.sumstats.txt"
 
-# eqtl paths
-eqtl_base = "/nfs/data/DyHealthNet/gwasgeneassociationtesting/GTex/GTEx_Analysis_v8_eQTL"
+# eqtl paths — GTEx v7 is hg19 like the EUR reference panel; v8 is hg38 and matches no SNPs
+eqtl_base = "/nfs/data/DyHealthNet/gwasgeneassociationtesting/GTex/GTEx_Analysis_v7_eQTL"
 eqtl_tissues = {
-    "Cortex": f"{eqtl_base}/Brain_Cortex.v8.signif_variant_gene_pairs.txt.gz",
-    "Hippocampus": f"{eqtl_base}/Brain_Hippocampus.v8.signif_variant_gene_pairs.txt.gz",
-    "Liver": f"{eqtl_base}/Liver.v8.signif_variant_gene_pairs.txt.gz",
-    "SmallBowel": f"{eqtl_base}/Small_Intestine_Terminal_Ileum.v8.signif_variant_gene_pairs.txt.gz"
+    "Cortex": f"{eqtl_base}/Brain_Cortex.v7.signif_variant_gene_pairs.txt.gz",
+    "Hippocampus": f"{eqtl_base}/Brain_Hippocampus.v7.signif_variant_gene_pairs.txt.gz",
+    "Liver": f"{eqtl_base}/Liver.v7.signif_variant_gene_pairs.txt.gz",
+    "SmallBowel": f"{eqtl_base}/Small_Intestine_Terminal_Ileum.v7.signif_variant_gene_pairs.txt.gz"
 }
 
 # hic paths
