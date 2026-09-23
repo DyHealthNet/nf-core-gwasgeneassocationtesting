@@ -329,9 +329,15 @@
                 "pascalx_varcutoff": {
                     "type": "number",
                     "default": 0.99,
-                    "description": "Variance cutoff for the LD approximation in PascalX.",
+                    "description": "Variance cutoff for the LD approximation in PascalX (PascalX's own default; truncates a different statistic than magma_prune so the two are not kept in sync).",
                     "fa_icon": "fas fa-filter",
                     "hidden": true
+                },
+                "pascalx_gpu": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Run PascalX's per-gene linear algebra on the GPU via cupy. Requires a CUDA-capable node and cupy in the PascalX environment. The process declares one accelerator, which cloud/Kubernetes executors honour; on SLURM, request the GPU partition and --gres=gpu:1 in your cluster config.",
+                    "fa_icon": "fas fa-microchip"
                 },
                 "mbat_prop": {
                     "type": "number",

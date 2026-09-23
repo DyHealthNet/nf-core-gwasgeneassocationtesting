@@ -13,6 +13,7 @@ PascalX's ``save_scores`` only reports gene + p-value, so NSNPS / NPARAM are
 written as 0 (not available from this method) and ZSTAT is derived from P.
 """
 import argparse
+import multiprocessing
 import os
 import tempfile
 
@@ -25,7 +26,18 @@ import tempfile
 for _var in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
     os.environ.setdefault(_var, "1")
 
-import numpy as np
+# PascalX.genescorer creates a cupy CUDA memory pool at IMPORT time (module-level,
+# unconditional whenever cupy is installed). With --gpu, the first real cp.* call
+# in this parent process leaves an initialized CUDA context that the default
+# 'fork' start method then copies into every worker score_all(parallel=...)
+# spawns via mp.Pool(...). CUDA contexts are documented as unsafe to inherit
+# across fork(); forked workers can silently deadlock instead of erroring.
+# 'spawn' gives each worker a fresh interpreter (and fresh CUDA context) — the
+# standard fix (same reasoning as torch.multiprocessing defaulting to spawn for
+# CUDA). It is applied in main() for --gpu runs only: CPU runs keep the default
+# 'fork', whose copy-on-write sharing lets every worker read the large SNP-gene
+# mapping without holding its own copy.
+
 import pandas as pd
 from scipy.stats import norm
 
@@ -42,9 +54,12 @@ def parse_args():
     parser.add_argument("--maf", type=float, default=0.05, help="Minor allele frequency cutoff.")
     parser.add_argument("--varcutoff", type=float, default=0.99, help="Variance cutoff for the LD approximation.")
     parser.add_argument("--parallel", type=int, default=1, help="Number of parallel workers.")
-    parser.add_argument("--mapping-annot", required=True,
-                        help="MAGMA .annot file. The explicit SNP-to-gene mapping "
-                             "(positional + eQTL + Hi-C) is scored, like MAGMA.")
+    parser.add_argument("--gpu", action="store_true", help="Use GPU (cupy) for linear algebra instead of CPU.")
+    parser.add_argument("--window", type=int, default=0,
+                        help="BP window added around each gene (0 = gene body only). Used when --mapping-annot is not provided.")
+    parser.add_argument("--mapping-annot", default=None,
+                        help="MAGMA .annot file with explicit SNP-to-gene mapping. "
+                             "If omitted, PascalX uses its own window-based mapping.")
     args = parser.parse_args()
     return args
 
@@ -79,21 +94,23 @@ def annot_to_mapping(annot_file, out_file):
 
 def main():
     args = parse_args()
+    if args.gpu:
+        # CUDA contexts must not be inherited across fork() (see the note at the
+        # top of the file). Set before any Pool is created.
+        multiprocessing.set_start_method("spawn", force=True)
 
-    scorer = genescorer.chi2sum(varcutoff=args.varcutoff, MAF=args.maf)
+    scorer = genescorer.chi2sum(window=args.window, varcutoff=args.varcutoff, MAF=args.maf, gpu=args.gpu)
     scorer.load_refpanel(args.refpanel_prefix, parallel=args.parallel)
-    # Use the Ensembl gene id as both id and symbol so PascalX keys (and reports)
-    # genes by the same identifier as MAGMA / the baseline.
     scorer.load_genome(args.annotation, cid=0, ccol=1, cstx=2, cetx=3, cs=4, csymb=0, header=False)
     scorer.load_GWAS(args.gwas, rscol=0, pcol=1, header=True, delimiter="\t")
 
-    # Score the explicit SNP-to-gene mapping (positional + eQTL + Hi-C) from the
-    # pipeline's .annot, exactly like MAGMA — PascalX's own positional window is
-    # not used.
-    mapping_file = f"{args.out}.mapping.tsv"
-    n_pairs = annot_to_mapping(args.mapping_annot, mapping_file)
-    print(f"Loaded {n_pairs} gene-SNP pairs from {args.mapping_annot}")
-    scorer.load_mapping(mapping_file, gcol=0, rcol=1, delimiter="\t", header=False)
+    if args.mapping_annot:
+        mapping_file = f"{args.out}.mapping.tsv"
+        n_pairs = annot_to_mapping(args.mapping_annot, mapping_file)
+        print(f"Loaded {n_pairs} gene-SNP pairs from {args.mapping_annot}")
+        scorer.load_mapping(mapping_file, gcol=0, rcol=1, delimiter="\t", header=False)
+    else:
+        print(f"No external mapping loaded — using PascalX's own window=±{args.window} bp.")
 
     scorer.score_all(parallel=args.parallel, nobar=True)
 

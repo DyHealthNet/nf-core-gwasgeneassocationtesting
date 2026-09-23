@@ -1,9 +1,15 @@
 // PascalX gene scoring. Aggregates SNP p-values to gene-level p-values using LD
-// from a reference panel. PascalX scores exactly the SNP-to-gene assignment
-// produced by the pipeline (positional + eQTL + Hi-C) via load_mapping — the
-// mapping .annot file is always supplied, like MAGMA. Output is rewritten to the
-// MAGMA .genes.out column format so it is interchangeable with the other
-// gene-scoring methods downstream.
+// from a reference panel. Output is rewritten to the MAGMA .genes.out column
+// format so it is interchangeable with the other gene-scoring methods downstream.
+//
+// Two SNP-to-gene modes, selected with --pascalx_mode:
+//   * 'mapping' (default): score exactly the SNP-to-gene assignment the pipeline
+//     built (positional + eQTL + Hi-C), handed over as the merged .annot file —
+//     the same input MAGMA and mBAT-combo get, so all three are directly
+//     comparable on identical SNP sets.
+//   * 'native': let PascalX do its own positional-window assignment instead. The
+//     workflow then only feeds it window-only samplesheet rows, since PascalX's
+//     window logic cannot represent eQTL or Hi-C links.
 process PASCALX {
     tag "${meta.id}"
     label 'process_xhigh'
@@ -20,6 +26,12 @@ process PASCALX {
     path "versions.yml",                           emit: versions
 
     script:
+    def mode_arg = params.pascalx_mode == 'mapping' ?
+        "--mapping-annot ${mapping_annot}" :
+        "--window ${meta.window ?: 0}"
+    // cupy replaces numpy for the per-gene linear algebra; the accelerator
+    // request is attached in conf/modules.config when params.pascalx_gpu is set.
+    def gpu_arg = params.pascalx_gpu ? "--gpu" : ""
     """
     pascalx_score.py \\
         --refpanel-prefix "${refpanel}/EUR" \\
@@ -30,7 +42,7 @@ process PASCALX {
         --maf ${params.pascalx_maf} \\
         --varcutoff ${params.pascalx_varcutoff} \\
         --parallel ${task.cpus} \\
-        --mapping-annot ${mapping_annot}
+        ${mode_arg} ${gpu_arg}
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":

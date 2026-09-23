@@ -383,10 +383,25 @@ workflow GWASGENEASSOCIATIONTESTING {
             ch_pascalx_panel = BUILD_PASCALX_REFPANEL.out.refpanel.first()
         }
 
-        // Score the pipeline's SNP-to-gene mapping (positional + eQTL + Hi-C),
-        // like MAGMA: one run per (trait x mapping combination).
-        ch_pascalx_input = ch_scoring_input.map { meta, pval, annot ->
-            [ meta + [ id: meta.id.replace('magma_', 'pascalx_') ], pval, annot ]
+        if (params.pascalx_mode == 'mapping') {
+            // Score the pipeline's SNP-to-gene mapping (positional + eQTL + Hi-C + TOM),
+            // like MAGMA: one run per (trait x mapping combination).
+            ch_pascalx_input = ch_scoring_input.map { meta, pval, annot ->
+                [ meta + [ id: meta.id.replace('magma_', 'pascalx_') ], pval, annot ]
+            }
+        } else {
+            // Score only window-only rows (no eQTL, no Hi-C) using PascalX's
+            // own window-based SNP-to-gene assignment — no .annot file.
+            // The window size is taken directly from the samplesheet's
+            // pos_window_up column.
+            ch_pascalx_input = ch_scoring_input
+                .filter { meta, _pval, _annot ->
+                    meta.eqtl_id == "SKIP_EQTL" && meta.hic_id == "SKIP_HIC"
+                }
+                .map { meta, pval, annot ->
+                    def w = meta.pos_up ?: '0'
+                    [ meta + [ id: meta.id.replace('magma_', 'pascalx_'), window: w ], pval, annot ]
+                }
         }
 
         PASCALX(ch_pascalx_input, ch_pascalx_panel, ch_gene_annotation)
