@@ -3,7 +3,7 @@ process HIC_MAPPING {
     label 'process_high'
 
     conda "${moduleDir}/environment.yml"
-    container "https://depot.galaxyproject.org/singularity/mulled-v2-1fa26d1ce03c295fe2fdcf85f46a2924eaffbee4:5c70f114c0aa6f66e5e2c668f2aa09f01d0a7e41-0"
+    // container "https://depot.galaxyproject.org/singularity/mulled-v2-1fa26d1ce03c295fe2fdcf85f46a2924eaffbee4:5c70f114c0aa6f66e5e2c668f2aa09f01d0a7e41-0"
 
     input:
     tuple val(meta), path(hic_path)

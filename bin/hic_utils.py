@@ -259,6 +259,12 @@ def read_hic_bedpe(
     min_hic_score=None,
 ):
     df = pd.read_csv(bedpe_path, sep=" ", header=0)
+    df = pd.read_csv(bedpe_path, sep=r"\s+", header=None)
+    # If first row contains header text, drop it
+    try:
+        int(df.iloc[0, int(col_index_mapping.get("start1", 1))])
+    except (ValueError, TypeError, IndexError):
+        df = df.iloc[1:].reset_index(drop=True)
 
     df = pd.DataFrame({
         "chrom1": get_col_with_index("chrom1", col_index_mapping, df).map(ensure_chr),

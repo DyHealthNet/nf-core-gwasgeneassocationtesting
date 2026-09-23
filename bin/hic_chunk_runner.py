@@ -42,8 +42,10 @@ def parse_args():
 
 
 def build_hic_mapping_cmd(args, chunk_file: str, chunk_pkl: str) -> list:
+    hic_mapping_script = str(Path(__file__).resolve().parent / "hic_mapping.py")
     cmd = [
-        "hic_mapping.py",
+        sys.executable,
+        hic_mapping_script,
         "--coding-genes-path", args.gtf_path,
         "--bim-path", args.bim_path,
         "--hic-path", chunk_file,
@@ -75,11 +77,20 @@ def main():
     col_names = ["chrom1", "start1", "end1", "chrom2", "start2", "end2", "score"]
     chunks_results = []
 
+    # Check if input file has a header
+    with open(args.hic_path, "r") as f:
+        first_line = f.readline().strip().split()
+        try:
+            int(first_line[1])
+            header_opt = None
+        except (ValueError, IndexError):
+            header_opt = 0
+
     for i, chunk in enumerate(
         pd.read_csv(
             args.hic_path,
-            sep="\t",
-            header=None,
+            sep=r"\s+",
+            header=header_opt,
             names=col_names,
             chunksize=args.chunk_size,
         )
