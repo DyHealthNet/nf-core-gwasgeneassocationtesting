@@ -44,9 +44,43 @@ def process_and_normalize(file_path,
         input_file = open(file_path, 'r')
     
     try:
-        # Skip header line
+        # Check header line for column names
         header = input_file.readline()
-        logger.info(f"Skipped header, starting to process variants...")
+        headers = [h.strip().lower() for h in header.strip().split(sep)]
+
+        # Auto-detect column indices from headers if available
+        for alias in ['hg19chr', 'chr', 'chrom', 'chromosome']:
+            if alias in headers:
+                chr_idx = headers.index(alias)
+                logger.info(f"Auto-detected chromosome column '{alias}' at index {chr_idx}")
+                break
+
+        for alias in ['bp', 'pos', 'position', 'pos_grch37', 'base_pair_location']:
+            if alias in headers:
+                pos_idx = headers.index(alias)
+                logger.info(f"Auto-detected position column '{alias}' at index {pos_idx}")
+                break
+
+        for alias in ['a2', 'ref', 'reference', 'allele2', 'other_allele']:
+            if alias in headers:
+                ref_idx = headers.index(alias)
+                logger.info(f"Auto-detected reference allele column '{alias}' at index {ref_idx}")
+                break
+
+        for alias in ['a1', 'alt', 'alternate', 'allele1', 'effect_allele']:
+            if alias in headers:
+                alt_idx = headers.index(alias)
+                logger.info(f"Auto-detected alternate allele column '{alias}' at index {alt_idx}")
+                break
+
+        for alias in ['pval', 'p', 'p-value', 'pvalue', 'p_value', 'p.val', 'p.value']:
+            if alias in headers:
+                pval_idx = headers.index(alias)
+                logger.info(f"Auto-detected p-value column '{alias}' at index {pval_idx}")
+                break
+
+        logger.info(f"Using column indices: CHR={chr_idx}, POS={pos_idx}, REF={ref_idx}, ALT={alt_idx}, PVAL={pval_idx}")
+        logger.info(f"Starting to process variants...")
         
         # Open output file
         with open(norm_filepath, 'w') as outfile:
@@ -65,8 +99,8 @@ def process_and_normalize(file_path,
                 # Extract values
                 chrom = fields[chr_idx]
                 pos = fields[pos_idx]
-                ref = fields[ref_idx]
-                alt = fields[alt_idx]
+                ref = str(fields[ref_idx]).strip().upper()
+                alt = str(fields[alt_idx]).strip().upper()
                 pval = fields[pval_idx]                
             
                 try:
