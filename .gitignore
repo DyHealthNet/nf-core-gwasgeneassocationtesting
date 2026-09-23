@@ -21,3 +21,17 @@ bin/mbat_*.ma
 bin/mbat_*.log
 bin/mbat_*.badsnps
 bin/sets.txt
+
+# Local run outputs and logs
+results_*/
+nextflow_run_*.log
+magma.log
+test_results/*
+!test_results/*.sbatch.sh
+!test_results/nocopyoffload/
+test_results/nocopyoffload/*.so
+
+# Large local input data (lives under /nfs/data, not in git)
+geneInput_variancetop*.txt
+bin/geneInput_variancetop*.txt
+GTEx_Analysis_*_Annotations_*.txt
