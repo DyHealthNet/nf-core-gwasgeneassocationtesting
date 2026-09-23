@@ -2,7 +2,7 @@
 import argparse
 import numpy as np
 import pandas as pd
-from scipy.stats import norm
+from scipy.stats import norm, chi2
 
 
 def parse_annot(annot_file):
@@ -25,13 +25,66 @@ def parse_annot(annot_file):
     return gene_snps, gene_pos
 
 
+def clamp_p(p):
+    return min(max(p, 1e-300), 1.0 - 1e-15)
+
+
+# --- baseline methods: each takes a list of SNP p-values, returns (p_gene, zstat) ---
+
+def score_meanp(pvals):
+    """Naive mean of raw p-values. Not a calibrated p-value, kept for backward compat."""
+    p_gene = float(np.mean(pvals))
+    zstat = float(-norm.ppf(clamp_p(p_gene)))
+    return p_gene, zstat
+
+
+def score_minp(pvals):
+    """Sidak-corrected minimum p-value. Assumes independent SNPs."""
+    n = len(pvals)
+    p_min = clamp_p(min(pvals))
+    p_gene = clamp_p(1.0 - (1.0 - p_min) ** n)
+    zstat = float(-norm.ppf(p_gene))
+    return float(p_gene), zstat
+
+
+def score_fisher(pvals):
+    """Fisher's combined test: -2*sum(log(p)) ~ chi2(2n) under H0/independence."""
+    n = len(pvals)
+    stat = -2.0 * sum(np.log(clamp_p(p)) for p in pvals)
+    p_gene = clamp_p(float(chi2.sf(stat, df=2 * n)))
+    zstat = float(-norm.ppf(p_gene))
+    return p_gene, zstat
+
+
+def score_meanchi2(pvals):
+    """MAGMA-lite: mean of squared Z per SNP, no LD correction.
+    Sum of n iid 1-df chi2 ~ chi2(n), so mean*n ~ chi2(n)."""
+    n = len(pvals)
+    chi2_vals = [norm.ppf(1.0 - clamp_p(p) / 2.0) ** 2 for p in pvals]
+    stat = sum(chi2_vals)  # ~ chi2(n) under independence
+    p_gene = clamp_p(float(chi2.sf(stat, df=n)))
+    zstat = float(-norm.ppf(p_gene))
+    return p_gene, zstat
+
+
+METHODS = {
+    'meanchi2': score_meanchi2,
+    'fisher': score_fisher,
+    'minp': score_minp,
+    'meanp': score_meanp,
+}
+
+
 def main():
-    parser = argparse.ArgumentParser(description="Mean SNP p-value baseline gene score")
+    parser = argparse.ArgumentParser(description="Baseline SNP-p-value gene scores")
     parser.add_argument('--pval-file', required=True, help='TSV with SNP and P columns')
     parser.add_argument('--annot-file', required=True, help='Gene annotation file (gene -> SNPs)')
     parser.add_argument('--outfile', required=True, help='Output file prefix (without .genes.out)')
     parser.add_argument('--num-samples', type=int, default=0, help='Number of GWAS samples (written to N column)')
+    parser.add_argument('--method', choices=METHODS.keys(), default='meanchi2', help='Gene scoring baseline (default: meanchi2, MAGMA-lite mean-chi2 without LD correction)')
     args = parser.parse_args()
+
+    score_fn = METHODS[args.method]
 
     gene_snps, gene_pos = parse_annot(args.annot_file)
 
@@ -47,10 +100,7 @@ def main():
         if not matched:
             continue
 
-        mean_p = float(np.mean(matched))
-        # clamp before ppf to avoid -inf / inf
-        mean_p_clamped = min(max(mean_p, 1e-300), 1.0 - 1e-15)
-        zstat = float(-norm.ppf(mean_p_clamped))
+        p_gene, zstat = score_fn(matched)
 
         rows.append({
             'GENE':   gene_id,
@@ -61,12 +111,12 @@ def main():
             'NPARAM': len(matched),
             'N':      args.num_samples,
             'ZSTAT':  round(zstat, 5),
-            'P':      mean_p,
+            'P':      p_gene,
         })
 
     df = pd.DataFrame(rows, columns=['GENE', 'CHR', 'START', 'STOP', 'NSNPS', 'NPARAM', 'N', 'ZSTAT', 'P'])
     df.to_csv(f"{args.outfile}.genes.out", sep='\t', index=False)
-    print(f"Wrote {len(df)} gene scores to {args.outfile}.genes.out")
+    print(f"Wrote {len(df)} gene scores to {args.outfile}.genes.out (method={args.method})")
 
 
 if __name__ == '__main__':

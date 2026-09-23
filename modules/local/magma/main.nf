@@ -36,6 +36,7 @@ process MAGMA {
                 --bfile "${bfile_prefix}" \\
                 --pval "${pval_file}" N=${meta.num_samples} \\
                 --gene-annot "${annot_file}" \\
+                --gene-settings snp-min-maf=${params.magma_maf} prune=${params.magma_prune} \\
                 --out "temp_annot/${outfile}"
 
         magma --merge "temp_annot/${outfile}" --out "${outfile}"
@@ -44,6 +45,7 @@ process MAGMA {
             --bfile "${bfile_prefix}" \\
             --pval "${pval_file}" N=${meta.num_samples} \\
             --gene-annot "${annot_file}" \\
+            --gene-settings snp-min-maf=${params.magma_maf} prune=${params.magma_prune} \\
             --out "${outfile}"
     fi
 

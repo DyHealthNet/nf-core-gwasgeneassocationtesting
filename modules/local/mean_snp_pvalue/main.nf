@@ -1,6 +1,10 @@
-// Computes a very simple mean p-value for each Gene by averaging the p-values of all SNPs that are annotated to that gene. This is
-// intended as a very simple baseline for comparison to the more complex gene-level p-values computed by other methods. The output 
-// format is the same as the MAGMA gene-level output, so that it can be easily compared to the MAGMA results.
+// Simple SNP-p-value aggregation baselines: each gene's score is computed from
+// the p-values of the SNPs annotated to it, with no LD correction. Which
+// aggregation is used comes from meta.method (see params.baseline_methods) —
+// 'meanchi2' (MAGMA-lite), 'fisher', 'minp' (Sidak) or 'meanp' (naive mean).
+// Several can be enabled at once; each runs as its own task and is reported as
+// its own tool. Output uses the MAGMA gene-level format so it is directly
+// comparable to the other scoring methods.
 process MEAN_SNP_PVALUE {
     tag "${meta.id}"
     label 'process_low'
@@ -21,7 +25,8 @@ process MEAN_SNP_PVALUE {
         --pval-file "${pval_file}" \\
         --annot-file "${annot_file}" \\
         --outfile "${outfile}" \\
-        --num-samples ${meta.num_samples ?: 0}
+        --num-samples ${meta.num_samples ?: 0} \\
+        --method ${meta.method}
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":

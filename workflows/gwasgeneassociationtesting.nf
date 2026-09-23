@@ -308,8 +308,12 @@ workflow GWASGENEASSOCIATIONTESTING {
     // 4. GENE SCORING — run enabled methods on normalised GWAS + annotation
     // =========================================================================
 
-    if (!params.run_magma && !params.run_mean_snp_pvalue_baseline && !params.run_pascalx && !params.run_mbat_combo) {
-        error "FATAL: At least one gene-scoring method must be enabled. Set --run_magma, --run_mean_snp_pvalue_baseline, --run_pascalx or --run_mbat_combo."
+    if (!params.run_magma && !params.baseline_methods && !params.run_pascalx && !params.run_mbat_combo) {
+        error "FATAL: At least one gene-scoring method must be enabled. Set --run_magma, --baseline_methods, --run_pascalx or --run_mbat_combo."
+    }
+    if (params.run_pascalx && !(params.pascalx_mode in ['native', 'mapping'])) {
+        error "FATAL: --pascalx_mode must be 'native' (PascalX's own positional window) or " +
+              "'mapping' (score the pipeline's merged .annot); got '${params.pascalx_mode}'."
     }
 
     ch_scoring_input = ch_magma_params
@@ -329,11 +333,19 @@ workflow GWASGENEASSOCIATIONTESTING {
         ch_gene_scores = ch_gene_scores.mix(MAGMA.out.genes_out)
     }
 
-    // Mean SNP p-value baseline
-    if (params.run_mean_snp_pvalue_baseline) {
-        ch_baseline_input = ch_scoring_input.map { meta, pval, annot ->
-            [ meta + [id: meta.id.replace('magma_', 'baseline_')], pval, annot ]
-        }
+    // SNP-p-value aggregation baselines, enabled by listing them in
+    // --baseline_methods. Several can run at once; each runs as its own task and
+    // is reported as its own tool ("baseline-<method>"), so they can be compared
+    // against each other and against MAGMA/PascalX/mBAT in the same report.
+    if (params.baseline_methods) {
+        def baseline_methods = parseBaselineMethods(params.baseline_methods)
+        log.info "Baseline gene-scoring methods: ${baseline_methods.join(', ')}"
+
+        ch_baseline_input = ch_scoring_input
+            .combine( channel.fromList(baseline_methods) )
+            .map { meta, pval, annot, method ->
+                [ meta + [ id: meta.id.replace('magma_', "baseline-${method}_"), method: method ], pval, annot ]
+            }
         MEAN_SNP_PVALUE(ch_baseline_input)
         ch_versions    = ch_versions.mix(MEAN_SNP_PVALUE.out.versions.first())
         ch_gene_scores = ch_gene_scores.mix(MEAN_SNP_PVALUE.out.genes_out)

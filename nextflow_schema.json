@@ -264,16 +264,24 @@
                     "fa_icon": "fas fa-cogs",
                     "hidden": true
                 },
+                "magma_maf": {
+                    "type": "number",
+                    "default": 0.05,
+                    "description": "Minor allele frequency cutoff used by MAGMA (--gene-settings snp-min-maf=; matches pascalx_maf for a fair comparison).",
+                    "fa_icon": "fas fa-filter",
+                    "hidden": true
+                },
+                "magma_prune": {
+                    "type": "number",
+                    "default": 0.95,
+                    "description": "Proportion of genotypic variance retained when pruning principal components in MAGMA's gene analysis (--gene-settings prune=; MAGMA's own default).",
+                    "fa_icon": "fas fa-filter",
+                    "hidden": true
+                },
                 "run_magma": {
                     "type": "boolean",
                     "default": true,
                     "description": "Run MAGMA gene-based association test.",
-                    "fa_icon": "fas fa-play"
-                },
-                "run_mean_snp_pvalue_baseline": {
-                    "type": "boolean",
-                    "default": false,
-                    "description": "Run mean SNP p-value baseline gene-scoring method.",
                     "fa_icon": "fas fa-play"
                 },
                 "run_pascalx": {
@@ -287,6 +295,22 @@
                     "default": false,
                     "description": "Run the mBAT-combo (GCTA) gene-based association test.",
                     "fa_icon": "fas fa-play"
+                },
+                "baseline_methods": {
+                    "type": "string",
+                    "description": "SNP-p-value aggregation baselines to run, comma-separated; several may be given and each is reported as its own tool. Leave unset to run no baselines. Options: meanchi2 (MAGMA-lite mean chi-square), fisher (Fisher's combined test), minp (Sidak-corrected minimum p), meanp (naive mean of p-values).",
+                    "pattern": "^(meanchi2|fisher|minp|meanp)(,(meanchi2|fisher|minp|meanp))*$",
+                    "fa_icon": "fas fa-layer-group"
+                },
+                "pascalx_mode": {
+                    "type": "string",
+                    "default": "mapping",
+                    "enum": [
+                        "mapping",
+                        "native"
+                    ],
+                    "description": "SNP-to-gene assignment used by PascalX. 'mapping': score the pipeline's merged .annot (positional + eQTL + Hi-C + TOM), the same input MAGMA and mBAT-combo receive, so all tools are directly comparable. 'native': let PascalX use its own positional window instead, in which case only window-only samplesheet rows (no eQTL/Hi-C) are scored.",
+                    "fa_icon": "fas fa-exchange-alt"
                 },
                 "pascalx_refpanel_dir": {
                     "type": "string",
