@@ -206,11 +206,14 @@ workflow GWASGENEASSOCIATIONTESTING {
                      newLine: true, sort: true,
                      seed: "mapping_id,positional_mapping_id,eqtl_mapping_id,hic_mapping_id,tom_mapping_id")
 
+    // A single, pre-sorted CSV string, so sort: true leaves the content as is —
+    // but with sort: false collectFile skips its -resume cache and rewrites the
+    // file every run, and the new mtime re-runs every MultiQC task consuming it.
     ch_magma_manifest = ch_magma_params
         .collect()
         .map { rows -> buildMagmaManifest(rows) }
         .collectFile(name: 'magma_analyses_manifest.csv', storeDir: "${params.outdir}/magma",
-                     newLine: true, sort: false)
+                     newLine: true, sort: true)
 
     // =========================================================================
     // 2. PRE-PROCESSING & MAPPINGS
@@ -489,9 +492,12 @@ def buildMagmaManifest(rows) {
                    "hic_file", "hic_dist", "hic_score", "hic_up", "hic_down", "hic_res",
                    "tom_expr", "tom_threshold", "tom_beta"]
     def active = headers.findAll { h -> rows.any { r -> isValidManifestValue(r[h]) } }
+    // Rows arrive in channel-emission order, which varies between runs. Sorting
+    // keeps the file content stable, so collectFile's cache hits on -resume and
+    // the manifest is not rewritten (a new mtime would re-run its consumers).
     def lines  = [active.join(',')] + rows.collect { r ->
         active.collect { h -> isValidManifestValue(r[h]) ? r[h] : '' }.join(',')
-    }
+    }.sort()
     return lines.join('\n')
 }
 
