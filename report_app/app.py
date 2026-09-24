@@ -1,0 +1,58 @@
+"""Interactive report for nf-core/gwasgeneassociationtesting.
+
+Run:  streamlit run report_app/app.py -- --data <outdir>/report_data
+"""
+
+import sys
+from pathlib import Path
+
+import streamlit as st
+
+sys.path.insert(0, str(Path(__file__).parent))
+
+from gwasreport.data import configured_data_dir, extract_upload, load_bundle  # noqa: E402
+from gwasreport.filters import significance_sidebar  # noqa: E402
+
+st.set_page_config(page_title="GWAS gene association report", page_icon="🧬", layout="wide")
+
+
+def bundle_source():
+    """Pick the data folder: configured path, or an uploaded bundle .zip."""
+    configured = configured_data_dir()
+    with st.sidebar.expander("Data source", expanded=configured is None):
+        upload = st.file_uploader("Upload a report_data .zip", type="zip",
+                                  help="Zip the pipeline's report_data/ folder to open it here.")
+        if upload is not None:
+            try:
+                return extract_upload(upload.getvalue())
+            except ValueError as err:
+                st.error(str(err))
+        if configured is not None:
+            st.caption(f"Folder: `{configured}`")
+    return configured
+
+
+root = bundle_source()
+if root is None:
+    st.title("GWAS gene association report")
+    st.info("No report data found. Start the app with `-- --data <outdir>/report_data`, "
+            "set `GWAS_REPORT_DATA`, or upload a zipped `report_data/` folder in the sidebar.")
+    st.stop()
+
+try:
+    st.session_state["bundle"] = load_bundle(root)
+except (ValueError, OSError) as err:
+    st.error(f"Could not load the report data in `{root}`: {err}")
+    st.stop()
+
+st.session_state["significance"] = significance_sidebar()
+
+pages = [
+    st.Page("views/overview.py", title="Overview", icon=":material/dashboard:", default=True),
+    st.Page("views/compare.py", title="Compare", icon=":material/join_inner:"),
+    st.Page("views/gene_scores.py", title="Gene scores", icon=":material/scatter_plot:"),
+    st.Page("views/mappings.py", title="Mappings", icon=":material/account_tree:"),
+    st.Page("views/gene_lookup.py", title="Gene lookup", icon=":material/search:"),
+    st.Page("views/about.py", title="About", icon=":material/info:"),
+]
+st.navigation(pages).run()

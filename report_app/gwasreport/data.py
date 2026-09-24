@@ -1,0 +1,198 @@
+"""Locate and load the report_data bundle written by bin/build_report_data.py."""
+
+import argparse
+import hashlib
+import io
+import json
+import os
+import sys
+import tempfile
+import zipfile
+from dataclasses import dataclass, field
+from functools import cached_property
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pyarrow.parquet as pq
+import streamlit as st
+
+SCHEMA_VERSION = 1
+REQUIRED = ["runs.parquet", "gene_scores.parquet", "genes.parquet",
+            "mapping_stats.parquet", "mapping_genes.parquet", "mapping_overlap.parquet"]
+
+CORE_DIMS = {
+    "gwas": "GWAS",
+    "method_label": "Method",
+    "mapping_type": "Mapping type",
+    "tissue_group": "Tissue group",
+    "tissue": "Tissue",
+}
+PARAM_DIMS = {
+    "pos_window": "Positional window",
+    "eqtl_pval": "eQTL p threshold",
+    "eqtl_tss": "eQTL TSS distance",
+    "hic_dist": "Hi-C max distance",
+    "hic_score": "Hi-C min score",
+    "hic_up": "Hi-C promoter upstream",
+    "hic_down": "Hi-C promoter downstream",
+    "hic_res": "Hi-C resolution",
+    "tom_expr": "TOM expression matrix",
+    "tom_threshold": "TOM threshold",
+    "tom_beta": "TOM beta",
+}
+NA = "n/a"
+
+
+def _fmt(v):
+    if v is None or (isinstance(v, float) and np.isnan(v)):
+        return NA
+    if isinstance(v, (float, np.floating)):
+        return f"{v:g}"
+    return str(v)
+
+
+@dataclass
+class Bundle:
+    root: Path
+    meta: dict
+    runs: pd.DataFrame
+    scores: pd.DataFrame
+    genes: pd.DataFrame
+    mapping_stats: pd.DataFrame
+    mapping_genes: pd.DataFrame
+    mapping_overlap: pd.DataFrame
+    _q_cache: dict = field(default_factory=dict, repr=False)
+
+    @cached_property
+    def run_index(self):
+        return self.scores.groupby("run_id", observed=True).indices
+
+    @cached_property
+    def symbol(self):
+        return self.genes.set_index("gene")["symbol"]
+
+    @cached_property
+    def dims(self):
+        """Dimension columns that exist, as display strings (n/a = not applicable)."""
+        return {c: lbl for c, lbl in {**CORE_DIMS, **PARAM_DIMS}.items() if c in self.runs}
+
+    @cached_property
+    def varying_dims(self):
+        return {c: lbl for c, lbl in self.dims.items() if self.runs[c].nunique() > 1}
+
+    @property
+    def has_snp_lists(self):
+        return (self.root / "gene_snps.parquet").exists()
+
+    def run_scores(self, run_id):
+        """Gene scores of one run, indexed by gene id."""
+        return self.scores.iloc[self.run_index[run_id]].set_index("gene")
+
+    def run_qvalues(self, run_id):
+        if run_id not in self._q_cache:
+            p = self.run_scores(run_id)["p"]
+            self._q_cache[run_id] = bh_qvalues(p)
+        return self._q_cache[run_id]
+
+    def gene_snps(self, gene):
+        table = pq.read_table(self.root / "gene_snps.parquet", filters=[("gene", "=", gene)])
+        return table.to_pandas()
+
+
+def bh_qvalues(p: pd.Series) -> pd.Series:
+    """Benjamini-Hochberg adjusted p-values, same index as p."""
+    vals = p.to_numpy(dtype=float)
+    ok = np.isfinite(vals)
+    q = np.full(vals.shape, np.nan)
+    pv = vals[ok]
+    n = pv.size
+    if n:
+        order = np.argsort(pv)
+        ranked = pv[order] * n / np.arange(1, n + 1)
+        ranked = np.minimum.accumulate(ranked[::-1])[::-1]
+        out = np.empty(n)
+        out[order] = np.minimum(ranked, 1.0)
+        q[ok] = out
+    return pd.Series(q, index=p.index)
+
+
+def _prepare_runs(runs):
+    runs = runs.copy()
+    for col in {**CORE_DIMS, **PARAM_DIMS}:
+        if col in runs:
+            runs[col] = runs[col].map(_fmt)
+    runs["run_label"] = runs["gwas"] + " · " + runs["mapping_label"] + " · " + runs["method_label"]
+    return runs.sort_values(["gwas", "mapping_type", "tissue", "method_label"]).reset_index(drop=True)
+
+
+def _signature(root: Path):
+    meta = root / "meta.json"
+    return f"{root.resolve()}::{meta.stat().st_mtime_ns if meta.exists() else 0}"
+
+
+@st.cache_resource(show_spinner="Loading report data…", max_entries=3)
+def _load(root_str: str, _sig: str) -> Bundle:
+    root = Path(root_str)
+    meta = json.loads((root / "meta.json").read_text())
+    if meta.get("schema_version") != SCHEMA_VERSION:
+        raise ValueError(f"Unsupported bundle schema {meta.get('schema_version')} (expected {SCHEMA_VERSION}).")
+    read = lambda name: pd.read_parquet(root / name)
+    scores = read("gene_scores.parquet")
+    scores["gene"] = scores["gene"].astype(str)
+    mapping_genes = read("mapping_genes.parquet")
+    mapping_genes["gene"] = mapping_genes["gene"].astype(str)
+    mapping_genes["mapping_id"] = mapping_genes["mapping_id"].astype(str)
+    return Bundle(
+        root=root, meta=meta, runs=_prepare_runs(read("runs.parquet")), scores=scores,
+        genes=read("genes.parquet"), mapping_stats=read("mapping_stats.parquet"),
+        mapping_genes=mapping_genes, mapping_overlap=read("mapping_overlap.parquet"),
+    )
+
+
+def is_bundle(path) -> bool:
+    return path is not None and all((Path(path) / f).exists() for f in ["meta.json", *REQUIRED])
+
+
+def _cli_data_dir():
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument("--data")
+    args, _ = parser.parse_known_args(sys.argv[1:])
+    return args.data
+
+
+def _secret_data_dir():
+    try:
+        return st.secrets.get("data_dir")
+    except Exception:
+        return None
+
+
+def configured_data_dir():
+    """First bundle found via --data, $GWAS_REPORT_DATA, st.secrets['data_dir'] or ./report_data."""
+    for cand in (_cli_data_dir(), os.environ.get("GWAS_REPORT_DATA"), _secret_data_dir(), "report_data"):
+        if cand and is_bundle(cand):
+            return Path(cand)
+    return None
+
+
+def extract_upload(data: bytes) -> Path:
+    """Unpack an uploaded bundle .zip once per content hash; returns the bundle folder."""
+    digest = hashlib.sha1(data).hexdigest()[:16]
+    target = Path(tempfile.gettempdir()) / f"gwas_report_{digest}"
+    if not is_bundle(target) and not any(is_bundle(p) for p in target.glob("*")):
+        with zipfile.ZipFile(io.BytesIO(data)) as zf:
+            for member in zf.namelist():
+                if Path(member).is_absolute() or ".." in Path(member).parts:
+                    raise ValueError(f"Unsafe path in zip: {member}")
+            zf.extractall(target)
+    if is_bundle(target):
+        return target
+    for sub in target.glob("*"):
+        if is_bundle(sub):
+            return sub
+    raise ValueError("The zip does not contain a report bundle (meta.json + *.parquet).")
+
+
+def load_bundle(root: Path) -> Bundle:
+    return _load(str(root), _signature(root))

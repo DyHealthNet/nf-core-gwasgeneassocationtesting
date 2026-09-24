@@ -1,0 +1,120 @@
+"""Significance calls, gene sets and set comparisons."""
+
+from dataclasses import dataclass
+from itertools import combinations
+
+import numpy as np
+import pandas as pd
+
+MODES = {
+    "bonferroni": "Bonferroni",
+    "fdr": "FDR (Benjamini-Hochberg)",
+    "nominal": "Nominal p",
+    "topn": "Top N genes",
+}
+
+
+@dataclass(frozen=True)
+class Significance:
+    mode: str = "bonferroni"
+    alpha: float = 0.05
+    top_n: int = 100
+
+    def describe(self):
+        if self.mode == "topn":
+            return f"top {self.top_n} genes by p"
+        if self.mode == "bonferroni":
+            return f"Bonferroni p < {self.alpha:g} / n genes"
+        if self.mode == "fdr":
+            return f"BH q < {self.alpha:g}"
+        return f"p < {self.alpha:g}"
+
+
+def significant(bundle, run_id, sig: Significance) -> pd.Series:
+    """Boolean per gene of one run (index = gene id)."""
+    p = bundle.run_scores(run_id)["p"]
+    if sig.mode == "bonferroni":
+        n = int(p.notna().sum())
+        return p < (sig.alpha / n if n else 0)
+    if sig.mode == "fdr":
+        return bundle.run_qvalues(run_id) < sig.alpha
+    if sig.mode == "nominal":
+        return p < sig.alpha
+    ranks = p.rank(method="first")
+    return ranks <= sig.top_n
+
+
+def n_significant(bundle, run_ids, sig: Significance) -> pd.Series:
+    return pd.Series({r: int(significant(bundle, r, sig).sum()) for r in run_ids})
+
+
+def common_genes(bundle, run_ids):
+    genes = None
+    for r in run_ids:
+        g = set(bundle.run_scores(r).index)
+        genes = g if genes is None else genes & g
+    return genes or set()
+
+
+def gene_sets(bundle, runs: pd.DataFrame, sig: Significance, common_only: bool):
+    """{set label: set of significant genes} for the rows of ``runs`` (needs a 'set_label' column)."""
+    universe = common_genes(bundle, runs["run_id"]) if common_only else None
+    sets = {}
+    for _, row in runs.iterrows():
+        mask = significant(bundle, row["run_id"], sig)
+        genes = set(mask.index[mask.to_numpy()])
+        sets[row["set_label"]] = genes & universe if universe is not None else genes
+    return sets
+
+
+def membership(sets: dict) -> pd.DataFrame:
+    genes = sorted(set().union(*sets.values())) if sets else []
+    return pd.DataFrame({name: [g in s for g in genes] for name, s in sets.items()},
+                        index=pd.Index(genes, name="gene"))
+
+
+def intersections(sets: dict, min_size=1, max_bars=40, sort_by="size"):
+    """Exclusive intersections (UpSet semantics): each gene counted once, in its exact membership pattern."""
+    names = list(sets)
+    mem = membership(sets)
+    if mem.empty:
+        return pd.DataFrame(columns=["pattern", "degree", "size", "genes"]), names
+    keys = mem.apply(lambda r: tuple(r.to_numpy()), axis=1)
+    groups = mem.groupby(keys).groups
+    rows = [{"pattern": pat, "degree": int(sum(pat)), "size": len(idx), "genes": list(idx)}
+            for pat, idx in groups.items() if any(pat)]
+    df = pd.DataFrame(rows)
+    df = df[df["size"] >= min_size]
+    if sort_by == "degree":
+        df = df.sort_values(["degree", "size"], ascending=[True, False])
+    else:
+        df = df.sort_values(["size", "degree"], ascending=[False, True])
+    return df.head(max_bars).reset_index(drop=True), names
+
+
+def jaccard_matrix(sets: dict) -> pd.DataFrame:
+    names = list(sets)
+    m = pd.DataFrame(np.eye(len(names)), index=names, columns=names)
+    for a, b in combinations(names, 2):
+        union = len(sets[a] | sets[b])
+        m.loc[a, b] = m.loc[b, a] = len(sets[a] & sets[b]) / union if union else np.nan
+    return m
+
+
+def zstat_table(bundle, runs: pd.DataFrame, common_only: bool) -> pd.DataFrame:
+    """Wide gene x set table of Z statistics."""
+    cols = {row["set_label"]: bundle.run_scores(row["run_id"])["zstat"] for _, row in runs.iterrows()}
+    wide = pd.DataFrame(cols)
+    return wide.dropna() if common_only else wide
+
+
+def spearman(wide: pd.DataFrame) -> pd.DataFrame:
+    return wide.rank().corr(min_periods=10)
+
+
+def topk_overlap(p_ref: pd.Series, p_other: pd.Series, ks):
+    """Share of the reference's top-k genes that are also in the other run's top-k."""
+    shared = p_ref.index.intersection(p_other.index)
+    ref = p_ref.loc[shared].sort_values().index
+    oth = p_other.loc[shared].sort_values().index
+    return [len(set(ref[:k]) & set(oth[:k])) / k if k <= len(shared) else np.nan for k in ks]

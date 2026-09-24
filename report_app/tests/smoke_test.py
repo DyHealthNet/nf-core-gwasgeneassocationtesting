@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""Headless smoke test: render every page and the main interactions.
+
+Usage: GWAS_REPORT_DATA=<outdir>/report_data python report_app/tests/smoke_test.py
+"""
+
+import sys
+from pathlib import Path
+
+from streamlit.testing.v1 import AppTest
+
+APP = str(Path(__file__).resolve().parents[1] / "app.py")
+PAGES = ["views/overview.py", "views/compare.py", "views/gene_scores.py",
+         "views/mappings.py", "views/gene_lookup.py", "views/about.py"]
+
+
+def check(at, what):
+    errors = [e.value for e in at.exception]
+    status = "FAIL" if errors else "ok"
+    print(f"[{status}] {what}")
+    for err in errors:
+        print("    ", str(err)[:2000])
+    return not errors
+
+
+def fresh(page=None):
+    at = AppTest.from_file(APP, default_timeout=120)
+    at.run()
+    if page:
+        at.switch_page(page)
+        at.run()
+    return at
+
+
+def by_label(widgets, label):
+    return next(w for w in widgets if w.label == label)
+
+
+def main():
+    ok = True
+    for page in PAGES:
+        ok &= check(fresh(page), f"page {page}")
+
+    for mode in ("fdr", "nominal", "topn"):
+        at = fresh("views/compare.py")
+        at.sidebar.radio[0].set_value(mode).run()
+        ok &= check(at, f"compare with significance mode {mode}")
+
+    at = fresh("views/compare.py")
+    at.sidebar.toggle[0].set_value(True).run()
+    ok &= check(at, "compare with common-genes-only")
+
+    for across in ("method_label", "gwas", "mapping_type", "tissue"):
+        at = fresh("views/compare.py")
+        by_label(at.selectbox, "Compare across").set_value(across).run()
+        ok &= check(at, f"compare across {across}")
+
+    at = fresh("views/gene_lookup.py")
+    at.text_input[0].input("DRD2").run()
+    ok &= check(at, "gene lookup DRD2")
+
+    at = fresh("views/gene_scores.py")
+    at.text_input[0].input("DRD2, MHC").run()
+    ok &= check(at, "gene scores with highlight")
+
+    print("ALL OK" if ok else "FAILURES")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
