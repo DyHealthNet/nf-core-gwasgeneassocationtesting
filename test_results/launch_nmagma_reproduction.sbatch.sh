@@ -27,10 +27,11 @@ export PATH="$PATH:/opt/mambaforge/bin"
 # -resume without an id picks the latest session in .nextflow/history (even a
 # `--help` run); pass RESUME_SESSION=<id> to resume a specific run.
 RESUME_SESSION="${RESUME_SESSION:-}"
+OUTDIR="${OUTDIR:-results_nmagma_reproduction}"
 
 /nfs/home/students/l.sima/.conda/envs/magma/bin/nextflow run . \
     -profile conda,slurm \
     --input samplesheet.csv \
-    --outdir results_nmagma_reproduction \
+    --outdir "$OUTDIR" \
     -resume $RESUME_SESSION \
     -c "$REPO/custom_nextflow.config"
