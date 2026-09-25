@@ -21,10 +21,16 @@ cd "$REPO"
 export NXF_JAVA_HOME=/nfs/data/cluster/software/java/21.0.6/jdk-21.0.6
 export NXF_OPTS='-Xms1g -Xmx6g'
 export LD_PRELOAD="$REPO/test_results/nocopyoffload/nocopyoffload.so"
+# conda.useMamba needs mamba to create new module envs; it is only under
+# /opt/mambaforge on the nodes. Appended so the default conda stays first.
+export PATH="$PATH:/opt/mambaforge/bin"
+# -resume without an id picks the latest session in .nextflow/history (even a
+# `--help` run); pass RESUME_SESSION=<id> to resume a specific run.
+RESUME_SESSION="${RESUME_SESSION:-}"
 
 /nfs/home/students/l.sima/.conda/envs/magma/bin/nextflow run . \
     -profile conda,slurm \
     --input samplesheet.csv \
     --outdir results_nmagma_reproduction \
-    -resume \
+    -resume $RESUME_SESSION \
     -c "$REPO/custom_nextflow.config"
