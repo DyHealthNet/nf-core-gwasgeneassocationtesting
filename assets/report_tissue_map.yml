@@ -1,0 +1,13 @@
+# Tissue groups for the interactive report (--report_tissue_map).
+# Keys are eQTL tissue names (GTEx file prefix) or Hi-C file stems as they appear
+# in the analyses manifest; values are the group shown in the report, so that e.g.
+# a cortex eQTL mapping and a cortex Hi-C mapping can be compared directly.
+# Names without an entry form their own group.
+Brain_Cortex: Cortex
+Brain_Frontal_Cortex_BA9: Cortex
+Dorsolateral_Prefrontal_Cortex: Cortex
+Brain_Hippocampus: Hippocampus
+Hippocampus: Hippocampus
+Liver: Liver
+Small_Intestine_Terminal_Ileum: Small bowel
+Small_Bowel: Small bowel

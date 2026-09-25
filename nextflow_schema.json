@@ -513,6 +513,36 @@
                     "description": "Display hidden parameters in the help message (only works when --help or --help_full are provided)."
                 }
             }
+        },
+        "report_options": {
+            "title": "Interactive report options",
+            "type": "object",
+            "fa_icon": "fas fa-chart-bar",
+            "description": "Options for the report_data/ bundle read by the Streamlit report in report_app/.",
+            "properties": {
+                "skip_report": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Skip building the report_data/ bundle for the interactive report.",
+                    "fa_icon": "fas fa-forward"
+                },
+                "report_snp_lists": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Also store every gene-SNP pair of every mapping (gene_snps.parquet).",
+                    "help_text": "Enables the SNP lists in the report's gene lookup. The file can be several hundred MB, so leave it off for bundles you want to upload to a hosted app.",
+                    "fa_icon": "fas fa-list"
+                },
+                "report_tissue_map": {
+                    "type": "string",
+                    "format": "file-path",
+                    "exists": true,
+                    "pattern": "^\\S+\\.ya?ml$",
+                    "description": "YAML file mapping tissue names (eQTL tissue or Hi-C file stem) to tissue groups for the report.",
+                    "help_text": "Defaults to assets/report_tissue_map.yml. Tissues without an entry form their own group.",
+                    "fa_icon": "fas fa-layer-group"
+                }
+            }
         }
     },
     "allOf": [
@@ -521,6 +551,9 @@
         },
         {
             "$ref": "#/$defs/pipeline_options"
+        },
+        {
+            "$ref": "#/$defs/report_options"
         },
         {
             "$ref": "#/$defs/institutional_config_options"

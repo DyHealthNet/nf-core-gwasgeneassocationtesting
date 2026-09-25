@@ -18,6 +18,7 @@ include { BUILD_PASCALX_REFPANEL      } from '../modules/local/build_pascalx_ref
 include { PASCALX                     } from '../modules/local/pascalx/main'
 include { MBAT_COMBO                  } from '../modules/local/mbat_combo/main'
 include { SUMMARIZE_GENE_SCORES       } from '../modules/local/summarize_gene_scores/main'
+include { BUILD_REPORT_DATA           } from '../modules/local/build_report_data/main'
 include { GENERATE_MAPPING_MULTIQC    } from '../modules/local/generate_mapping_multiqc/main'
 include { GENERATE_GENE_SCORE_MULTIQC } from '../modules/local/generate_gene_score_multiqc/main'
 include { MULTIQC                     } from '../modules/nf-core/multiqc/main'
@@ -61,6 +62,9 @@ workflow GWASGENEASSOCIATIONTESTING {
         }
 
         def gwas_file = file(gwas_path, checkIfExists: true)
+        // Name of the GWAS itself (rows of one GWAS share it across mappings), for the report.
+        def gwas_name = row.gwas_label?.toString()?.trim() ?:
+            gwas_file.name.replaceAll(/\.(txt|tsv|csv|tbl)(\.gz)?$/, '')
 
         // --- Positional ---
         def pos_window_up   = row.pos_window_up?.toString()?.trim()
@@ -156,6 +160,7 @@ workflow GWASGENEASSOCIATIONTESTING {
                               hic_up: h_up, hic_down: h_down, hic_res: h_res,
                               tom_id: tommap_id, tom_expr: tom_base, tom_threshold: tom_thresh, tom_beta: tom_beta ],
             gwas_file: gwas_file,
+            gwas_name: gwas_name,
             eqtl_file: eqtl_file,
             hic_file:  hic_file,
             tom_file:  tom_file
@@ -209,7 +214,11 @@ workflow GWASGENEASSOCIATIONTESTING {
     // A single, pre-sorted CSV string, so sort: true leaves the content as is —
     // but with sort: false collectFile skips its -resume cache and rewrites the
     // file every run, and the new mtime re-runs every MultiQC task consuming it.
-    ch_magma_manifest = ch_magma_params
+    // The GWAS name goes into the manifest only: adding it to meta_magma would change
+    // every scoring task's hash and invalidate their -resume caches.
+    ch_magma_manifest = ch_raw_input
+        .map { row -> row.meta_magma + [ gwas: row.gwas_name ] }
+        .unique()
         .collect()
         .map { rows -> buildMagmaManifest(rows) }
         .collectFile(name: 'magma_analyses_manifest.csv', storeDir: "${params.outdir}/magma",
@@ -363,7 +372,7 @@ workflow GWASGENEASSOCIATIONTESTING {
         .map { row -> tuple(row.meta_normalize.phenocode, row.meta_magma.num_samples, row.gwas_file) }
         .unique()
 
-    if (params.run_pascalx || params.run_mbat_combo) {
+    if (params.run_pascalx || params.run_mbat_combo || !params.skip_report) {
         PREPARE_GENE_ANNOTATION(gtf_file)
         ch_versions        = ch_versions.mix(PREPARE_GENE_ANNOTATION.out.versions)
         // .first() turns the single-item queue into a value channel so it
@@ -430,6 +439,21 @@ workflow GWASGENEASSOCIATIONTESTING {
     // Per-method summary file (top genes + headline statistics) for every result.
     SUMMARIZE_GENE_SCORES(ch_gene_scores)
     ch_versions = ch_versions.mix(SUMMARIZE_GENE_SCORES.out.versions.first())
+
+    // Data bundle for the interactive report (report_app/): every run, every mapping.
+    if (!params.skip_report) {
+        def report_tissue_map = params.report_tissue_map
+            ? file(params.report_tissue_map, checkIfExists: true)
+            : file("${projectDir}/assets/report_tissue_map.yml", checkIfExists: true)
+        BUILD_REPORT_DATA(
+            ch_gene_scores.map { _meta, f -> f }.collect(sort: true),
+            MERGE.out.final_mapping_output.map { _meta, f -> f }.collect(sort: true),
+            ch_magma_manifest,
+            ch_gene_annotation,
+            report_tissue_map
+        )
+        ch_versions = ch_versions.mix(BUILD_REPORT_DATA.out.versions)
+    }
 
     // =========================================================================
     // 5. MULTIQC DATA GENERATION — one report group per fixed dimension
@@ -575,7 +599,7 @@ workflow GWASGENEASSOCIATIONTESTING {
 // Build the dynamic MAGMA manifest CSV, keeping only columns that have at least
 // one non-empty, non-SKIP value across all rows.
 def buildMagmaManifest(rows) {
-    def headers = ["id", "trait_id", "num_samples", "mapping_id",
+    def headers = ["id", "trait_id", "gwas", "num_samples", "mapping_id",
                    "pos_up", "pos_down",
                    "eqtl_tissue", "eqtl_pval", "eqtl_tss",
                    "hic_file", "hic_dist", "hic_score", "hic_up", "hic_down", "hic_res",

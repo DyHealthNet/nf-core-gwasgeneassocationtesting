@@ -1,0 +1,369 @@
+#!/usr/bin/env python3
+"""Collect gene scores, mapping statistics and run metadata into a Parquet
+bundle that the Streamlit report (report_app/) reads.
+
+Every gene-score file is named ``<method>_<hash>.genes.out``; the hash is the
+suffix of an analysis id in magma_analyses_manifest.csv and is shared by all
+methods scored on the same (trait x mapping) combination.
+"""
+
+import argparse
+import datetime as dt
+import json
+import re
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pyarrow as pa
+import pyarrow.parquet as pq
+import yaml
+
+from utils.utils import build_strategy_name, split_tool_id, tool_label
+
+SCHEMA_VERSION = 1
+MAPPING_PARAM_COLS = [
+    "pos_up", "pos_down",
+    "eqtl_tissue", "eqtl_pval", "eqtl_tss",
+    "hic_file", "hic_dist", "hic_score", "hic_up", "hic_down", "hic_res",
+    "tom_expr", "tom_threshold", "tom_beta",
+]
+
+
+def parse_args():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--manifest", required=True, type=Path, help="magma_analyses_manifest.csv")
+    p.add_argument("--scores-dir", required=True, type=Path, action="append",
+                   help="Directory with *.genes.out files (repeatable)")
+    p.add_argument("--annots-dir", required=True, type=Path, help="Directory with <mapping_id>.annot files")
+    p.add_argument("--gene-annotation", required=True, type=Path,
+                   help="gene_annotation.tsv: gene, chr, start, end, strand, symbol")
+    p.add_argument("--samplesheet", type=Path,
+                   help="Used to derive the GWAS of each trait when the manifest has no 'gwas' column")
+    p.add_argument("--tissue-map", type=Path, help="YAML mapping tissue name -> tissue group")
+    p.add_argument("--snp-lists", action="store_true",
+                   help="Also write gene_snps.parquet (every gene-SNP pair; large)")
+    p.add_argument("--pipeline-version", default="unknown")
+    p.add_argument("--outdir", required=True, type=Path)
+    return p.parse_args()
+
+
+# --------------------------------------------------------------------------- #
+# Statistics helpers
+# --------------------------------------------------------------------------- #
+
+def norm_isf(p):
+    """Inverse survival function of the standard normal (Acklam's approximation, |err| < 1.2e-9)."""
+    a = [-3.969683028665376e+01, 2.209460984245205e+02, -2.759285104469687e+02,
+         1.383577518672690e+02, -3.066479806614716e+01, 2.506628277459239e+00]
+    b = [-5.447609879822406e+01, 1.615858368580409e+02, -1.556989798598866e+02,
+         6.680131188771972e+01, -1.328068155288572e+01]
+    c = [-7.784894002430293e-03, -3.223964580411365e-01, -2.400758277161838e+00,
+         -2.549671010173382e+00, 4.374664141464968e+00, 2.938163982698783e+00]
+    d = [7.784695709041462e-03, 3.224671290700398e-01, 2.445134137142996e+00,
+         3.754408661907416e+00]
+    q = np.clip(np.asarray(p, dtype=float), 1e-300, 1 - 1e-16)  # upper-tail prob
+    x = np.empty_like(q)
+    lo = q < 0.02425
+    hi = q > 1 - 0.02425
+    mid = ~(lo | hi)
+    r = np.sqrt(-2 * np.log(q[lo]))
+    x[lo] = (((((c[0] * r + c[1]) * r + c[2]) * r + c[3]) * r + c[4]) * r + c[5]) / \
+            ((((d[0] * r + d[1]) * r + d[2]) * r + d[3]) * r + 1)
+    r = np.sqrt(-2 * np.log(1 - q[hi]))
+    x[hi] = -(((((c[0] * r + c[1]) * r + c[2]) * r + c[3]) * r + c[4]) * r + c[5]) / \
+             ((((d[0] * r + d[1]) * r + d[2]) * r + d[3]) * r + 1)
+    s = q[mid] - 0.5
+    r = s * s
+    x[mid] = -(((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * s / \
+              (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1)
+    return x
+
+
+def lambda_gc(pvals):
+    """Genomic inflation: median 1-df chi-square of the p-values over its null median."""
+    p = pvals[np.isfinite(pvals) & (pvals > 0) & (pvals <= 1)]
+    if p.size == 0:
+        return np.nan
+    chisq = norm_isf(p / 2) ** 2
+    return float(np.median(chisq) / 0.4549364231195724)
+
+
+# --------------------------------------------------------------------------- #
+# Run metadata
+# --------------------------------------------------------------------------- #
+
+def file_stem(name):
+    return re.sub(r"\.(txt|tsv|csv|tbl)(\.gz)?$", "", Path(name).name)
+
+
+def gwas_lookup(samplesheet):
+    """gwas_phenocode -> GWAS name (gwas_label if set, else the GWAS file stem)."""
+    ss = pd.read_csv(samplesheet, dtype=str)
+    label = ss["gwas_label"] if "gwas_label" in ss else pd.Series("", index=ss.index)
+    label = label.fillna("").str.strip()
+    names = label.where(label != "", ss["gwas_file"].map(file_stem))
+    return dict(zip(ss["gwas_phenocode"], names))
+
+
+def mapping_type(row):
+    parts = []
+    if pd.notna(row.get("pos_up")):
+        parts.append("Positional")
+    if pd.notna(row.get("eqtl_tissue")):
+        parts.append("eQTL")
+    if pd.notna(row.get("hic_file")):
+        parts.append("Hi-C")
+    if pd.notna(row.get("tom_expr")):
+        parts.append("TOM")
+    return "+".join(parts) or "unmapped"
+
+
+def tissue_of(row):
+    names = [str(row[c]) for c in ("eqtl_tissue", "hic_file") if pd.notna(row.get(c))]
+    return " / ".join(names) if names else "none"
+
+
+def load_manifest(path, samplesheet, tissue_map):
+    man = pd.read_csv(path)
+    for col in MAPPING_PARAM_COLS:
+        if col not in man:
+            man[col] = np.nan
+    man["analysis_hash"] = man["id"].str.split("_", n=1).str[1]
+
+    if "gwas" not in man:
+        if samplesheet:
+            lookup = gwas_lookup(samplesheet)
+            man["gwas"] = man["trait_id"].map(lookup).fillna(man["trait_id"])
+        else:
+            man["gwas"] = man["trait_id"]
+
+    man["mapping_type"] = man.apply(mapping_type, axis=1)
+    man["mapping_label"] = man.apply(lambda r: build_strategy_name(r.to_dict()), axis=1)
+    man["tissue"] = man.apply(tissue_of, axis=1)
+    man["tissue_group"] = man["tissue"].map(lambda t: " / ".join(
+        tissue_map.get(part, part) for part in t.split(" / ")))
+    man["pos_window"] = np.where(
+        man["pos_up"].notna(),
+        man["pos_up"].map(lambda v: f"{v / 1000:g}", na_action="ignore").astype(str) + "kb up / "
+        + man["pos_down"].map(lambda v: f"{v / 1000:g}", na_action="ignore").astype(str) + "kb down",
+        None)
+    return man
+
+
+# --------------------------------------------------------------------------- #
+# Gene scores
+# --------------------------------------------------------------------------- #
+
+def read_scores(path):
+    df = pd.read_csv(path, sep=r"\s+", comment="#")
+    df = df.rename(columns=str.upper)
+    for col in ("NSNPS", "ZSTAT", "P", "START", "STOP"):
+        df[col] = pd.to_numeric(df[col], errors="coerce")
+    return df
+
+
+def collect_scores(score_files, manifest):
+    by_hash = manifest.set_index("analysis_hash")
+    runs, long_parts, coords = [], [], []
+    unmatched = []
+    for path in sorted(score_files):
+        run_id = path.name.removesuffix(".genes.out")
+        method, analysis_hash = split_tool_id(run_id)
+        if analysis_hash not in by_hash.index:
+            unmatched.append(path.name)
+            continue
+        meta = by_hash.loc[analysis_hash]
+        df = read_scores(path)
+        p = df["P"].to_numpy(dtype=float)
+        n = int(np.isfinite(p).sum())
+        bonf = 0.05 / n if n else np.nan
+        runs.append({
+            "run_id": run_id,
+            "analysis_id": meta["id"],
+            "method": method,
+            "method_label": tool_label(method),
+            "n_genes": n,
+            "n_bonf": int((p < bonf).sum()) if n else 0,
+            "n_nominal": int((p < 0.05).sum()),
+            "min_p": float(np.nanmin(p)) if n else np.nan,
+            "lambda_gc": lambda_gc(p),
+        })
+        long_parts.append(pd.DataFrame({
+            "run_id": run_id,
+            "gene": df["GENE"].astype(str),
+            "nsnps": df["NSNPS"].astype("Int32"),
+            "zstat": df["ZSTAT"].astype("float32"),
+            "p": df["P"].astype("float64"),
+        }))
+        coords.append(df[["GENE", "CHR", "START", "STOP"]])
+    if unmatched:
+        sys.exit("ERROR: gene-score files with no manifest row: " + ", ".join(unmatched))
+
+    runs = pd.DataFrame(runs)
+    scores = pd.concat(long_parts, ignore_index=True)
+    scores["run_id"] = scores["run_id"].astype("category")
+    scores["gene"] = scores["gene"].astype("category")
+    coords = pd.concat(coords, ignore_index=True).drop_duplicates("GENE")
+    return runs, scores, coords
+
+
+def build_genes(annotation_path, score_coords):
+    ann = pd.read_csv(annotation_path, sep="\t", header=None, dtype=str,
+                      names=["gene", "chr", "start", "end", "strand", "symbol"])
+    extra = score_coords[~score_coords["GENE"].isin(ann["gene"])].rename(
+        columns={"GENE": "gene", "CHR": "chr", "START": "start", "STOP": "end"})
+    genes = pd.concat([ann, extra.astype(str)], ignore_index=True)
+    genes["chr"] = genes["chr"].str.replace("^chr", "", regex=True)
+    genes["start"] = pd.to_numeric(genes["start"], errors="coerce").astype("Int64")
+    genes["end"] = pd.to_numeric(genes["end"], errors="coerce").astype("Int64")
+    genes["symbol"] = genes["symbol"].fillna(genes["gene"])
+    return genes.drop_duplicates("gene").reset_index(drop=True)
+
+
+# --------------------------------------------------------------------------- #
+# Mappings
+# --------------------------------------------------------------------------- #
+
+def iter_annot(path):
+    """Yield (gene, [snps]) per line of a MAGMA .annot file."""
+    with open(path) as fh:
+        for line in fh:
+            if not line.strip() or line.startswith("#"):
+                continue
+            parts = line.rstrip("\n").split("\t")
+            snps = parts[2:]
+            if len(snps) == 1 and " " in snps[0]:
+                snps = snps[0].split()
+            yield parts[0], snps
+
+
+def collect_mappings(annot_files, snp_lists_path=None):
+    gene_rows, stats, snp_sets, gene_sets = [], [], {}, {}
+    writer = None
+    schema = pa.schema([("mapping_id", pa.dictionary(pa.int32(), pa.string())),
+                        ("gene", pa.dictionary(pa.int32(), pa.string())),
+                        ("snp", pa.string())])
+    for path in sorted(annot_files):
+        mapping_id = path.name.removesuffix(".annot")
+        genes, counts, all_snps = [], [], []
+        pair_genes = []
+        for gene, snps in iter_annot(path):
+            genes.append(gene)
+            counts.append(len(snps))
+            all_snps.extend(snps)
+            if snp_lists_path is not None:
+                pair_genes.extend([gene] * len(snps))
+        counts = np.asarray(counts, dtype=np.int32)
+        hashes = np.unique(pd.util.hash_array(np.asarray(all_snps, dtype=object)))
+        snp_sets[mapping_id] = hashes
+        gene_sets[mapping_id] = set(genes)
+        gene_rows.append(pd.DataFrame({"mapping_id": mapping_id, "gene": genes, "n_snps": counts}))
+        stats.append({
+            "mapping_id": mapping_id,
+            "n_genes": len(genes),
+            "n_genes_with_snps": int((counts > 0).sum()),
+            "n_snps": int(hashes.size),
+            "n_pairs": int(counts.sum()),
+            "snps_per_gene_median": float(np.median(counts)) if counts.size else np.nan,
+            "snps_per_gene_mean": float(counts.mean()) if counts.size else np.nan,
+            "snps_per_gene_max": int(counts.max()) if counts.size else 0,
+        })
+        if snp_lists_path is not None and all_snps:
+            table = pa.table({"mapping_id": pa.array([mapping_id] * len(all_snps)).dictionary_encode(),
+                              "gene": pa.array(pair_genes).dictionary_encode(),
+                              "snp": pa.array(all_snps)}, schema=schema)
+            if writer is None:
+                writer = pq.ParquetWriter(snp_lists_path, schema, compression="zstd")
+            writer.write_table(table)
+        print(f"[mapping] {mapping_id}: {len(genes)} genes, {hashes.size} SNPs", flush=True)
+    if writer is not None:
+        writer.close()
+
+    ids = sorted(snp_sets)
+    overlap = []
+    for i, a in enumerate(ids):
+        for b in ids[i:]:
+            snp_inter = np.intersect1d(snp_sets[a], snp_sets[b], assume_unique=True).size
+            snp_union = snp_sets[a].size + snp_sets[b].size - snp_inter
+            gene_inter = len(gene_sets[a] & gene_sets[b])
+            gene_union = len(gene_sets[a] | gene_sets[b])
+            row = {"snp_intersection": snp_inter, "gene_intersection": gene_inter,
+                   "snp_jaccard": snp_inter / snp_union if snp_union else np.nan,
+                   "gene_jaccard": gene_inter / gene_union if gene_union else np.nan}
+            overlap.append({"mapping_a": a, "mapping_b": b, **row})
+            if a != b:
+                overlap.append({"mapping_a": b, "mapping_b": a, **row})
+
+    mapping_genes = pd.concat(gene_rows, ignore_index=True)
+    mapping_genes["mapping_id"] = mapping_genes["mapping_id"].astype("category")
+    mapping_genes["gene"] = mapping_genes["gene"].astype("category")
+    return mapping_genes, pd.DataFrame(stats), pd.DataFrame(overlap)
+
+
+# --------------------------------------------------------------------------- #
+# Main
+# --------------------------------------------------------------------------- #
+
+def main():
+    args = parse_args()
+    args.outdir.mkdir(parents=True, exist_ok=True)
+    tissue_map = yaml.safe_load(args.tissue_map.read_text()) or {} if args.tissue_map else {}
+
+    manifest = load_manifest(args.manifest, args.samplesheet, tissue_map)
+
+    score_files = [f for d in args.scores_dir for f in d.glob("*.genes.out")]
+    if not score_files:
+        sys.exit("ERROR: no *.genes.out files found")
+    runs, scores, coords = collect_scores(score_files, manifest)
+
+    run_cols = ["id", "trait_id", "gwas", "num_samples", "mapping_id", "mapping_label",
+                "mapping_type", "tissue", "tissue_group", "pos_window", *MAPPING_PARAM_COLS]
+    runs = runs.merge(manifest[run_cols].rename(columns={"id": "analysis_id"}), on="analysis_id")
+    missing = set(manifest["id"]) - set(runs["analysis_id"])
+    if missing:
+        print(f"WARNING: {len(missing)} manifest analyses have no gene scores: {sorted(missing)}",
+              file=sys.stderr)
+
+    genes = build_genes(args.gene_annotation, coords)
+
+    annot_files = [f for f in args.annots_dir.glob("*.annot")
+                   if f.name.removesuffix(".annot") in set(manifest["mapping_id"])]
+    snp_path = args.outdir / "gene_snps.parquet" if args.snp_lists else None
+    mapping_genes, mapping_stats, mapping_overlap = collect_mappings(annot_files, snp_path)
+    mapping_meta = (manifest.drop_duplicates("mapping_id")
+                    [["mapping_id", "mapping_label", "mapping_type", "tissue", "tissue_group",
+                      "pos_window", *MAPPING_PARAM_COLS]])
+    mapping_stats = mapping_meta.merge(mapping_stats, on="mapping_id", how="right")
+
+    outputs = {
+        "runs.parquet": runs,
+        "gene_scores.parquet": scores,
+        "genes.parquet": genes,
+        "mapping_stats.parquet": mapping_stats,
+        "mapping_genes.parquet": mapping_genes,
+        "mapping_overlap.parquet": mapping_overlap,
+    }
+    for name, df in outputs.items():
+        df.to_parquet(args.outdir / name, index=False, compression="zstd")
+
+    files = sorted(list(outputs) + (["gene_snps.parquet"] if args.snp_lists else []))
+    meta = {
+        "schema_version": SCHEMA_VERSION,
+        "created": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+        "pipeline_version": args.pipeline_version,
+        "n_runs": int(len(runs)),
+        "n_analyses": int(runs["analysis_id"].nunique()),
+        "methods": sorted(runs["method"].unique().tolist()),
+        "gwas": sorted(runs["gwas"].unique().tolist()),
+        "n_mappings": int(len(mapping_stats)),
+        "files": files,
+    }
+    (args.outdir / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
+    print(f"[done] {meta['n_runs']} runs, {len(scores)} gene scores, "
+          f"{meta['n_mappings']} mappings -> {args.outdir}")
+
+
+if __name__ == "__main__":
+    main()

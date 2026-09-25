@@ -15,6 +15,12 @@
                     "id"
                 ]
             },
+            "gwas_label": {
+                "type": "string",
+                "pattern": "^[^,]+$",
+                "errorMessage": "gwas_label must not contain commas",
+                "description": "Name of the GWAS shown in the report (rows of the same GWAS share it). Defaults to the GWAS file name."
+            },
             "gwas_file": {
                 "type": "string",
                 "format": "file-path",

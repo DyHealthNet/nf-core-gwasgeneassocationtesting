@@ -1,0 +1,40 @@
+// Collect every gene-score result, the merged mappings and the analyses manifest
+// into one Parquet bundle (report_data/) for the interactive report in report_app/.
+process BUILD_REPORT_DATA {
+    tag "report_data"
+    label 'process_medium'
+
+    conda "${moduleDir}/environment.yml"
+
+    input:
+    path(genes_out, stageAs: 'scores/*')
+    path(annots,    stageAs: 'annots/*')
+    path(manifest)
+    path(gene_annotation)
+    path(tissue_map)
+
+    output:
+    path "report_data",  emit: report_data
+    path "versions.yml", emit: versions
+
+    script:
+    def snp_lists = params.report_snp_lists ? '--snp-lists' : ''
+    """
+    build_report_data.py \\
+        --manifest "${manifest}" \\
+        --scores-dir scores \\
+        --annots-dir annots \\
+        --gene-annotation "${gene_annotation}" \\
+        --tissue-map "${tissue_map}" \\
+        --pipeline-version "${workflow.manifest.version}" \\
+        ${snp_lists} \\
+        --outdir report_data
+
+    cat <<-END_VERSIONS > versions.yml
+    "${task.process}":
+        python: \$(python --version | sed 's/Python //g')
+        pandas: \$(python -c "import pandas; print(pandas.__version__)")
+        pyarrow: \$(python -c "import pyarrow; print(pyarrow.__version__)")
+    END_VERSIONS
+    """
+}
