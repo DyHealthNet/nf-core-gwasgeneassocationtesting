@@ -33,8 +33,14 @@ hic_tissues = {
     "SmallBowel": f"{hic_base}/Small_Bowel.bedpe"
 }
 
-# expression matrices (assuming geneInput_variancetop0.2.txt as placeholder for TOM)
-tom_expr = "/nfs/home/students/l.sima/code/nf-core-gwasgeneassociationtesting/geneInput_variancetop0.2.txt"
+# GTEx v8 expression per tissue for the TOM (all genes; CALCULATE_TOM applies the top-20% variance filter itself)
+tom_base = "/nfs/data/DyHealthNet/gwasgeneassociationtesting/GTex/GTEx_v8_expression"
+tom_tissues = {
+    "Cortex": f"{tom_base}/GTEx_v8_Cortex_Expression.txt.gz",
+    "Hippocampus": f"{tom_base}/GTEx_v8_Hippocampus_Expression.txt.gz",
+    "Liver": f"{tom_base}/GTEx_v8_Liver_Expression.txt.gz",
+    "SmallBowel": f"{tom_base}/GTEx_v8_Small_Bowel_Expression.txt.gz"
+}
 
 N_pgc1 = 150000  # Placeholder sample size
 N_pgc2 = 105318  # CLOZUK+PGC2 sample size
@@ -53,6 +59,7 @@ for gwas_name, gwas_path, n in [("PGC1_Sweden", gwas_pgc1, N_pgc1), ("PGC2", gwa
     for tissue in eqtl_tissues.keys():
         eqtl_file = eqtl_tissues[tissue]
         hic_file = hic_tissues[tissue]
+        tom_expr = tom_tissues[tissue]
         
         # 2. eQTL mapping
         rows.append([
