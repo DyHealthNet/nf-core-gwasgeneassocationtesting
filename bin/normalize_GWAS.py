@@ -15,6 +15,16 @@ MISSING_VALUES = {'', '.', 'NA', 'N/A', 'nan', 'NaN', 'NULL', 'null', 'None'}
 logger = logging.getLogger(__name__)
 
 
+LOG_FORMAT = '%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+
+
+def _init_worker(level):
+    """Logging for worker processes: newer Pythons start them without forking, so
+    they do not inherit the parent's configuration and would drop INFO messages."""
+    logging.basicConfig(level=level, format=LOG_FORMAT, handlers=[logging.StreamHandler(sys.stderr)],
+                        force=True)
+
+
 def match_gwas_to_reference(gwas, bim, phenocode):
     """GWAS SNPs with the reference panel's id (see snp_matching.match_to_reference).
 
@@ -148,7 +158,7 @@ def main():
     # Configure logging
     logging.basicConfig(
         level=getattr(logging, args.log_level),
-        format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+        format=LOG_FORMAT,
         handlers=[
             logging.StreamHandler(sys.stderr)
         ],
@@ -164,7 +174,8 @@ def main():
     
     logger.info(f"Submitting {len(input_files_dt)} tasks to executor...")
     
-    with ProcessPoolExecutor(max_workers=args.max_workers) as executor:
+    with ProcessPoolExecutor(max_workers=args.max_workers, initializer=_init_worker,
+                             initargs=(getattr(logging, args.log_level),)) as executor:
         futures = []
         for idx, row in input_files_dt.iterrows():
             logger.info(f"Submitting task for {row['phenocode']}: {row['file_path']}")
