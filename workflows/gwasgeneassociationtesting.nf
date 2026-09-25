@@ -13,6 +13,7 @@ include { TOM_MAPPING                 } from '../modules/local/tom_mapping/main'
 include { MERGE                       } from '../modules/local/merge/main'
 include { MAGMA                       } from '../modules/local/magma/main'
 include { MEAN_SNP_PVALUE             } from '../modules/local/mean_snp_pvalue/main'
+include { GENE_META                   } from '../modules/local/gene_meta/main'
 include { PREPARE_GENE_ANNOTATION     } from '../modules/local/prepare_gene_annotation/main'
 include { BUILD_PASCALX_REFPANEL      } from '../modules/local/build_pascalx_refpanel/main'
 include { PASCALX                     } from '../modules/local/pascalx/main'
@@ -50,21 +51,37 @@ workflow GWASGENEASSOCIATIONTESTING {
     // 1. PARSE SAMPLESHEET
     //    Parse each CSV row into typed meta objects with MD5-based IDs for
     //    deduplication across mapping strategies.
+    //
+    //    A row may list several GWAS files ("[a.gz,b.gz]" or "a.gz;b.gz", with
+    //    one num_samples per file): each GWAS is scored on its own and the row's
+    //    result is their meta-analysis (GENE_META, as `magma --meta`).
     // =========================================================================
 
-    ch_raw_input = ch_samplesheet.map { row ->
-        def pheno       = row.gwas_phenocode?.toString()?.trim()
-        def num_samples = row.num_samples?.toString()?.trim()
-        def gwas_path   = row.gwas_file?.toString()?.trim()
+    ch_parsed_rows = ch_samplesheet.map { row ->
+        def pheno      = row.gwas_phenocode?.toString()?.trim()
+        def gwas_paths = parseList(row.gwas_file)
+        def ns         = parseList(row.num_samples)
 
-        if (!pheno || !gwas_path || !num_samples) {
+        if (!pheno || !gwas_paths || !ns) {
             error "FATAL: Row missing mandatory GWAS data (phenocode, file, or samples).\nOffending row: ${row}"
         }
+        if (gwas_paths.size() != ns.size()) {
+            error "FATAL: Row '${pheno}' lists ${gwas_paths.size()} GWAS file(s) but ${ns.size()} sample " +
+                  "size(s); give one num_samples per GWAS file, in the same order."
+        }
+        ns.each { n ->
+            if (!(n ==~ /\d+/) || (n as long) < 1) {
+                error "FATAL: Row '${pheno}': num_samples must be positive integers, got '${n}'."
+            }
+        }
 
-        def gwas_file = file(gwas_path, checkIfExists: true)
+        def gwas_files  = gwas_paths.collect { path -> file(path, checkIfExists: true) }
+        def gwas_keys   = gwas_files.collect { f -> gwasKey(f) }
+        def is_meta     = gwas_files.size() > 1
+        def num_samples = is_meta ? ns.collect { n -> n as long }.sum().toString() : ns[0]
         // Name of the GWAS itself (rows of one GWAS share it across mappings), for the report.
         def gwas_name = row.gwas_label?.toString()?.trim() ?:
-            gwas_file.name.replaceAll(/\.(txt|tsv|csv|tbl)(\.gz)?$/, '')
+            gwas_files.collect { f -> gwasBaseName(f) }.join('+')
 
         // --- Positional ---
         def pos_window_up   = row.pos_window_up?.toString()?.trim()
@@ -139,11 +156,14 @@ workflow GWASGENEASSOCIATIONTESTING {
         // mapping ids of existing pos/eQTL/Hi-C runs stay stable (and -resume keeps working).
         def mapping_sig = "${pos_id}_${eqtl_id}_${hic_id}" + (tommap_id != "SKIP_TOM" ? "_${tommap_id}" : "")
         def mapping_id  = "merge_${mapping_sig.md5().substring(0, 6)}"
-        def magma_sig   = "${pheno}_${num_samples}_${mapping_id}"
+        def magma_sig   = "${pheno}_${ns.join('+')}_${mapping_id}"
         def magma_id    = "magma_${magma_sig.md5().substring(0, 6)}"
 
         return [
-            meta_normalize: [ id: "normalize_${pheno}", phenocode: pheno ],
+            pheno:          pheno,
+            is_meta:        is_meta,
+            ns:             ns,
+            gwas_keys:      gwas_keys,
             meta_pos:       [ id: pos_id, up: has_pos ? pos_window_up : '0', down: has_pos ? pos_window_down : '0' ],
             meta_eqtl:      [ id: eqtl_id, tissue: eqtl_base, pval: pval, tss: tss ],
             meta_hic:       [ id: hic_id, hic: hic_base, dist: h_dist, score: h_score, up: h_up, down: h_down, res: h_res ],
@@ -154,12 +174,13 @@ workflow GWASGENEASSOCIATIONTESTING {
             meta_merge:     [ mapping_id: mapping_id, pos_id: pos_id, eqtl_id: eqtl_id, hic_id: hic_id,
                               tommap_id: tommap_id ],
             meta_magma:     [ id: magma_id, trait_id: pheno, mapping_id: mapping_id, num_samples: num_samples,
+                              gwas_key: is_meta ? '' : gwas_keys[0],
                               pos_id: pos_id, pos_up: has_pos ? pos_window_up : '', pos_down: has_pos ? pos_window_down : '',
                               eqtl_id: eqtl_id, eqtl_tissue: eqtl_base, eqtl_pval: pval, eqtl_tss: tss,
                               hic_id: hic_id, hic_file: hic_base, hic_dist: h_dist, hic_score: h_score,
                               hic_up: h_up, hic_down: h_down, hic_res: h_res,
                               tom_id: tommap_id, tom_expr: tom_base, tom_threshold: tom_thresh, tom_beta: tom_beta ],
-            gwas_file: gwas_file,
+            gwas_files: gwas_files,
             gwas_name: gwas_name,
             eqtl_file: eqtl_file,
             hic_file:  hic_file,
@@ -167,14 +188,25 @@ workflow GWASGENEASSOCIATIONTESTING {
         ]
     }
 
-    ch_normalize_params          = ch_raw_input.map { row -> tuple(row.meta_normalize, row.gwas_file) }.unique()
+    // Scoring units: every single-GWAS row, plus the per-GWAS parts of each
+    // multi-GWAS row that no single-GWAS row already scores (see linkMetaParts).
+    ch_raw_input = ch_parsed_rows.toList().flatMap { rows -> linkMetaParts(rows) }
+
+    // One normalisation per GWAS file, however many rows use it.
+    ch_normalize_params          = ch_raw_input
+        .flatMap { row -> [ row.gwas_keys, row.gwas_files ].transpose() }
+        .map { key, f -> tuple([ id: "normalize_${key}", phenocode: key ], f) }
+        .unique()
     ch_positional_mapping_params = ch_raw_input.map { row -> row.meta_pos }.unique()
     ch_eqtl_mapping_params       = ch_raw_input.map { row -> tuple(row.meta_eqtl, row.eqtl_file) }.unique()
     ch_hic_mapping_params        = ch_raw_input.map { row -> tuple(row.meta_hic, row.hic_file) }.unique()
     ch_tom_params                = ch_raw_input.map { row -> tuple(row.meta_tom, row.tom_file) }.unique()
     ch_tom_map_params            = ch_raw_input.map { row -> row.meta_tom_map }.unique()
     ch_merge_params              = ch_raw_input.map { row -> row.meta_merge }.unique()
-    ch_magma_params              = ch_raw_input.map { row -> row.meta_magma }.unique()
+    ch_magma_params              = ch_raw_input.flatMap { row -> row.scoring_units }.unique()
+    // Results the reports show: single-GWAS rows and the meta-analysis of multi-GWAS rows.
+    ch_result_params             = ch_raw_input.map { row -> row.meta_magma }.unique()
+    ch_meta_requests             = ch_raw_input.map { row -> row.meta_request }.filter { req -> req }.unique()
 
     // =========================================================================
     // MANIFEST FILES (written to outdir for downstream reference)
@@ -328,7 +360,7 @@ workflow GWASGENEASSOCIATIONTESTING {
     }
 
     ch_scoring_input = ch_magma_params
-        .map { m -> [ m.trait_id, m ] }
+        .map { m -> [ m.gwas_key, m ] }
         .combine( NORMALIZE.out.norm_output.map { m, f -> [ m.phenocode, f ] }, by: 0 )
         .map { id, m, gwas -> [ m.mapping_id, m, gwas ] }
         .combine( MERGE.out.final_mapping_output.map { m, f -> [ m.mapping_id, f ] }, by: 0 )
@@ -369,9 +401,9 @@ workflow GWASGENEASSOCIATIONTESTING {
     // derived from the GTF.
     // -------------------------------------------------------------------------
 
-    // Unique (trait, num_samples, raw GWAS file) per trait.
+    // Raw GWAS file per GWAS key (mBAT-combo needs the effect sizes).
     ch_trait_raw = ch_raw_input
-        .map { row -> tuple(row.meta_normalize.phenocode, row.meta_magma.num_samples, row.gwas_file) }
+        .flatMap { row -> [ row.gwas_keys, row.gwas_files ].transpose() }
         .unique()
 
     if (params.run_pascalx || params.run_mbat_combo || !params.skip_report) {
@@ -427,8 +459,8 @@ workflow GWASGENEASSOCIATIONTESTING {
         // Score the pipeline's .annot mapping (pos+eQTL+Hi-C): one run per
         // (trait x mapping), from the raw GWAS (for effect sizes) + the .annot.
         ch_mbat_input = ch_magma_params
-            .map { m -> [ m.trait_id, m ] }
-            .combine( ch_trait_raw.map { trait, _n, raw -> [ trait, raw ] }, by: 0 )
+            .map { m -> [ m.gwas_key, m ] }
+            .combine( ch_trait_raw, by: 0 )
             .map { _trait, m, raw -> [ m.mapping_id, m, raw ] }
             .combine( MERGE.out.final_mapping_output.map { mm, f -> [ mm.mapping_id, f ] }, by: 0 )
             .map { _id, m, raw, annot -> [ m + [ id: m.id.replace('magma_', 'mbat_') ], raw, annot ] }
@@ -437,6 +469,25 @@ workflow GWASGENEASSOCIATIONTESTING {
         ch_versions    = ch_versions.mix(MBAT_COMBO.out.versions.first())
         ch_gene_scores = ch_gene_scores.mix(MBAT_COMBO.out.genes_out)
     }
+
+    // Multi-GWAS rows: meta-analyse each method's per-GWAS results (in the row's
+    // GWAS order) once all of them exist. Parts that only exist for the meta-
+    // analysis are kept out of the reports; parts shared with a single-GWAS row
+    // are reported as that row.
+    ch_meta_input = ch_meta_requests
+        .flatMap { req -> req.parts.withIndex().collect { h, i -> [ h, req, i ] } }
+        .combine( ch_gene_scores.map { m, f -> [ idHash(m.id), idTool(m.id), f ] }, by: 0 )
+        .map { _h, req, i, tool, f -> [ groupKey("${tool}_${req.hash}".toString(), req.parts.size()), req, tool, i, f ] }
+        .groupTuple()
+        .map { _key, reqs, tools, idxs, files ->
+            def ordered = [ idxs, files ].transpose().sort { a -> a[0] }.collect { a -> a[1] }
+            [ reqs[0].meta + [ id: "${tools[0]}_${reqs[0].hash}".toString() ], ordered ]
+        }
+    GENE_META(ch_meta_input)
+    ch_versions    = ch_versions.mix(GENE_META.out.versions.first())
+    ch_gene_scores = ch_gene_scores
+        .filter { m, _f -> !m.meta_part }
+        .mix(GENE_META.out.genes_out)
 
     // Per-method summary file (top genes + headline statistics) for every result.
     SUMMARIZE_GENE_SCORES(ch_gene_scores)
@@ -520,7 +571,7 @@ workflow GWASGENEASSOCIATIONTESTING {
     ch_versions = ch_versions.mix(GENERATE_GENE_SCORE_MULTIQC.out.versions.first())
 
     // --- mapping overview: per trait, structural comparison of its mappings --
-    ch_mapping_overview_groups = ch_magma_params
+    ch_mapping_overview_groups = ch_result_params
         .map { m -> tuple(m.mapping_id, m.trait_id) }
         .unique()
         .combine( MERGE.out.final_mapping_output.map { mm, annot -> tuple(mm.mapping_id, annot) }, by: 0 )
@@ -597,6 +648,64 @@ workflow GWASGENEASSOCIATIONTESTING {
     FUNCTIONS
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 */
+
+// Samplesheet list cell -> list of strings: "[a,b]", "a;b", "a,b" or a single "a".
+def parseList(value) {
+    def s = value?.toString()?.trim() ?: ''
+    if (s.startsWith('[') && s.endsWith(']')) {
+        s = s.substring(1, s.length() - 1)
+    }
+    return s.split(/[,;]/).collect { it.trim() }.findAll { it }
+}
+
+// GWAS file name without its data extensions, e.g. "clozuk_pgc2.meta.sumstats".
+def gwasBaseName(f) {
+    return f.name.replaceAll(/(\.(txt|tsv|csv|tbl))?(\.gz)?$/, '')
+}
+
+// Stable key of one GWAS file: readable name plus a hash of its full path.
+def gwasKey(f) {
+    return "${safeName(gwasBaseName(f))}_${f.toString().md5().substring(0, 6)}".toString()
+}
+
+// "<tool>_<hash>" result ids: the tool never contains '_' (baselines use '-').
+def idTool(id) { return id.toString().substring(0, id.toString().indexOf('_')) }
+def idHash(id) { return id.toString().substring(id.toString().indexOf('_') + 1) }
+
+// Attach what each parsed row has to score. A single-GWAS row scores itself. A
+// multi-GWAS row scores each of its GWAS on the row's mapping ("parts") and asks
+// GENE_META to combine them; a part identical to a single-GWAS row (same GWAS
+// file, sample size and mapping) reuses that row's run instead of repeating it.
+def linkMetaParts(rows) {
+    def singles = [:]
+    rows.findAll { r -> !r.is_meta }.each { r ->
+        singles["${r.gwas_keys[0]}|${r.ns[0]}|${r.meta_magma.mapping_id}".toString()] = r.meta_magma
+    }
+    return rows.collect { r ->
+        if (!r.is_meta) {
+            return r + [ scoring_units: [ r.meta_magma ], meta_request: null ]
+        }
+        def units = []
+        def parts = []
+        r.gwas_keys.eachWithIndex { key, i ->
+            def n      = r.ns[i]
+            def mid    = r.meta_magma.mapping_id
+            def shared = singles["${key}|${n}|${mid}".toString()]
+            def part   = shared ?: r.meta_magma + [
+                id:          "magma_${"${r.pheno}__part${i + 1}_${n}_${mid}".md5().substring(0, 6)}".toString(),
+                trait_id:    "${r.pheno}__part${i + 1}".toString(),
+                num_samples: n,
+                gwas_key:    key,
+                meta_part:   true ]
+            if (!shared) {
+                units << part
+            }
+            parts << idHash(part.id)
+        }
+        return r + [ scoring_units: units,
+                     meta_request:  [ hash: idHash(r.meta_magma.id), meta: r.meta_magma, parts: parts ] ]
+    }
+}
 
 // Build the dynamic MAGMA manifest CSV, keeping only columns that have at least
 // one non-empty, non-SKIP value across all rows.

@@ -23,14 +23,22 @@
             },
             "gwas_file": {
                 "type": "string",
-                "format": "file-path",
-                "exists": true,
-                "errorMessage": "GWAS summary statistics file must be provided and must exist"
+                "pattern": "^\\S+$",
+                "errorMessage": "gwas_file must be a path, or a list of paths ('[a.gz,b.gz]' or 'a.gz;b.gz') for a meta-analysis",
+                "description": "GWAS summary statistics file. A list of files ('[a.gz,b.gz]', quoted in CSV, or 'a.gz;b.gz') scores each GWAS and meta-analyses them like `magma --meta`; each file must exist."
             },
             "num_samples": {
-                "type": "integer",
-                "minimum": 1,
-                "errorMessage": "num_samples must be a positive integer"
+                "anyOf": [
+                    {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    {
+                        "type": "string",
+                        "pattern": "^\\[?\\s*[1-9][0-9]*(\\s*[,;]\\s*[1-9][0-9]*)*\\s*\\]?$"
+                    }
+                ],
+                "errorMessage": "num_samples must be a positive integer, or one per GWAS file ('[32143,82315]' or '32143;82315')"
             },
             "pos_window_up": {
                 "type": "integer",
