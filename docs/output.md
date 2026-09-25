@@ -13,8 +13,30 @@ The directories listed below will be created in the results directory after the 
 The pipeline is built using [Nextflow](https://www.nextflow.io/) and processes data using the following steps:
 
 
+- [Interactive report data](#interactive-report-data) - Parquet bundle for the Streamlit report in `report_app/`
 - [MultiQC](#multiqc) - Aggregate report describing results and QC from the whole pipeline
 - [Pipeline information](#pipeline-information) - Report metrics generated during the workflow execution
+
+
+
+### Interactive report data
+
+<details markdown="1">
+<summary>Output files</summary>
+
+- `report_data/`
+  - `runs.parquet`: one row per scoring run (method × GWAS × mapping) with its parameters, tissue, tissue group and headline statistics (genes scored, Bonferroni hits, minimum p, λ GC).
+  - `gene_scores.parquet`: every gene score of every run (gene, number of SNPs, Z, p).
+  - `genes.parquet`: gene symbols and positions.
+  - `mapping_stats.parquet`, `mapping_genes.parquet`: genes, SNPs and SNPs per gene for each mapping.
+  - `mapping_overlap.parquet`: pairwise gene and SNP Jaccard overlap between mappings.
+  - `gene_snps.parquet`: every gene–SNP pair; only with `--report_snp_lists`.
+  - `meta.json`: bundle schema version, pipeline version and creation date.
+
+</details>
+
+Open it with `streamlit run report_app/app.py -- --data <outdir>/report_data` (see the
+usage docs), or zip the folder and upload it in the app.
 
 
 

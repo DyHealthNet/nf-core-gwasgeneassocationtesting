@@ -35,6 +35,7 @@ atrial_fibrillation,/data/afib.tbl,1030836,10000,10000,/data/Brain.signif_varian
 | Column | Required | Description |
 | --- | --- | --- |
 | `gwas_phenocode` | yes | Trait label; identifies the GWAS across rows and reports. |
+| `gwas_label` | no | Name of the GWAS in the interactive report; rows of one GWAS should share it. Defaults to the GWAS file name. |
 | `gwas_file` | yes | Path to the GWAS summary statistics file. |
 | `num_samples` | yes | GWAS sample size, passed to the gene-scoring tools. |
 | `pos_window_up` / `pos_window_down` | no | Enables **positional** mapping: bp window up/downstream of the gene. |
@@ -50,6 +51,37 @@ See [SNP-to-gene mappings and gene-scoring methods](mapping_strategies_and_scori
 for what each strategy does, how to select gene-scoring methods (including running
 several baselines at once), and how to switch PascalX between its native window mode
 and the pipeline's mapping mode.
+
+## Interactive report
+
+Besides the MultiQC reports, the pipeline writes `<outdir>/report_data/`, a compact
+Parquet bundle that the Streamlit app in `report_app/` opens. The app compares runs
+across tissues, mappings, methods and GWAS (UpSet plots, overlap and correlation
+heatmaps, Z-score scatter, top-k agreement), shows gene-level Manhattan and QQ plots, and
+looks up single genes across every run.
+
+Install the app's dependencies once (`pip install -r report_app/requirements.txt`, or use a
+conda env with the same packages). Then start it on a compute node and open it through an
+SSH tunnel:
+
+```bash
+srun --partition=exbio-cpu --cpus-per-task=2 --mem=8G --pty \
+    streamlit run report_app/app.py --server.port 8501 -- --data results/report_data
+# on your laptop, then open http://localhost:8501
+ssh -L 8501:<compute-node>:8501 <user>@<login-host>
+```
+
+The app finds its data from `--data`, the `GWAS_REPORT_DATA` environment variable,
+`st.secrets["data_dir"]`, or a `report_data/` folder in the working directory. It also
+accepts an uploaded `.zip` of `report_data/`, so you can host it (e.g. on Streamlit
+Community Cloud with `report_app/app.py` as the entry point) without putting data in the
+repository.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `--skip_report` | `false` | Do not build `report_data/`. |
+| `--report_snp_lists` | `false` | Also store every gene–SNP pair, which shows SNP lists in the gene lookup. Adds several hundred MB. |
+| `--report_tissue_map` | `assets/report_tissue_map.yml` | YAML that groups tissue names from eQTL and Hi-C sources (e.g. `Brain_Cortex` and `Dorsolateral_Prefrontal_Cortex` → `Cortex`). |
 
 ## Running the pipeline
 
