@@ -78,6 +78,14 @@ for gwas_name, gwas_path, n in [("PGC1_Sweden", gwas_pgc1, N_pgc1), ("PGC2", gwa
             "", tom_expr
         ])
 
+        # 5. nMAGMA: eQTL + Hi-C + TOM in one annotation, as in the paper
+        rows.append([
+            f"{gwas_name}_nMAGMA_{tissue}", gwas_name, gwas_path, n,
+            "", "",
+            eqtl_file, "0.05", "",
+            hic_file, tom_expr
+        ])
+
 with open("/nfs/home/students/l.sima/code/nf-core-gwasgeneassociationtesting/samplesheet.csv", "w", newline="") as f:
     writer = csv.writer(f)
     writer.writerow(header)
