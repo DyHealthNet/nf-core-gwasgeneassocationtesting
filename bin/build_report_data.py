@@ -142,8 +142,10 @@ def load_manifest(path, samplesheet, tissue_map):
     man["mapping_type"] = man.apply(mapping_type, axis=1)
     man["mapping_label"] = man.apply(lambda r: build_strategy_name(r.to_dict()), axis=1)
     man["tissue"] = man.apply(tissue_of, axis=1)
-    man["tissue_group"] = man["tissue"].map(lambda t: " / ".join(
-        tissue_map.get(part, part) for part in t.split(" / ")))
+    # eQTL + Hi-C rows name one tissue twice (Brain_Cortex / Dorsolateral_Prefrontal_Cortex);
+    # dedupe the groups so they compare with single-source rows of the same group.
+    man["tissue_group"] = man["tissue"].map(lambda t: " / ".join(dict.fromkeys(
+        tissue_map.get(part, part) for part in t.split(" / "))))
     man["pos_window"] = np.where(
         man["pos_up"].notna(),
         man["pos_up"].map(lambda v: f"{v / 1000:g}", na_action="ignore").astype(str) + "kb up / "
