@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Headless smoke test: render every page and the main interactions.
 
-Usage: GWAS_REPORT_DATA=<outdir>/report_data python report_app/tests/smoke_test.py
+Usage: GWAS_REPORT_DATA=<outdir>/report_data python <app folder>/tests/smoke_test.py
 """
 
 import sys

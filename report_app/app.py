@@ -1,6 +1,6 @@
 """Interactive report for nf-core/gwasgeneassociationtesting.
 
-Run:  streamlit run report_app/app.py -- --data <outdir>/report_data
+Run:  streamlit run <app folder>/app.py -- --data <outdir>/report_data
 """
 
 import sys
