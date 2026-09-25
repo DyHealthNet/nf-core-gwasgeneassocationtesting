@@ -1,7 +1,7 @@
 import csv
 
 header = [
-    "gwas_phenocode", "gwas_file", "num_samples", 
+    "gwas_phenocode", "gwas_label", "gwas_file", "num_samples",
     "pos_window_up", "pos_window_down", 
     "eqtl_tissue_file", "eqtl_pval_thresh", "eqtl_tss_thresh",
     "hic_path", "tom_expression_file"
@@ -44,7 +44,7 @@ rows = []
 for gwas_name, gwas_path, n in [("PGC1_Sweden", gwas_pgc1, N_pgc1), ("PGC2", gwas_pgc2, N_pgc2)]:
     # 1. Positional (e.g. 10kb window)
     rows.append([
-        f"{gwas_name}_Positional", gwas_path, n,
+        f"{gwas_name}_Positional", gwas_name, gwas_path, n,
         10000, 10000,
         "", "", "", "", ""
     ])
@@ -56,7 +56,7 @@ for gwas_name, gwas_path, n in [("PGC1_Sweden", gwas_pgc1, N_pgc1), ("PGC2", gwa
         
         # 2. eQTL mapping
         rows.append([
-            f"{gwas_name}_eQTL_{tissue}", gwas_path, n,
+            f"{gwas_name}_eQTL_{tissue}", gwas_name, gwas_path, n,
             "", "",
             eqtl_file, "0.05", "",
             "", ""
@@ -64,7 +64,7 @@ for gwas_name, gwas_path, n in [("PGC1_Sweden", gwas_pgc1, N_pgc1), ("PGC2", gwa
         
         # 3. Hi-C mapping
         rows.append([
-            f"{gwas_name}_HiC_{tissue}", gwas_path, n,
+            f"{gwas_name}_HiC_{tissue}", gwas_name, gwas_path, n,
             "", "",
             "", "", "",
             hic_file, ""
@@ -72,7 +72,7 @@ for gwas_name, gwas_path, n in [("PGC1_Sweden", gwas_pgc1, N_pgc1), ("PGC2", gwa
         
         # 4. TOM mapping (requires both eqtl and tom expression)
         rows.append([
-            f"{gwas_name}_TOM_{tissue}", gwas_path, n,
+            f"{gwas_name}_TOM_{tissue}", gwas_name, gwas_path, n,
             "", "",
             eqtl_file, "0.05", "",
             "", tom_expr
