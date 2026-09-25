@@ -255,7 +255,9 @@ workflow GWASGENEASSOCIATIONTESTING {
         run:  true
     }.set { eqtl_branches }
 
-    ch_eqtl_active = EQTL_MAPPING(eqtl_branches.run).eqtl_mapping_output
+    // GTEx v8 eQTLs are hg38 and need the lookup table to reach hg19 (the .bim's build).
+    def gtex_lookup = params.gtex_lookup_table ? file(params.gtex_lookup_table, checkIfExists: true) : []
+    ch_eqtl_active = EQTL_MAPPING(eqtl_branches.run, bim_file, gtex_lookup).eqtl_mapping_output
     ch_versions    = ch_versions.mix(EQTL_MAPPING.out.versions.first())
     ch_eqtl_skip   = eqtl_branches.skip.map { meta, f -> tuple(meta, []) }
     ch_eqtl_res    = ch_eqtl_active.mix(ch_eqtl_skip)
