@@ -65,8 +65,10 @@ st.plotly_chart(plots.counts_bar(list(sizes), list(sizes.values()),
                                  f"Significant genes per set ({sig.describe()})"),
                 width="stretch")
 
-tab_upset, tab_sim, tab_scatter, tab_topk, tab_table = st.tabs(
-    ["Overlap (UpSet)", "Similarity", "Z scatter", "Top-k agreement", "Gene table"])
+tab_upset, tab_sim, tab_zdist, tab_scatter, tab_topk, tab_cov, tab_table = st.tabs(
+    ["Overlap (UpSet)", "Similarity", "Z distributions", "Z scatter", "Top-k agreement",
+     "Coverage", "Gene table"])
+wide = zstat_table(bundle, runs, common_only)
 
 
 def gene_frame(genes):
@@ -109,12 +111,17 @@ with tab_sim:
     jac = jaccard_matrix(sets)
     c1.plotly_chart(plots.heatmap(jac, "Jaccard index of significant genes", colorbar_title="Jaccard"),
                     width="stretch")
-    wide = zstat_table(bundle, runs, common_only)
     rho = spearman(wide)
     c2.plotly_chart(plots.heatmap(rho, "Spearman correlation of Z statistics", zmin=-1, zmax=1,
                                   diverging=True, colorbar_title="ρ"), width="stretch")
     st.caption("Correlations use the genes both runs scored"
                + (" (restricted to genes scored in every set)." if common_only else "."))
+
+with tab_zdist:
+    st.plotly_chart(plots.z_box({c: wide[c].dropna() for c in wide.columns}), width="stretch")
+    st.caption("Z statistics of every gene each run scored"
+               + (", restricted to genes scored in every set." if common_only else ".")
+               + " Shifts or wider spreads show systematic differences between the runs.")
 
 with tab_scatter:
     c1, c2 = st.columns(2)
@@ -146,6 +153,20 @@ with tab_topk:
     st.plotly_chart(plots.topk_lines(ks, curves, all_labels, ref), width="stretch")
     st.caption("For each k: the share of the reference's k best genes that are also among "
                "the other set's k best, counted over genes both runs scored.")
+
+with tab_cov:
+    cov = pd.DataFrame({
+        "label": runs["set_label"].to_numpy(),
+        "coverage_mb": [bundle.run_coverage(r) / 1e6 for r in runs["run_id"]],
+        "n_sig": [sizes[lbl] for lbl in runs["set_label"]],
+        "n_genes": [len(bundle.run_scores(r)) for r in runs["run_id"]],
+    })
+    st.plotly_chart(plots.coverage_scatter(cov, f"Significant genes vs coverage ({sig.describe()})"),
+                    width="stretch")
+    st.caption("Coverage is the genome spanned by the genes a run scored, overlapping genes "
+               "counted once. Larger positional windows or extra mapping sources reach more "
+               "genes; this shows whether the extra coverage buys more significant genes. "
+               "Compare across the window size to reproduce the MultiQC plot.")
 
 with tab_table:
     union = sorted(set().union(*sets.values()))

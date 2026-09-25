@@ -257,3 +257,41 @@ def gene_heatmap(df: pd.DataFrame, title):
     fig.update_yaxes(autorange="reversed", showgrid=False)
     fig.update_xaxes(showgrid=False)
     return fig
+
+
+def z_box(zs: dict, title="Gene Z-score distributions"):
+    """zs: set label -> Series of Z statistics, in display order."""
+    pal = palette()
+    fig = go.Figure()
+    for name, vals in zs.items():
+        fig.add_trace(go.Box(y=vals.to_numpy(), name=name, boxpoints="outliers",
+                             marker=dict(color=pal.categorical[0], size=3, opacity=0.5),
+                             line=dict(width=1.5), showlegend=False,
+                             hoverinfo="y"))
+    fig.add_hline(y=0, line=dict(color=pal.muted, dash="dash", width=1))
+    base_layout(fig, height=480, title=title)
+    fig.update_yaxes(title_text="Z statistic")
+    fig.update_xaxes(tickangle=-35, automargin=True, showgrid=False)
+    return fig
+
+
+def coverage_scatter(df: pd.DataFrame, title):
+    """df: one row per set with label, coverage_mb, n_sig, n_genes; drawn in row order."""
+    pal = palette()
+    labelled = len(df) <= 6  # more labels collide; hover still names every point
+    fig = go.Figure(go.Scatter(
+        x=df["coverage_mb"], y=df["n_sig"], mode="markers+text" if labelled else "markers",
+        text=df["label"],
+        textposition="top center", textfont=dict(color=pal.ink_secondary, size=11),
+        marker=dict(size=11, color=pal.categorical[0], line=dict(width=1, color=pal.surface)),
+        customdata=df[["n_genes"]].to_numpy(), cliponaxis=False,
+        hovertemplate="<b>%{text}</b><br>coverage %{x:,.0f} Mb<br>"
+                      "significant %{y}<br>genes scored %{customdata[0]:,}<extra></extra>"))
+    base_layout(fig, height=460, title=title)
+    ticks = [m * 10 ** e for e in range(-1, 5) for m in (1, 2, 5)]
+    lo, hi = df["coverage_mb"].min(), df["coverage_mb"].max()
+    ticks = [t for t in ticks if lo / 2 <= t <= hi * 2]
+    fig.update_xaxes(title_text="Genome covered by scored genes (Mb, log)", type="log",
+                     tickvals=ticks, ticktext=[f"{t:,g}" for t in ticks])
+    fig.update_yaxes(title_text="Significant genes", rangemode="tozero")
+    return fig

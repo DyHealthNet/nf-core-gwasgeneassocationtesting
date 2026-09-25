@@ -63,6 +63,7 @@ class Bundle:
     mapping_genes: pd.DataFrame
     mapping_overlap: pd.DataFrame
     _q_cache: dict = field(default_factory=dict, repr=False)
+    _cov_cache: dict = field(default_factory=dict, repr=False)
 
     @cached_property
     def run_index(self):
@@ -95,9 +96,33 @@ class Bundle:
             self._q_cache[run_id] = bh_qvalues(p)
         return self._q_cache[run_id]
 
+    def run_coverage(self, run_id):
+        """Base pairs covered by the genes a run scored, overlapping genes counted once."""
+        if run_id not in self._cov_cache:
+            genes = self.run_scores(run_id).index
+            loc = (self.genes.set_index("gene").reindex(genes)[["chr", "start", "end"]]
+                   .dropna().sort_values(["chr", "start"]))
+            self._cov_cache[run_id] = union_length(loc)
+        return self._cov_cache[run_id]
+
     def gene_snps(self, gene):
         table = pq.read_table(self.root / "gene_snps.parquet", filters=[("gene", "=", gene)])
         return table.to_pandas()
+
+
+def union_length(loc: pd.DataFrame) -> int:
+    """Total length of the union of intervals; loc has chr, start, end, sorted by chr, start."""
+    if loc.empty:
+        return 0
+    end = loc["end"].to_numpy(dtype=np.int64)
+    start = loc["start"].to_numpy(dtype=np.int64)
+    chrom = loc["chr"].astype(str).to_numpy()
+    reach = pd.Series(end).groupby(chrom).cummax().to_numpy()
+    prev_reach = np.r_[-1, reach[:-1]]
+    new_block = (np.r_[True, chrom[1:] != chrom[:-1]]) | (start > prev_reach)
+    block = np.cumsum(new_block)
+    spans = pd.DataFrame({"b": block, "s": start, "e": end}).groupby("b").agg(s=("s", "min"), e=("e", "max"))
+    return int((spans["e"] - spans["s"]).sum())
 
 
 def bh_qvalues(p: pd.Series) -> pd.Series:
