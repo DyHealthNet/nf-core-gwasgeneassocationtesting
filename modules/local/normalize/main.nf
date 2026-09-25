@@ -7,6 +7,7 @@ process NORMALIZE {
 
     input:
     tuple val(meta), path(gwas_file)
+    path bim
 
     output:
     tuple val(meta), path("${meta.phenocode}.tsv"), emit: norm_output
@@ -23,7 +24,8 @@ process NORMALIZE {
         --ref-col ${params.ref_col} \\
         --alt-col ${params.alt_col} \\
         --pval-col ${params.norm_pval_col} \\
-        --sep \$'${params.sep}'
+        --sep \$'${params.sep}' \\
+        --bim ${bim}
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":

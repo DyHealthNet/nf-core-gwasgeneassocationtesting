@@ -235,7 +235,7 @@ workflow GWASGENEASSOCIATIONTESTING {
     def bim_file = file(params.bim_file, checkIfExists: true)
     def gtf_file = file(params.gtf_file, checkIfExists: true)
 
-    NORMALIZE(ch_normalize_params)
+    NORMALIZE(ch_normalize_params, bim_file)
     ch_versions = ch_versions.mix(NORMALIZE.out.versions.first())
 
     // Positional mapping — only run for non-SKIP items
