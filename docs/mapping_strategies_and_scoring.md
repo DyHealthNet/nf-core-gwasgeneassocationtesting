@@ -159,7 +159,7 @@ therefore **not** kept in sync and each uses its own native default:
 
 | Parameter | Default | Tool |
 | --- | --- | --- |
-| `--magma_prune` | 0.95 | MAGMA's own default (max accepted: 0.9999) |
+| `--magma_prune` | unset | MAGMA's own default is used (max accepted: 0.9999) |
 | `--pascalx_varcutoff` | 0.99 | PascalX's own default |
 
 Empirically, moving both to "no truncation" changes MAGMA-vs-PascalX agreement only

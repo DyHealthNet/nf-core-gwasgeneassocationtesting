@@ -269,15 +269,13 @@
                 },
                 "magma_maf": {
                     "type": "number",
-                    "default": 0.05,
-                    "description": "Minor allele frequency cutoff used by MAGMA (--gene-settings snp-min-maf=; matches pascalx_maf for a fair comparison).",
+                    "description": "Minor allele frequency cutoff used by MAGMA (--gene-settings snp-min-maf=). Unset by default, so MAGMA's own default applies.",
                     "fa_icon": "fas fa-filter",
                     "hidden": true
                 },
                 "magma_prune": {
                     "type": "number",
-                    "default": 0.95,
-                    "description": "Proportion of genotypic variance retained when pruning principal components in MAGMA's gene analysis (--gene-settings prune=; MAGMA's own default).",
+                    "description": "Proportion of genotypic variance retained when pruning principal components in MAGMA's gene analysis (--gene-settings prune=). Unset by default, so MAGMA's own default applies.",
                     "fa_icon": "fas fa-filter",
                     "hidden": true
                 },

@@ -186,7 +186,7 @@ CUDA-capable node and cupy in the PascalX environment.
 
 Both truncate the eigen-decomposition of the per-gene SNP correlation matrix, but feed
 the result into different statistics, so each keeps its own native default:
-`--magma_prune` (0.95, max 0.9999) and `--pascalx_varcutoff` (0.99).
+`--magma_prune` (unset, i.e. MAGMA's own default; max 0.9999) and `--pascalx_varcutoff` (0.99).
 
 > [!WARNING]
 > Please provide pipeline parameters via the CLI or Nextflow `-params-file` option. Custom config files including those provided by the `-c` Nextflow option can be used to provide any configuration _**except for parameters**_; see [docs](https://nf-co.re/docs/running/run-pipelines#using-parameter-files).

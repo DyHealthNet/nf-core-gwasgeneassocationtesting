@@ -20,6 +20,12 @@ process MAGMA {
     def bfile_prefix      = bfile.find { it.name.endsWith('.bed') }.getBaseName()
     def outfile           = meta.id
     def requested_workers = params.magma_num_workers ?: task.cpus ?: 1
+    // Only pass --gene-settings when a value is set; otherwise MAGMA uses its own defaults.
+    def settings = [
+        params.magma_maf   != null ? "snp-min-maf=${params.magma_maf}" : null,
+        params.magma_prune != null ? "prune=${params.magma_prune}"     : null,
+    ].findAll()
+    def gene_settings = settings ? "--gene-settings ${settings.join(' ')}" : ""
     """
     if [ "${requested_workers}" -gt "${task.cpus}" ]; then
         workers=${task.cpus}
@@ -36,7 +42,7 @@ process MAGMA {
                 --bfile "${bfile_prefix}" \\
                 --pval "${pval_file}" N=${meta.num_samples} \\
                 --gene-annot "${annot_file}" \\
-                --gene-settings snp-min-maf=${params.magma_maf} prune=${params.magma_prune} \\
+                ${gene_settings} \\
                 --out "temp_annot/${outfile}"
 
         magma --merge "temp_annot/${outfile}" --out "${outfile}"
@@ -45,7 +51,7 @@ process MAGMA {
             --bfile "${bfile_prefix}" \\
             --pval "${pval_file}" N=${meta.num_samples} \\
             --gene-annot "${annot_file}" \\
-            --gene-settings snp-min-maf=${params.magma_maf} prune=${params.magma_prune} \\
+            ${gene_settings} \\
             --out "${outfile}"
     fi
 
