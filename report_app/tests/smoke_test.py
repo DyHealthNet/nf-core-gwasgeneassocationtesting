@@ -47,8 +47,17 @@ def main():
         ok &= check(at, f"compare with significance mode {mode}")
 
     at = fresh("views/compare.py")
-    at.sidebar.toggle[0].set_value(True).run()
+    by_label(at.sidebar.toggle, "Only genes scored in all compared runs").set_value(True).run()
     ok &= check(at, "compare with common-genes-only")
+
+    coding = "Protein-coding genes only"
+    if not by_label(fresh().sidebar.toggle, coding).disabled:
+        for page in PAGES:
+            at = fresh(page)
+            by_label(at.sidebar.toggle, coding).set_value(True).run()
+            ok &= check(at, f"page {page} with protein-coding genes only")
+    else:
+        print("[skip] protein-coding genes only (bundle has no gene types)")
 
     for across in ("method_label", "gwas", "mapping_type", "tissue"):
         at = fresh("views/compare.py")

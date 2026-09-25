@@ -39,6 +39,8 @@ def parse_args():
     p.add_argument("--annots-dir", required=True, type=Path, help="Directory with <mapping_id>.annot files")
     p.add_argument("--gene-annotation", required=True, type=Path,
                    help="gene_annotation.tsv: gene, chr, start, end, strand, symbol")
+    p.add_argument("--gene-types", type=Path,
+                   help="gene_types.tsv: gene, gene_type (for the report's protein-coding filter)")
     p.add_argument("--samplesheet", type=Path,
                    help="Used to derive the GWAS of each trait when the manifest has no 'gwas' column")
     p.add_argument("--tissue-map", type=Path, help="YAML mapping tissue name -> tissue group")
@@ -211,7 +213,7 @@ def collect_scores(score_files, manifest):
     return runs, scores, coords
 
 
-def build_genes(annotation_path, score_coords):
+def build_genes(annotation_path, score_coords, types_path=None):
     ann = pd.read_csv(annotation_path, sep="\t", header=None, dtype=str,
                       names=["gene", "chr", "start", "end", "strand", "symbol"])
     extra = score_coords[~score_coords["GENE"].isin(ann["gene"])].rename(
@@ -221,6 +223,10 @@ def build_genes(annotation_path, score_coords):
     genes["start"] = pd.to_numeric(genes["start"], errors="coerce").astype("Int64")
     genes["end"] = pd.to_numeric(genes["end"], errors="coerce").astype("Int64")
     genes["symbol"] = genes["symbol"].fillna(genes["gene"])
+    genes["gene_type"] = "unknown"
+    if types_path:
+        types = pd.read_csv(types_path, sep="\t", header=None, dtype=str, names=["gene", "gene_type"])
+        genes["gene_type"] = genes["gene"].map(types.set_index("gene")["gene_type"]).fillna("unknown")
     return genes.drop_duplicates("gene").reset_index(drop=True)
 
 
@@ -328,7 +334,7 @@ def main():
         print(f"WARNING: {len(missing)} manifest analyses have no gene scores: {sorted(missing)}",
               file=sys.stderr)
 
-    genes = build_genes(args.gene_annotation, coords)
+    genes = build_genes(args.gene_annotation, coords, args.gene_types)
 
     annot_files = [f for f in args.annots_dir.glob("*.annot")
                    if f.name.removesuffix(".annot") in set(manifest["mapping_id"])]

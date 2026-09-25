@@ -8,9 +8,10 @@ import os
 import sys
 import tempfile
 import zipfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cached_property
 from pathlib import Path
+from statistics import NormalDist
 
 import numpy as np
 import pandas as pd
@@ -108,6 +109,73 @@ class Bundle:
     def gene_snps(self, gene):
         table = pq.read_table(self.root / "gene_snps.parquet", filters=[("gene", "=", gene)])
         return table.to_pandas()
+
+    @property
+    def has_gene_types(self):
+        return "gene_type" in self.genes and self.genes["gene_type"].ne("unknown").any()
+
+
+CODING = "protein_coding"
+_CHISQ1_MEDIAN = 0.4549364231195724
+_NORMAL = NormalDist()
+
+
+def _chisq_from_p(p):
+    return _NORMAL.inv_cdf(1 - p / 2) ** 2
+
+
+def lambda_gc(p: np.ndarray) -> float:
+    """Median 1-df chi-square over its null median, as bin/build_report_data.py computes it.
+
+    p -> chi-square is monotone, so the median chi-square is the chi-square of the
+    median p (the mean of the two middle ones for an even count).
+    """
+    p = np.sort(p[np.isfinite(p) & (p > 0) & (p <= 1)])
+    n = p.size
+    if n == 0:
+        return np.nan
+    mid = n // 2
+    med = _chisq_from_p(p[mid]) if n % 2 else (_chisq_from_p(p[mid - 1]) + _chisq_from_p(p[mid])) / 2
+    return float(med / _CHISQ1_MEDIAN)
+
+
+def run_stats(scores: pd.DataFrame) -> pd.DataFrame:
+    """Per-run headline statistics, like the builder's (Bonferroni over the run's genes)."""
+    rows = {}
+    for run_id, p in scores.groupby("run_id", observed=True)["p"]:
+        p = p.to_numpy(dtype=float)
+        n = int(np.isfinite(p).sum())
+        rows[run_id] = {
+            "n_genes": n,
+            "n_bonf": int((p < 0.05 / n).sum()) if n else 0,
+            "n_nominal": int((p < 0.05).sum()),
+            "min_p": float(np.nanmin(p)) if n else np.nan,
+            "lambda_gc": lambda_gc(p),
+        }
+    return pd.DataFrame.from_dict(rows, orient="index")
+
+
+def coding_only(bundle: Bundle) -> Bundle:
+    """The bundle restricted to protein-coding genes (like the nMAGMA paper).
+
+    Gene scores do not depend on which other genes were scored, so dropping the
+    other genes afterwards equals scoring coding genes only; what changes is the
+    Bonferroni denominator and every per-run statistic, which are recomputed.
+    """
+    return _coding_only(str(bundle.root), _signature(bundle.root), bundle)
+
+
+@st.cache_resource(show_spinner="Restricting to protein-coding genes…", max_entries=3)
+def _coding_only(root_str: str, sig: str, _bundle: Bundle) -> Bundle:
+    keep = set(_bundle.genes.loc[_bundle.genes["gene_type"] == CODING, "gene"])
+    scores = _bundle.scores[_bundle.scores["gene"].isin(keep)].reset_index(drop=True)
+    runs = _bundle.runs.copy()
+    stats = run_stats(scores).reindex(runs["run_id"])
+    for col in stats:
+        runs[col] = stats[col].to_numpy()
+    mapping_genes = _bundle.mapping_genes[_bundle.mapping_genes["gene"].isin(keep)].reset_index(drop=True)
+    return replace(_bundle, runs=runs, scores=scores, mapping_genes=mapping_genes,
+                   _q_cache={}, _cov_cache={})
 
 
 def union_length(loc: pd.DataFrame) -> int:

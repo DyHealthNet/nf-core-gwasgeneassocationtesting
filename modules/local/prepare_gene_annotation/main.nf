@@ -13,13 +13,15 @@ process PREPARE_GENE_ANNOTATION {
 
     output:
     path "gene_annotation.tsv", emit: annotation
+    path "gene_types.tsv",      emit: gene_types
     path "versions.yml",        emit: versions
 
     script:
     """
     gene_annotation_from_gtf.py \\
         --gtf "${gtf}" \\
-        --output gene_annotation.tsv
+        --output gene_annotation.tsv \\
+        --types-output gene_types.tsv
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":

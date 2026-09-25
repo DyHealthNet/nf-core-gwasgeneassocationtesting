@@ -37,6 +37,22 @@ def _bool(v):
     return str(v).lower() in ("1", "true", "yes")
 
 
+def gene_universe_sidebar(bundle) -> bool:
+    """'Protein-coding genes only' switch; returns whether it is on."""
+    seed("coding_only", False, _bool)
+    st.sidebar.header("Genes")
+    st.sidebar.toggle(
+        "Protein-coding genes only", key="coding_only", disabled=not bundle.has_gene_types,
+        help="Restrict every page to protein-coding genes, as the nMAGMA paper does. Gene "
+             "p-values do not change (each gene is tested on its own); the Bonferroni "
+             "threshold and all per-run statistics are recomputed over the coding genes. "
+             "Mapping statistics tables still count all genes."
+             if bundle.has_gene_types else
+             "This report data has no gene types; rebuild it with the current pipeline.")
+    publish("coding_only")
+    return bool(st.session_state["coding_only"]) and bundle.has_gene_types
+
+
 def significance_sidebar() -> tuple:
     """Global significance controls; returns (Significance, common_genes_only)."""
     seed("sig_mode", "bonferroni", lambda v: v if v in MODES else "bonferroni")

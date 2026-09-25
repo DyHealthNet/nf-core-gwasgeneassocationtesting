@@ -11,6 +11,7 @@ process BUILD_REPORT_DATA {
     path(annots,    stageAs: 'annots/*')
     path(manifest)
     path(gene_annotation)
+    path(gene_types)
     path(tissue_map)
 
     output:
@@ -25,6 +26,7 @@ process BUILD_REPORT_DATA {
         --scores-dir scores \\
         --annots-dir annots \\
         --gene-annotation "${gene_annotation}" \\
+        --gene-types "${gene_types}" \\
         --tissue-map "${tissue_map}" \\
         --pipeline-version "${workflow.manifest.version}" \\
         ${snp_lists} \\

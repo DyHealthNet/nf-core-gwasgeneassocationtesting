@@ -503,6 +503,7 @@ workflow GWASGENEASSOCIATIONTESTING {
             MERGE.out.final_mapping_output.map { _meta, f -> f }.collect(sort: true),
             ch_magma_manifest,
             ch_gene_annotation,
+            PREPARE_GENE_ANNOTATION.out.gene_types,
             report_tissue_map
         )
         ch_versions = ch_versions.mix(BUILD_REPORT_DATA.out.versions)

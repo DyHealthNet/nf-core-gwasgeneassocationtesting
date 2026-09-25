@@ -10,8 +10,8 @@ import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from gwasreport.data import configured_data_dir, extract_upload, load_bundle  # noqa: E402
-from gwasreport.filters import significance_sidebar  # noqa: E402
+from gwasreport.data import coding_only, configured_data_dir, extract_upload, load_bundle  # noqa: E402
+from gwasreport.filters import gene_universe_sidebar, significance_sidebar  # noqa: E402
 
 st.set_page_config(page_title="GWAS gene association report", page_icon="🧬", layout="wide")
 
@@ -40,10 +40,12 @@ if root is None:
     st.stop()
 
 try:
-    st.session_state["bundle"] = load_bundle(root)
+    bundle = load_bundle(root)
 except (ValueError, OSError) as err:
     st.error(f"Could not load the report data in `{root}`: {err}")
     st.stop()
+
+st.session_state["bundle"] = coding_only(bundle) if gene_universe_sidebar(bundle) else bundle
 
 st.session_state["significance"] = significance_sidebar()
 
