@@ -107,7 +107,8 @@ workflow PIPELINE_INITIALISATION {
     //
     ch_samplesheet = channel
         .fromPath(input)
-        .splitCsv(header: true)
+        // quote: a cell may hold a comma-separated GWAS list in quotes, e.g. "[a.gz,b.gz]"
+        .splitCsv(header: true, quote: '"')
 
     emit:
     samplesheet = ch_samplesheet
