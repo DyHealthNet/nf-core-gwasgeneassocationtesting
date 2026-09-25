@@ -36,16 +36,39 @@ atrial_fibrillation,/data/afib.tbl,1030836,10000,10000,/data/Brain.signif_varian
 | --- | --- | --- |
 | `gwas_phenocode` | yes | Trait label; identifies the GWAS across rows and reports. |
 | `gwas_label` | no | Name of the GWAS in the interactive report; rows of one GWAS should share it. Defaults to the GWAS file name. |
-| `gwas_file` | yes | Path to the GWAS summary statistics file. |
-| `num_samples` | yes | GWAS sample size, passed to the gene-scoring tools. |
+| `gwas_file` | yes | Path to the GWAS summary statistics file, or a list of files for a meta-analysis (see below). |
+| `num_samples` | yes | GWAS sample size, passed to the gene-scoring tools; one per file for a list. |
 | `pos_window_up` / `pos_window_down` | no | Enables **positional** mapping: bp window up/downstream of the gene. |
-| `eqtl_tissue_file` | no | Enables **eQTL** mapping: tissue eQTL file (e.g. GTEx `signif_variant_gene_pairs`). |
+| `eqtl_tissue_file` | no | Enables **eQTL** mapping: tissue eQTL file (e.g. GTEx `signif_variant_gene_pairs`). GTEx v8 files (hg38) need `--gtex_lookup_table`, which translates their variants to hg19. |
 | `eqtl_pval_thresh` / `eqtl_tss_thresh` | no | Optional eQTL filters (p-value, distance to TSS). |
 | `hic_path` | no | Enables **Hi-C** mapping: `.bedpe` of chromatin interactions. |
 | `hic_max_interaction_distance`, `min_hic_score`, `hic_promoter_upstream`, `hic_promoter_downstream`, `hic_resolution` | no | Optional Hi-C parameters. |
-| `tom_expression_file` | no | Enables the **TOM / nMAGMA co-expression** mapping: a genes × samples expression matrix. Requires `eqtl_tissue_file` on the same row. |
+| `tom_expression_file` | no | Enables the **TOM / nMAGMA co-expression** mapping: a genes × samples expression matrix of the tissue, with all genes (the pipeline keeps the top 20% most variable genes itself). Requires `eqtl_tissue_file` on the same row. |
 | `tom_threshold` | no | Minimum topological overlap for a co-expressed pair (default `--tom_threshold`, 0.15). |
 | `tom_beta` | no | WGCNA soft-thresholding power; chosen automatically when empty. |
+
+GWAS and eQTL variants are matched to the reference panel (`--bim_file`) on chromosome,
+position and allele pair, so the allele order of the input files does not matter. The
+NORMALIZE and EQTL_MAPPING logs report how many variants matched as-is, after swapping
+the alleles, after a strand flip, or not at all.
+
+### Meta-analysis of several GWAS
+
+A row can list several GWAS files, with one sample size per file in the same order:
+
+```csv title="samplesheet.csv"
+gwas_phenocode,gwas_label,gwas_file,num_samples,pos_window_up,pos_window_down
+PGC_meta_Positional,PGC1+PGC2,"[/data/pgc1.txt.gz,/data/pgc2.gz]","[32143,82315]",0,0
+```
+
+The brackets need quotes in a CSV; `/data/pgc1.txt.gz;/data/pgc2.gz` and `32143;82315`
+work without them. Each GWAS is scored on the row's mapping by every enabled method, and
+the results are combined per method like `magma --meta genes=`: per gene, a
+sample-size-weighted Z (`sum sqrt(N_i) Z_i / sqrt(sum N_i)`, with `Z_i` from the gene's
+p-value). For MAGMA the result is identical to MAGMA's own meta-analysis. The row appears
+in all reports as one GWAS (`gwas_label`, by default the file names joined with `+`).
+When a single-GWAS row already scores the same file with the same sample size and
+mapping, its result is reused.
 
 See [SNP-to-gene mappings and gene-scoring methods](mapping_strategies_and_scoring.md)
 for what each strategy does, how to select gene-scoring methods (including running
@@ -70,6 +93,10 @@ srun --partition=exbio-cpu --cpus-per-task=2 --mem=8G --pty \
 # on your laptop, then open http://localhost:8501
 ssh -L 8501:<compute-node>:8501 <user>@<login-host>
 ```
+
+The sidebar switch *Protein-coding genes only* restricts every page to protein-coding
+genes (as the nMAGMA paper does): gene p-values stay the same, while the Bonferroni
+threshold and all per-run statistics are recomputed over the coding genes.
 
 The app finds its data from `--data`, the `GWAS_REPORT_DATA` environment variable,
 `st.secrets["data_dir"]`, or a `report_data/` folder in the working directory. It also
