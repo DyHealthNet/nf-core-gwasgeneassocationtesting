@@ -4,7 +4,7 @@ header = [
     "gwas_phenocode", "gwas_label", "gwas_file", "num_samples",
     "pos_window_up", "pos_window_down",
     "eqtl_tissue_file", "eqtl_pval_thresh", "eqtl_tss_thresh",
-    "hic_path", "tom_expression_file"
+    "hic_path", "tom_expression_file", "tom_pairs_file"
 ]
 
 # GWAS of the nMAGMA paper (Yang et al. 2020), see GWAS_examples/README
@@ -53,6 +53,19 @@ tom_tissues = {
     "SmallBowel": f"{tom_base}/GTEx_v8_Small_Bowel_Expression.txt.gz"
 }
 
+# The paper's published co-expression networks (nMAGMA Signifgenepairs.zip): they cannot be
+# recomputed from GTEx v8 with the published script (see nMAGMA_TOM/README)
+tom_pairs_base = "/nfs/data/DyHealthNet/gwasgeneassociationtesting/nMAGMA_TOM"
+tom_pairs = {
+    "Cortex": f"{tom_pairs_base}/nMAGMA_Cortex_signifgenepairs.txt",
+    "Hippocampus": f"{tom_pairs_base}/nMAGMA_Hippocampus_signifgenepairs.txt",
+    "Liver": f"{tom_pairs_base}/nMAGMA_Liver_signifgenepairs.txt",
+    "SmallBowel": f"{tom_pairs_base}/nMAGMA_Small_Bowel_signifgenepairs.txt"
+}
+# True: use the paper's networks; False: compute them from tom_tissues (needs tom_beta where no
+# soft-thresholding power fits)
+USE_PAPER_TOM = True
+
 # Every mapping includes the paper's physical-location annotation: SNPs inside the gene body (0 kb window)
 POS = 0
 
@@ -68,29 +81,30 @@ for gwas_name, label, files, ns in gwas_sets:
     g = [label, cell(files), cell(ns)]
 
     # 1. MAGMA: positional only (0 kb, as in the paper), plus a 10 kb window for comparison
-    rows.append([f"{gwas_name}_Positional", *g, POS, POS, "", "", "", "", ""])
-    rows.append([f"{gwas_name}_Positional10kb", *g, 10000, 10000, "", "", "", "", ""])
+    rows.append([f"{gwas_name}_Positional", *g, POS, POS, "", "", "", "", "", ""])
+    rows.append([f"{gwas_name}_Positional10kb", *g, 10000, 10000, "", "", "", "", "", ""])
 
     # For each tissue, the paper's combinations, each on top of the positional annotation
     for tissue in eqtl_tissues.keys():
         eqtl_file = eqtl_tissues[tissue]
         hic_file = hic_tissues[tissue]
-        tom_expr = tom_tissues[tissue]
+        # (tom_expression_file, tom_pairs_file)
+        tom = ["", tom_pairs[tissue]] if USE_PAPER_TOM else [tom_tissues[tissue], ""]
 
         # 2. MAGMA + eQTL
-        rows.append([f"{gwas_name}_eQTL_{tissue}", *g, POS, POS, eqtl_file, "0.05", "", "", ""])
+        rows.append([f"{gwas_name}_eQTL_{tissue}", *g, POS, POS, eqtl_file, "0.05", "", "", "", ""])
 
         # 3. MAGMA + Hi-C
-        rows.append([f"{gwas_name}_HiC_{tissue}", *g, POS, POS, "", "", "", hic_file, ""])
+        rows.append([f"{gwas_name}_HiC_{tissue}", *g, POS, POS, "", "", "", hic_file, "", ""])
 
         # 4. MAGMA + Hi-C + eQTL
-        rows.append([f"{gwas_name}_HiC_eQTL_{tissue}", *g, POS, POS, eqtl_file, "0.05", "", hic_file, ""])
+        rows.append([f"{gwas_name}_HiC_eQTL_{tissue}", *g, POS, POS, eqtl_file, "0.05", "", hic_file, "", ""])
 
         # 5. MAGMA + eQTL + TOM (TOM requires eQTL)
-        rows.append([f"{gwas_name}_TOM_{tissue}", *g, POS, POS, eqtl_file, "0.05", "", "", tom_expr])
+        rows.append([f"{gwas_name}_TOM_{tissue}", *g, POS, POS, eqtl_file, "0.05", "", "", *tom])
 
         # 6. nMAGMA: MAGMA + eQTL + Hi-C + TOM
-        rows.append([f"{gwas_name}_nMAGMA_{tissue}", *g, POS, POS, eqtl_file, "0.05", "", hic_file, tom_expr])
+        rows.append([f"{gwas_name}_nMAGMA_{tissue}", *g, POS, POS, eqtl_file, "0.05", "", hic_file, *tom])
 
 with open("/nfs/home/students/l.sima/code/nf-core-gwasgeneassociationtesting/samplesheet.csv", "w", newline="") as f:
     writer = csv.writer(f)
