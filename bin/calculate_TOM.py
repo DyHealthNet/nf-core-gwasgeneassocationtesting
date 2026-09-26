@@ -42,8 +42,7 @@ def parse_args():
                              "the nMAGMA paper's cutoff).")
     parser.add_argument("--beta", type=float, default=None,
                         help="Soft-thresholding power. If omitted, it is chosen automatically by "
-                             "pickSoftThreshold; note that WGCNA falls back to the largest tested "
-                             "power when no power reaches the R^2 cutoff, so check the reported fit.")
+                             "pickSoftThreshold; the script stops when no power reaches the R^2 cutoff.")
     parser.add_argument("--rsquared-cut", type=float, default=0.85,
                         help="Target scale-free-topology R^2 for automatic beta selection "
                              "(default: 0.85, the value used by the nMAGMA R script).")
@@ -120,12 +119,15 @@ def main():
             best_r2 = float(sft.loc[sft["Power"] == beta, "SFT.R.sq"].iloc[0])
         except (KeyError, IndexError):
             best_r2 = float("nan")
-        print(f"Auto-selected soft-thresholding power beta={beta} (R^2={best_r2:.3f})")
         if not (best_r2 >= args.rsquared_cut):
-            print(f"WARNING: no tested power reached the scale-free-topology R^2 cutoff "
-                  f"({args.rsquared_cut}); WGCNA fell back to beta={beta} with R^2={best_r2:.3f}. "
-                  f"The network is not scale-free at this power — inspect the fit table "
-                  f"(--sft-out) and consider setting --beta explicitly.", file=sys.stderr)
+            # R's WGCNA returns NA here (and nMAGMA's script stops); PyWGCNA instead falls
+            # back to the lowest power, which links nearly every gene pair.
+            fit = sft[["Power", "SFT.R.sq", "mean(k)"]].to_string(index=False)
+            sys.exit(f"ERROR: no tested soft-thresholding power reaches the scale-free-topology "
+                     f"R^2 cutoff ({args.rsquared_cut}); the best is R^2={best_r2:.3f}. Set the "
+                     f"power explicitly with the samplesheet column tom_beta (or lower "
+                     f"--tom_rsquared_cut). Fit per power:\n{fit}")
+        print(f"Auto-selected soft-thresholding power beta={beta} (R^2={best_r2:.3f})")
 
     # --- adjacency + TOM ---
     print(f"Calculating adjacency (power={beta}) and TOM...")
