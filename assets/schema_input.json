@@ -94,6 +94,11 @@
                 "type": "string",
                 "errorMessage": "tom_expression_file must be a string (path to a genes x samples expression matrix)"
             },
+            "tom_pairs_file": {
+                "type": "string",
+                "errorMessage": "tom_pairs_file must be a string (path to a gene-pair list with columns gene1_name, gene2_name, tom_val)",
+                "description": "Ready-made co-expression network instead of tom_expression_file (e.g. nMAGMA's published *_signifgenepairs.txt); the TOM calculation is skipped and the pairs are used as given."
+            },
             "tom_threshold": {
                 "type": "number",
                 "minimum": 0,

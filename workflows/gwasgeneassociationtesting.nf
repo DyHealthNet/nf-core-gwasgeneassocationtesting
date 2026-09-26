@@ -128,7 +128,16 @@ workflow GWASGENEASSOCIATIONTESTING {
         // --- TOM (nMAGMA co-expression network) ---
         // The network step propagates eQTL SNPs across strongly co-expressed
         // gene pairs, so it is only meaningful alongside an eQTL mapping.
-        def has_tom_file = row.tom_expression_file && row.tom_expression_file.trim() != ""
+        // The network comes either from an expression matrix (CALCULATE_TOM builds it) or
+        // as a ready-made gene-pair list (tom_pairs_file, e.g. nMAGMA's published pairs).
+        def tom_expr_path  = row.tom_expression_file?.toString()?.trim() ?: ''
+        def tom_pairs_path = row.tom_pairs_file?.toString()?.trim() ?: ''
+        if (tom_expr_path && tom_pairs_path) {
+            error "FATAL: Row '${pheno}' sets both 'tom_expression_file' and 'tom_pairs_file'; " +
+                  "give one of them."
+        }
+        def has_tom_file = (tom_expr_path || tom_pairs_path) as boolean
+        def tom_given    = tom_pairs_path as boolean
         def tom_id     = "SKIP_TOM"
         def tommap_id  = "SKIP_TOM"
         def tom_file   = []
@@ -136,18 +145,19 @@ workflow GWASGENEASSOCIATIONTESTING {
         def tom_thresh = ""; def tom_beta = ""
         if (has_tom_file) {
             if (eqtl_id == "SKIP_EQTL") {
-                error "FATAL: 'tom_expression_file' is set but 'eqtl_tissue_file' is not. The nMAGMA " +
+                error "FATAL: a TOM network is set but 'eqtl_tissue_file' is not. The nMAGMA " +
                       "co-expression step expands eQTL SNPs across co-expressed genes, so it needs an " +
                       "eQTL mapping on the same row.\nOffending row: ${row}"
             }
-            tom_file   = file(row.tom_expression_file, checkIfExists: true)
+            tom_file   = file(tom_given ? tom_pairs_path : tom_expr_path, checkIfExists: true)
             tom_base   = tom_file.simpleName
-            tom_thresh = row.tom_threshold?.toString()?.trim() ?: params.tom_threshold.toString()
-            tom_beta   = row.tom_beta?.toString()?.trim() ?: ""
+            // A given pair list is used as is; threshold and beta only apply to CALCULATE_TOM.
+            tom_thresh = tom_given ? "" : (row.tom_threshold?.toString()?.trim() ?: params.tom_threshold.toString())
+            tom_beta   = tom_given ? "" : (row.tom_beta?.toString()?.trim() ?: "")
             // The TOM itself depends only on the expression matrix and its own
             // parameters, so it is deduplicated separately from the (TOM x eQTL)
             // propagation that actually produces the annotation.
-            def tom_sig = [tom_base, tom_thresh, tom_beta].findAll { it }.join('_')
+            def tom_sig = [tom_given ? 'pairs' : '', tom_base, tom_thresh, tom_beta].findAll { it }.join('_')
             tom_id      = "tom_${tom_sig.md5().substring(0, 6)}"
             tommap_id   = "tommap_${"${tom_id}_${eqtl_id}".md5().substring(0, 6)}"
         }
@@ -167,7 +177,7 @@ workflow GWASGENEASSOCIATIONTESTING {
             meta_pos:       [ id: pos_id, up: has_pos ? pos_window_up : '0', down: has_pos ? pos_window_down : '0' ],
             meta_eqtl:      [ id: eqtl_id, tissue: eqtl_base, pval: pval, tss: tss ],
             meta_hic:       [ id: hic_id, hic: hic_base, dist: h_dist, score: h_score, up: h_up, down: h_down, res: h_res ],
-            meta_tom:       [ id: tom_id, expr: tom_base, threshold: tom_thresh, beta: tom_beta ],
+            meta_tom:       [ id: tom_id, expr: tom_base, threshold: tom_thresh, beta: tom_beta, given: tom_given ],
             meta_tom_map:   (tommap_id == "SKIP_TOM"
                               ? [ id: "SKIP_TOM", tom_id: "SKIP_TOM", eqtl_id: "SKIP_TOM" ]
                               : [ id: tommap_id, tom_id: tom_id, eqtl_id: eqtl_id ]),
@@ -309,11 +319,12 @@ workflow GWASGENEASSOCIATIONTESTING {
     // once per expression matrix, then the eQTL-SNP propagation across the
     // co-expressed pairs, computed once per (TOM x eQTL) combination.
     ch_tom_params.branch {
-        skip: it[0].id.startsWith("SKIP")
-        run:  true
+        skip:  it[0].id.startsWith("SKIP")
+        given: it[0].given     // tom_pairs_file: already a gene-pair list
+        run:   true
     }.set { tom_branches }
 
-    ch_tom_pairs = CALCULATE_TOM(tom_branches.run).tom_pairs
+    ch_tom_pairs = CALCULATE_TOM(tom_branches.run).tom_pairs.mix(tom_branches.given)
     ch_versions  = ch_versions.mix(CALCULATE_TOM.out.versions.first())
 
     ch_tom_map_input = ch_tom_map_params
