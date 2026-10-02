@@ -72,6 +72,16 @@ def main():
     at.text_input[0].input("DRD2, MHC").run()
     ok &= check(at, "gene scores with highlight")
 
+    if fresh().session_state["bundle"].has_snp_lists:
+        at = fresh("views/gene_scores.py")
+        ok &= check(at, "gene scores with locus plots of the top genes")
+        ok &= check(at.slider[-1].set_value(2).run(), "gene scores with two locus plots")
+        at = fresh("views/gene_lookup.py")
+        at.text_input[0].input("HLA-C").run()
+        ok &= check(at, "gene lookup with locus plot")
+    else:
+        print("[skip] locus plots (bundle has no SNP lists)")
+
     print("ALL OK" if ok else "FAILURES")
     return 0 if ok else 1
 

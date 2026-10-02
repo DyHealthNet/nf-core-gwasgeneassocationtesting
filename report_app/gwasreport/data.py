@@ -111,6 +111,29 @@ class Bundle:
         return table.to_pandas()
 
     @property
+    def has_exons(self):
+        return (self.root / "exons.parquet").exists()
+
+    @property
+    def has_snp_pvalues(self):
+        return (self.root / "snp_pvalues.parquet").exists()
+
+    def gene_exons(self, gene):
+        """Merged exons (start, end) of one gene; empty when the bundle has none."""
+        if not self.has_exons:
+            return pd.DataFrame({"start": [], "end": []})
+        table = pq.read_table(self.root / "exons.parquet", filters=[("gene", "=", gene)])
+        return table.to_pandas()[["start", "end"]].sort_values("start").reset_index(drop=True)
+
+    def snp_pvalues(self, trait_id, snps):
+        """p-value of each SNP in one trait's GWAS (snp, p); empty when the bundle has none."""
+        if not self.has_snp_pvalues:
+            return pd.DataFrame({"snp": [], "p": []})
+        table = pq.read_table(self.root / "snp_pvalues.parquet",
+                              filters=[("trait_id", "=", trait_id), ("snp", "in", list(snps))])
+        return table.to_pandas()[["snp", "p"]]
+
+    @property
     def has_gene_types(self):
         return "gene_type" in self.genes and self.genes["gene_type"].ne("unknown").any()
 

@@ -5,6 +5,7 @@ import streamlit as st
 from gwasreport import plots
 from gwasreport.filters import publish, seed
 from gwasreport.stats import significant
+from gwasreport.locus_ui import locus_controls, locus_section
 
 bundle = st.session_state["bundle"]
 sig, _ = st.session_state["significance"]
@@ -66,5 +67,18 @@ if bundle.has_snp_lists:
         snps["mapping"] = snps["mapping_id"].astype(str).map(ms["mapping_label"])
         with st.expander(f"SNPs assigned to {g['symbol']} ({snps['snp'].nunique()} unique)"):
             st.dataframe(snps[["mapping", "snp"]], hide_index=True, width="stretch")
+
+    st.subheader("Locus")
+    mapped_runs = (bundle.runs[bundle.runs["mapping_id"].astype(str).isin(snps["mapping_id"].astype(str))]
+                   .drop_duplicates(["trait_id", "mapping_id"]))
+    if mapped_runs.empty:
+        st.info("No mapping assigns SNPs to this gene.")
+    else:
+        pick = st.selectbox("GWAS · mapping", mapped_runs.index,
+                            format_func=lambda i: f"{mapped_runs.loc[i, 'gwas']} · {mapped_runs.loc[i, 'mapping_label']}")
+        gap, _ = locus_controls("lookup")
+        locus_section(bundle, choice, str(mapped_runs.loc[pick, "mapping_id"]),
+                      mapped_runs.loc[pick, "trait_id"], gap, "lookup")
 else:
-    st.caption("SNP lists are not in this bundle. Build it with `--report_snp_lists` to see them.")
+    st.caption("SNP lists are not in this bundle. Build it with `--report_snp_lists` to see them "
+               "and the locus plot.")

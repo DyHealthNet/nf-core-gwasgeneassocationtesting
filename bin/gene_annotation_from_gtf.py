@@ -32,7 +32,25 @@ def parse_args():
     parser.add_argument("-g", "--gtf", required=True, help="Path to the GENCODE/Ensembl GTF file.")
     parser.add_argument("-o", "--output", required=True, help="Output TSV path.")
     parser.add_argument("--types-output", help="Optional TSV of gene_id and gene_type for all genes.")
+    parser.add_argument("--exons-output", help="Optional TSV of the merged exons of every gene.")
     return parser.parse_args()
+
+
+def merged_exons(gtf):
+    """Union of the exons of all transcripts of a gene: gene_id, chr, start, end, strand."""
+    ex = gtf[gtf["feature"] == "exon"].copy()
+    ex["gene_id"] = ex["attribute"].str.extract(GENE_ID_RE)[0].str.split(".", n=1).str[0]
+    ex["chr"] = ex["seqname"].str.replace("chr", "", regex=False)
+    ex["start"] = ex["start"].astype(int)
+    ex["end"] = ex["end"].astype(int)
+    ex = ex.dropna(subset=["gene_id"]).sort_values(["gene_id", "start", "end"])
+    # A new block starts where an exon begins past everything seen so far in its gene.
+    reach = ex.groupby("gene_id")["end"].cummax().shift().where(ex["gene_id"].eq(ex["gene_id"].shift()))
+    ex["block"] = (ex["start"] > reach.fillna(-1)).cumsum()
+    return (ex.groupby("block", sort=False)
+              .agg(gene_id=("gene_id", "first"), chr=("chr", "first"), start=("start", "min"),
+                   end=("end", "max"), strand=("strand", "first"))
+              .reset_index(drop=True))
 
 
 def main():
@@ -41,6 +59,11 @@ def main():
     gtf_cols = ["seqname", "source", "feature", "start", "end",
                 "score", "strand", "frame", "attribute"]
     gtf = pd.read_csv(args.gtf, sep="\t", comment="#", names=gtf_cols, dtype=str)
+
+    if args.exons_output:
+        exons = merged_exons(gtf)
+        exons.to_csv(args.exons_output, sep="\t", header=False, index=False)
+        print(f"Wrote {len(exons)} merged exons of {exons['gene_id'].nunique()} genes to {args.exons_output}")
 
     genes = gtf[gtf["feature"] == "gene"].copy()
 

@@ -27,6 +27,13 @@ comparisons are limited to genes every compared run scored.
 *Brain_Cortex* and *Dorsolateral_Prefrontal_Cortex* → *Cortex*. The pipeline's
 `--report_tissue_map` YAML defines the groups.
 
+**Locus plots** (Gene lookup, and the top genes on Gene scores) need a bundle built with
+`--report_snp_lists`. The first panel zooms on the gene: exons, strand, TSS and a fixed promoter
+(TSS −2 kb to +0.5 kb, independent of any mapping's own window). Every cluster of linked SNPs
+farther away gets its own panel and the stretches in between are cut out; the line on top shows
+where they sit on the chromosome. SNPs are coloured by their GWAS p-value; grey ticks are mapped
+SNPs the GWAS does not contain.
+
 **Links.** Each page writes its settings to the address bar. Bookmark or share the URL to
 come back to the same view.
 """)

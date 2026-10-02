@@ -5,6 +5,7 @@ from gwasreport import plots
 from gwasreport.filters import run_picker
 from gwasreport.stats import significant
 from gwasreport.theme import MAX_SCATTER_SERIES
+from gwasreport.locus_ui import locus_controls, locus_section
 
 bundle = st.session_state["bundle"]
 sig, _ = st.session_state["significance"]
@@ -60,3 +61,14 @@ for tab, r in zip(st.tabs([runs.loc[r, "run_label"] for r in picked]), picked):
     })
     tab.download_button("Download all genes (CSV)", t.to_csv(index=False).encode(),
                         f"{r}_genes.csv", "text/csv", key=f"gs_dl_{r}")
+
+if bundle.has_snp_lists:
+    st.subheader("Loci of the top genes")
+    st.caption(f"The SNPs the first run's mapping assigns to its best-scoring genes ({runs.loc[picked[0], 'run_label']}).")
+    top_n = st.slider("Genes", 1, 20, 5, key="gs_loci_n")
+    gap, _ = locus_controls("gs")
+    top = main.sort_values("p").head(top_n)
+    for i, g in enumerate(top.itertuples()):
+        with st.expander(f"{i + 1}. {g.symbol} · p = {g.p:.2e}", expanded=i == 0):
+            locus_section(bundle, g.gene, str(runs.loc[picked[0], "mapping_id"]),
+                          runs.loc[picked[0], "trait_id"], gap, f"gs_{g.gene}")

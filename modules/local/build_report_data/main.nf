@@ -12,6 +12,8 @@ process BUILD_REPORT_DATA {
     path(manifest)
     path(gene_annotation)
     path(gene_types)
+    path(gene_exons)
+    path(norm_gwas, stageAs: 'gwas/*')
     path(tissue_map)
 
     output:
@@ -27,6 +29,8 @@ process BUILD_REPORT_DATA {
         --annots-dir annots \\
         --gene-annotation "${gene_annotation}" \\
         --gene-types "${gene_types}" \\
+        --gene-exons "${gene_exons}" \\
+        --gwas-dir gwas \\
         --tissue-map "${tissue_map}" \\
         --pipeline-version "${workflow.manifest.version}" \\
         ${snp_lists} \\

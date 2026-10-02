@@ -515,6 +515,8 @@ workflow GWASGENEASSOCIATIONTESTING {
             ch_magma_manifest,
             ch_gene_annotation,
             PREPARE_GENE_ANNOTATION.out.gene_types,
+            PREPARE_GENE_ANNOTATION.out.gene_exons,
+            NORMALIZE.out.norm_output.map { _meta, f -> f }.collect(sort: true),
             report_tissue_map
         )
         ch_versions = ch_versions.mix(BUILD_REPORT_DATA.out.versions)

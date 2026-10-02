@@ -14,6 +14,7 @@ process PREPARE_GENE_ANNOTATION {
     output:
     path "gene_annotation.tsv", emit: annotation
     path "gene_types.tsv",      emit: gene_types
+    path "gene_exons.tsv",      emit: gene_exons
     path "versions.yml",        emit: versions
 
     script:
@@ -21,7 +22,8 @@ process PREPARE_GENE_ANNOTATION {
     gene_annotation_from_gtf.py \\
         --gtf "${gtf}" \\
         --output gene_annotation.tsv \\
-        --types-output gene_types.tsv
+        --types-output gene_types.tsv \\
+        --exons-output gene_exons.tsv
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":

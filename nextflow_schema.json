@@ -534,8 +534,8 @@
                 "report_snp_lists": {
                     "type": "boolean",
                     "default": false,
-                    "description": "Also store every gene-SNP pair of every mapping (gene_snps.parquet).",
-                    "help_text": "Enables the SNP lists in the report's gene lookup. The file can be several hundred MB, so leave it off for bundles you want to upload to a hosted app.",
+                    "description": "Also store every gene-SNP pair of every mapping (gene_snps.parquet) and the p-value of each mapped SNP (snp_pvalues.parquet).",
+                    "help_text": "Enables the SNP lists and the locus plot in the report's gene lookup. The file can be several hundred MB, so leave it off for bundles you want to upload to a hosted app.",
                     "fa_icon": "fas fa-list"
                 },
                 "report_tissue_map": {

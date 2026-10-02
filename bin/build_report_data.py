@@ -44,8 +44,13 @@ def parse_args():
     p.add_argument("--samplesheet", type=Path,
                    help="Used to derive the GWAS of each trait when the manifest has no 'gwas' column")
     p.add_argument("--tissue-map", type=Path, help="YAML mapping tissue name -> tissue group")
+    p.add_argument("--gene-exons", type=Path,
+                   help="gene_exons.tsv: gene, chr, start, end, strand (merged exons; for the locus plot)")
     p.add_argument("--snp-lists", action="store_true",
                    help="Also write gene_snps.parquet (every gene-SNP pair; large)")
+    p.add_argument("--gwas-dir", type=Path,
+                   help="Directory with the normalised <trait_id>.tsv files (SNP, P). With --snp-lists, "
+                        "writes snp_pvalues.parquet: the p-value of every mapped SNP, per trait")
     p.add_argument("--pipeline-version", default="unknown")
     p.add_argument("--outdir", required=True, type=Path)
     return p.parse_args()
@@ -310,6 +315,44 @@ def collect_mappings(annot_files, snp_lists_path=None):
     return mapping_genes, pd.DataFrame(stats), pd.DataFrame(overlap)
 
 
+def build_exons(path, genes):
+    ex = pd.read_csv(path, sep="\t", header=None, dtype=str, names=["gene", "chr", "start", "end", "strand"])
+    ex = ex[ex["gene"].isin(set(genes["gene"]))]
+    ex["start"] = ex["start"].astype("int64")
+    ex["end"] = ex["end"].astype("int64")
+    ex["gene"] = ex["gene"].astype("category")
+    return ex[["gene", "start", "end"]].reset_index(drop=True)
+
+
+def write_snp_pvalues(snp_lists_path, gwas_dir, manifest, out_path):
+    """p-value of every SNP a trait's mappings assign to a gene, one row per (trait, SNP)."""
+    pairs = pq.read_table(snp_lists_path, columns=["mapping_id", "snp"]).to_pandas()
+    pairs["mapping_id"] = pairs["mapping_id"].astype(str)
+    snps_of = {m: g["snp"].unique() for m, g in pairs.groupby("mapping_id")}
+    del pairs
+    schema = pa.schema([("trait_id", pa.dictionary(pa.int32(), pa.string())),
+                        ("snp", pa.string()), ("p", pa.float64())])
+    writer, n = None, 0
+    for trait, mappings in manifest.groupby("trait_id")["mapping_id"].unique().items():
+        path = gwas_dir / f"{trait}.tsv"
+        if not path.exists():
+            print(f"[snp-pvalues] {trait}: no normalised GWAS file, skipped", file=sys.stderr)
+            continue
+        wanted = np.unique(np.concatenate([snps_of[m] for m in mappings if m in snps_of] or [[]]))
+        gwas = pd.read_csv(path, sep="\t", dtype={"SNP": str})
+        gwas = gwas[gwas["SNP"].isin(wanted)].drop_duplicates("SNP")
+        table = pa.table({"trait_id": pa.array([trait] * len(gwas)).dictionary_encode(),
+                          "snp": pa.array(gwas["SNP"]), "p": pa.array(gwas["P"].astype(float))},
+                         schema=schema)
+        writer = writer or pq.ParquetWriter(out_path, schema, compression="zstd")
+        writer.write_table(table)
+        n += len(gwas)
+        print(f"[snp-pvalues] {trait}: {len(gwas)} SNPs", flush=True)
+    if writer is not None:
+        writer.close()
+    return n > 0
+
+
 # --------------------------------------------------------------------------- #
 # Main
 # --------------------------------------------------------------------------- #
@@ -353,10 +396,17 @@ def main():
         "mapping_genes.parquet": mapping_genes,
         "mapping_overlap.parquet": mapping_overlap,
     }
+    if args.gene_exons:
+        outputs["exons.parquet"] = build_exons(args.gene_exons, genes)
     for name, df in outputs.items():
         df.to_parquet(args.outdir / name, index=False, compression="zstd")
 
-    files = sorted(list(outputs) + (["gene_snps.parquet"] if args.snp_lists else []))
+    extra = ["gene_snps.parquet"] if args.snp_lists else []
+    if snp_path is not None and snp_path.exists() and args.gwas_dir:
+        if write_snp_pvalues(snp_path, args.gwas_dir, manifest.drop_duplicates(["trait_id", "mapping_id"]),
+                             args.outdir / "snp_pvalues.parquet"):
+            extra.append("snp_pvalues.parquet")
+    files = sorted(list(outputs) + extra)
     meta = {
         "schema_version": SCHEMA_VERSION,
         "created": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
