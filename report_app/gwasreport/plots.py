@@ -101,11 +101,17 @@ def heatmap(matrix: pd.DataFrame, title, zmin=0, zmax=1, diverging=False, fmt=".
         texttemplate="%{z:" + fmt + "}", xgap=2, ygap=2,
         colorbar=dict(title=colorbar_title, thickness=12),
         hovertemplate="%{y}<br>%{x}<br><b>%{z:" + fmt + "}</b><extra></extra>"))
-    n = len(matrix)
-    base_layout(fig, height=max(320, 140 + 34 * n), title=title)
+    base_layout(fig, height=_grid_height(len(matrix), matrix.columns), title=title)
     fig.update_yaxes(autorange="reversed", showgrid=False)
     fig.update_xaxes(showgrid=False, tickangle=-35)
     return fig
+
+
+def _grid_height(n_rows, col_labels, row_px=30, min_height=300):
+    """Figure height giving every row row_px, plus room for column labels slanted at -35°."""
+    longest = max((len(str(c)) for c in col_labels), default=0)
+    label_room = min(320, 4.2 * longest)  # ~7 px per character, sin(35°) of it vertical
+    return int(max(min_height, 130 + row_px * n_rows + label_room))
 
 
 def _one_per_locus(hits: pd.DataFrame, n, min_gap):
@@ -149,12 +155,25 @@ def manhattan(df: pd.DataFrame, threshold=None, label_top=10, highlight=(), titl
         customdata=sig[["symbol", "gene", "chr"]],
         hovertemplate="<b>%{customdata[0]}</b> (%{customdata[1]})<br>chr%{customdata[2]}"
                       "<br>−log10 p = %{y:.2f}<extra></extra>"))
+    hl = d[d["gene"].isin(highlight)]
+    hl_color = pal.categorical[4]
+    if len(hl):
+        fig.add_trace(go.Scattergl(
+            x=hl["x"], y=hl["y"], mode="markers", name="Highlighted",
+            marker=dict(size=13, color=hl_color, symbol="diamond", line=dict(width=1.5, color=pal.ink)),
+            customdata=hl[["symbol", "gene", "chr"]],
+            hovertemplate="<b>%{customdata[0]}</b> (%{customdata[1]})<br>chr%{customdata[2]}"
+                          "<br>−log10 p = %{y:.2f}<extra></extra>"))
     min_gap = 0.03 * (d["x"].max() - d["x"].min()) if len(d) else 0
-    labelled = pd.concat([_one_per_locus(sig, label_top, min_gap),
-                          d[d["gene"].isin(highlight)]]).drop_duplicates("gene")
-    for _, r in labelled.iterrows():
+    for _, r in _one_per_locus(sig[~sig["gene"].isin(highlight)], label_top, min_gap).iterrows():
         fig.add_annotation(x=r["x"], y=r["y"], text=r["symbol"], showarrow=True, arrowhead=0,
-                           arrowcolor=pal.muted, ax=0, ay=-18, font=dict(size=10, color=pal.ink))
+                           arrowcolor=pal.muted, ax=0, ay=-18, font=dict(size=10, color=pal.ink),
+                           bgcolor=pal.surface, opacity=0.9)
+    for _, r in hl.iterrows():
+        fig.add_annotation(x=r["x"], y=r["y"], text=f"<b>{r['symbol']}</b>", showarrow=True,
+                           arrowhead=0, arrowwidth=1.5, arrowcolor=hl_color, ax=0, ay=-34,
+                           font=dict(size=12, color=pal.ink), bgcolor=pal.surface,
+                           bordercolor=hl_color, borderwidth=2, borderpad=3)
     if threshold is not None:
         fig.add_hline(y=-np.log10(threshold), line=dict(color=pal.muted, dash="dash", width=1))
     centers = d.groupby("chr_rank")["x"].median()
@@ -233,17 +252,20 @@ def topk_lines(ks, curves: dict, all_levels, ref):
     return fig
 
 
-def snps_per_gene_box(df: pd.DataFrame, order):
+def snps_per_gene_box(df: pd.DataFrame, order, by_median=False):
+    """One horizontal box per mapping, top to bottom in `order` (or by descending median)."""
     pal = palette()
+    vals = {name: df.loc[df["label"] == name, "n_snps"].clip(lower=1) for name in order}
+    if by_median:
+        order = sorted(order, key=lambda n: -vals[n].median() if len(vals[n]) else 0)
     fig = go.Figure()
-    for name in order:
-        vals = df.loc[df["label"] == name, "n_snps"]
-        fig.add_trace(go.Box(y=vals.clip(lower=1), name=name, boxpoints=False,
+    for name in reversed(order):  # plotly stacks categories bottom-up
+        fig.add_trace(go.Box(x=vals[name], name=name, orientation="h", boxpoints=False,
                              marker_color=pal.categorical[0], line=dict(width=1.5),
                              showlegend=False))
-    base_layout(fig, height=500, title="SNPs per mapped gene")
-    fig.update_yaxes(type="log", dtick=1, title_text="SNPs per gene (log)")
-    fig.update_xaxes(tickangle=-35, automargin=True, showgrid=False)
+    base_layout(fig, height=max(320, 140 + 34 * len(order)), title="SNPs per mapped gene")
+    fig.update_xaxes(type="log", dtick=1, title_text="SNPs per gene (log)")
+    fig.update_yaxes(automargin=True, showgrid=False, tickfont=dict(color=pal.ink_secondary))
     return fig
 
 
@@ -254,7 +276,7 @@ def gene_heatmap(df: pd.DataFrame, title):
         zmin=0, texttemplate="%{z:.1f}", xgap=2, ygap=2,
         colorbar=dict(title="−log10 p", thickness=12),
         hovertemplate="%{y}<br>%{x}<br><b>−log10 p = %{z:.2f}</b><extra></extra>"))
-    base_layout(fig, height=max(260, 120 + 30 * len(df)), title=title)
+    base_layout(fig, height=_grid_height(len(df), df.columns, min_height=260), title=title)
     fig.update_yaxes(autorange="reversed", showgrid=False)
     fig.update_xaxes(showgrid=False)
     return fig

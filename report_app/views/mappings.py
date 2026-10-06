@@ -35,13 +35,14 @@ st.dataframe(filtered[["mapping_label", "mapping_type", "tissue", "n_genes", "n_
 
 mg = bundle.mapping_genes[bundle.mapping_genes["mapping_id"].isin(ids)].copy()
 mg["label"] = mg["mapping_id"].map(label)
-st.plotly_chart(plots.snps_per_gene_box(mg, [label[i] for i in ids]), width="stretch")
+by_median = st.toggle("Order boxes by median SNPs per gene", key="map_box_median")
+st.plotly_chart(plots.snps_per_gene_box(mg, [label[i] for i in ids], by_median=by_median),
+                width="stretch")
 
 ov = bundle.mapping_overlap[bundle.mapping_overlap["mapping_a"].isin(ids)
                             & bundle.mapping_overlap["mapping_b"].isin(ids)]
-c1, c2 = st.columns(2)
-for col, metric, title in ((c1, "gene_jaccard", "Gene overlap (Jaccard)"),
-                           (c2, "snp_jaccard", "SNP overlap (Jaccard)")):
+titles = {"gene_jaccard": "Gene overlap (Jaccard)", "snp_jaccard": "SNP overlap (Jaccard)"}
+for col, (metric, title) in zip(st.tabs(list(titles.values())), titles.items()):
     mat = ov.pivot(index="mapping_a", columns="mapping_b", values=metric).reindex(index=ids, columns=ids)
     mat.index = [label[i] for i in mat.index]
     mat.columns = [label[i] for i in mat.columns]
