@@ -1,5 +1,7 @@
 """Plotly figure builders. Colours come from gwasreport.theme only."""
 
+import re
+
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
@@ -15,7 +17,14 @@ def _neglog(p):
     return -np.log10(np.clip(np.asarray(p, dtype=float), 1e-300, 1))
 
 
-def upset(inter: pd.DataFrame, names, set_sizes: dict, title=""):
+UPSET_MIN_WIDTH = 1100  # few sets and bars: the plot keeps this width
+UPSET_MAX_WIDTH = 1500  # about the content area of a wide screen; beyond it the plot would scroll sideways
+UPSET_BARS_PX = 140     # the mirrored set-size bars on the left
+UPSET_COLUMN_PX = 36    # one intersection (bar and matrix column)
+UPSET_MARGIN_PX = 40    # left and right
+
+
+def upset(inter: pd.DataFrame, names, set_sizes: dict, title="", hover=None):
     """UpSet plot: intersection bars on top, membership matrix below, set sizes on the left.
 
     Every bar and matrix column carries its intersection row index as customdata, so a
@@ -23,13 +32,29 @@ def upset(inter: pd.DataFrame, names, set_sizes: dict, title=""):
     """
     pal = palette()
     k, m = len(inter), len(names)
-    name_room = min(0.3, 0.02 + 0.0085 * max((len(n) for n in names), default=10))
-    fig = make_subplots(rows=2, cols=2, column_widths=[0.18, 0.82 - name_room], row_heights=[0.6, 0.4],
+    # Set sizes are mirrored bars on the left, the set names sit right of them as the tick labels of that
+    # axis, between the bars and the matrix. That gap is interior, so Plotly cannot size it by itself
+    # (automargin only works at the outer edge). The plot therefore has a fixed width and the gap is the
+    # longest name, estimated per character: grid labels are monospace (7.2 px at 12 px in the usual fonts;
+    # 7.6 is used, since wider fallback fonts exist), plain names are proportional (about 5.8 px measured on
+    # Streamlit's sans font; 6.2 is used). The width grows with the names and the number of bars, up to
+    # UPSET_MAX_WIDTH; past that the matrix gets what the names leave.
+    name_px = max((len(re.sub(r"<[^>]+>", "", str(n))) * (7.6 if "monospace" in str(n) else 6.2) for n in names),
+                  default=0) + 24
+    fixed = 2 * UPSET_MARGIN_PX + UPSET_BARS_PX + name_px
+    matrix_px = max(k * UPSET_COLUMN_PX, 300)
+    width = int(min(max(fixed + matrix_px, UPSET_MIN_WIDTH), max(UPSET_MAX_WIDTH, fixed + 300)))
+    usable = width - 2 * UPSET_MARGIN_PX
+    gap = name_px / usable
+    bars = UPSET_BARS_PX / (usable - name_px)
+    fig = make_subplots(rows=2, cols=2, column_widths=[bars, 1 - bars], row_heights=[0.5, 0.5],
                         shared_xaxes="columns", shared_yaxes="rows",
-                        horizontal_spacing=name_room, vertical_spacing=0.02,
+                        horizontal_spacing=gap, vertical_spacing=0.02,
                         specs=[[None, {}], [{}, {}]])
     xs = list(range(k))
-    labels = [" ∩ ".join(n for n, on in zip(names, pat) if on) for pat in inter["pattern"]]
+    # tooltips use the full description when given; grid-padded names read badly there
+    flat = [(hover or {}).get(n) or re.sub(r"\u00a0+", " ", str(n)) for n in names]
+    labels = [" ∩ ".join(n for n, on in zip(flat, pat) if on) for pat in inter["pattern"]]
     fig.add_trace(go.Bar(
         x=xs, y=inter["size"], marker=dict(color=pal.categorical[0], cornerradius=4),
         customdata=np.arange(k), text=inter["size"], textposition="outside",
@@ -62,20 +87,30 @@ def upset(inter: pd.DataFrame, names, set_sizes: dict, title=""):
                          marker=dict(color=pal.muted, cornerradius=4),
                          text=sizes, textposition="outside", cliponaxis=False,
                          textfont=dict(color=pal.ink_secondary, size=11),
-                         hovertext=names, hovertemplate="%{hovertext}<br>%{x} genes<extra></extra>",
+                         hovertext=flat, hovertemplate="%{hovertext}<br>%{x} genes<extra></extra>",
                          showlegend=False), row=2, col=1)
 
-    base_layout(fig, height=360 + 26 * m, title=title, bargap=0.35)
+    # the bars on top are 2/3 of their former height; the matrix rows keep theirs
+    base_layout(fig, height=int(0.8 * (420 + 34 * m - 40) + 40), title=title, bargap=0.35)
+    fig.update_layout(width=width)
+    fig.update_layout(margin=dict(l=UPSET_MARGIN_PX, r=UPSET_MARGIN_PX, t=50 if title else 20, b=20))
     fig.update_xaxes(visible=False, row=2, col=2)
-    fig.update_xaxes(showticklabels=False, showgrid=False, row=1, col=2)
-    fig.update_xaxes(range=[max(sizes, default=1) * 1.35, 0], showticklabels=False,
+    fig.update_xaxes(range=[-0.6, k - 0.4], row=2, col=2)  # tight: Plotly would pad the column axis
+    fig.update_xaxes(showticklabels=False, showgrid=False, range=[-0.6, k - 0.4], row=1, col=2)
+    fig.update_xaxes(range=[max(sizes, default=1) * 1.4, 0], showticklabels=False,  # reversed: bars grow left
                      showgrid=False, zeroline=False, row=2, col=1)
-    fig.update_yaxes(title_text="Genes in intersection", row=1, col=2)
-    fig.update_yaxes(tickvals=list(range(m)), autorange="reversed", showgrid=False,
-                     showticklabels=False, row=2, col=1)
-    fig.update_yaxes(tickvals=list(range(m)), ticktext=names, showticklabels=True,
-                     showgrid=False, zeroline=False, tickfont=dict(color=pal.ink_secondary),
-                     row=2, col=2)
+    fig.update_yaxes(title_text="Genes in intersection", showgrid=False, zeroline=False, row=1, col=2)
+    fig.update_xaxes(showline=False, zeroline=False)  # no axis line under the bars; the y lines frame the names
+    fig.update_yaxes(tickvals=list(range(m)), ticktext=names, autorange="reversed", showgrid=False,
+                     zeroline=False, showticklabels=not hover, side="right",
+                     tickfont=dict(color=pal.ink_secondary), row=2, col=1)
+    if hover:  # annotations in place of the tick labels, since only those can show a tooltip
+        for i, n in enumerate(names):
+            fig.add_annotation(text=n, hovertext=hover.get(n), xref="x2 domain", yref="y2", x=1, y=i, xshift=14,
+                               xanchor="left", yanchor="middle", showarrow=False,
+                               font=dict(size=12, color=pal.ink_secondary))
+    fig.update_yaxes(tickvals=list(range(m)), autorange="reversed", showgrid=False, zeroline=False,
+                     showticklabels=False, row=2, col=2)
     return fig
 
 
@@ -93,7 +128,15 @@ def counts_bar(labels, counts, title, xlabel="Significant genes"):
 
 
 def heatmap(matrix: pd.DataFrame, title, zmin=0, zmax=1, diverging=False, fmt=".2f",
-            colorbar_title=""):
+            colorbar_title="", square=False, clickable=False, max_side=None):
+    """`square`: every cell is a square and the plot takes the width the page allows (at most `max_side` px
+    of plot side, when given, for a smaller plot). The height is set
+    for ~760 px of plot side (cells of 30-90 px), with room below for the slanted column names; Plotly
+    shrinks the plot to the narrower of width and height, keeping the cells square.
+
+    `clickable`: Streamlit cannot report clicks on a heatmap, so an invisible scatter trace with one point per
+    cell lies on top (customdata = [row, column, value]); hovering and clicking land on the nearest cell centre
+    wherever the pointer is. Nothing changes visually."""
     fig = go.Figure(go.Heatmap(
         z=matrix.to_numpy(), x=list(matrix.columns), y=list(matrix.index),
         zmin=zmin, zmax=zmax, zmid=0 if diverging else None,
@@ -104,6 +147,36 @@ def heatmap(matrix: pd.DataFrame, title, zmin=0, zmax=1, diverging=False, fmt=".
     base_layout(fig, height=_grid_height(len(matrix), matrix.columns), title=title)
     fig.update_yaxes(autorange="reversed", showgrid=False)
     fig.update_xaxes(showgrid=False, tickangle=-35)
+    if clickable:
+        rows, cols = list(matrix.index), list(matrix.columns)
+        fig.data[0].hoverinfo = "skip"
+        fig.add_trace(go.Scatter(
+            x=[c for _ in rows for c in cols], y=[r for r in rows for _ in cols], mode="markers",
+            marker=dict(size=12, color="rgba(0,0,0,0)"), showlegend=False, meta=dict(overlay="heatmap"),
+            customdata=[[i, j, float(matrix.iat[i, j])] for i in range(len(rows)) for j in range(len(cols))],
+            hovertemplate="%{y}<br>%{x}<br><b>%{customdata[2]:" + fmt + "}</b><extra></extra>"))
+        fig.update_layout(hoverdistance=-1)
+    if square:
+        # Plot side: the width a wide page leaves after the name margins (assumed page width 1500 px), at most
+        # 90 px per cell. Plotly shrinks the plot to the real width if the page is narrower (cells stay square).
+        n = max(len(matrix), 1)
+
+        def label_px(labels, per_char):
+            return max((len(re.sub(r"<[^>]+>", "", str(v))) for v in labels), default=0) * per_char
+
+        left = label_px(matrix.index, 8.2 if any("monospace" in str(v) for v in matrix.index) else 6.5) + 36
+        bottom = label_px(matrix.columns, 8.2 if any("monospace" in str(v) for v in matrix.columns) else 6.5) * 0.6 + 50
+        side = min(n * 90, max(1500 - left - 140, 300), max_side or 10_000)
+        cell = side / n
+        fig.update_layout(height=int(side + bottom + 170))
+        # constraintoward="top": when the width is the limit, the spare height ends up below the plot, not above it
+        fig.update_yaxes(scaleanchor="x", constrain="domain", constraintoward="top")
+        fig.update_xaxes(constrain="domain")
+        # numbers only while they fit even on a ~1250 px page (cells of at least 26 px there)
+        if min((1250 - left - 140) / n, cell) < 26:
+            fig.data[0].texttemplate = None
+        else:
+            fig.update_traces(textfont=dict(size=11 if cell >= 45 else 9), selector=dict(type="heatmap"))
     return fig
 
 
@@ -212,11 +285,14 @@ def z_scatter(df: pd.DataFrame, a, b, sig_a, sig_b, rho, title=""):
     """df: index gene, columns a, b (Z), symbol. sig_a/sig_b: boolean Series on genes."""
     pal = palette()
     cat = np.select([sig_a & sig_b, sig_a & ~sig_b, ~sig_a & sig_b],
-                    ["Significant in both", f"Only {a}", f"Only {b}"], "Neither")
-    styles = {"Neither": (pal.axis, 4), "Significant in both": (pal.categorical[0], 8),
-              f"Only {a}": (pal.categorical[1], 8), f"Only {b}": (pal.categorical[2], 8)}
+                    ["Significant in both", f"Only significant in {a}", f"Only significant in {b}"],
+                    "Significant in neither")
+    styles = {"Significant in neither": (pal.axis, 4), "Significant in both": (pal.categorical[0], 8),
+              f"Only significant in {a}": (pal.categorical[1], 8),
+              f"Only significant in {b}": (pal.categorical[2], 8)}
     fig = go.Figure()
-    for name in ["Neither", "Significant in both", f"Only {a}", f"Only {b}"]:
+    for name in ["Significant in neither", "Significant in both", f"Only significant in {a}",
+                 f"Only significant in {b}"]:
         part = df[cat == name]
         color, size = styles[name]
         fig.add_trace(go.Scattergl(
@@ -246,7 +322,9 @@ def topk_lines(ks, curves: dict, all_levels, ref):
         fig.add_trace(go.Scatter(x=[k for k, _ in pts], y=[y for _, y in pts], mode="lines+markers",
                                  name=name, line=dict(width=2, color=colors[name]), marker=dict(size=8),
                                  hovertemplate=f"{name}<br>top %{{x}}: %{{y:.0%}}<extra></extra>"))
-    base_layout(fig, height=380, title=f"Top-k agreement with {ref}", hovermode="x unified")
+    base_layout(fig, height=580, title=f"Top-k agreement with {ref}", hovermode="x unified")
+    # The set names stand one under the other at the right of the plot, not in a row above it.
+    fig.update_layout(legend=dict(orientation="v", yanchor="top", y=1, xanchor="left", x=1.02))
     fig.update_xaxes(title_text="k (top genes by p)", type="log", tickvals=sorted(used), showgrid=False)
     fig.update_yaxes(title_text="Shared top-k genes", tickformat=".0%", range=[0, 1.02])
     return fig
@@ -260,7 +338,7 @@ def snps_per_gene_box(df: pd.DataFrame, order, by_median=False):
         order = sorted(order, key=lambda n: -vals[n].median() if len(vals[n]) else 0)
     fig = go.Figure()
     for name in reversed(order):  # plotly stacks categories bottom-up
-        fig.add_trace(go.Box(x=vals[name], name=name, orientation="h", boxpoints=False,
+        fig.add_trace(go.Box(x=vals[name], y0=name, name=name, orientation="h", boxpoints=False,
                              marker_color=pal.categorical[0], line=dict(width=1.5),
                              showlegend=False))
     base_layout(fig, height=max(320, 140 + 34 * len(order)), title="SNPs per mapped gene")
@@ -283,34 +361,64 @@ def gene_heatmap(df: pd.DataFrame, title):
 
 
 def z_box(zs: dict, title="Gene Z-score distributions"):
-    """zs: set label -> Series of Z statistics, in display order."""
+    """zs: set label -> Series of Z statistics, in display order. One horizontal box per set, so the names
+    stand left of the boxes like in the bar charts instead of slanting under them."""
     pal = palette()
     fig = go.Figure()
     for name, vals in zs.items():
-        fig.add_trace(go.Box(y=vals.to_numpy(), name=name, boxpoints="outliers",
+        fig.add_trace(go.Box(x=vals.to_numpy(), y0=name, name=name, orientation="h", boxpoints="outliers",
                              marker=dict(color=pal.categorical[0], size=3, opacity=0.5),
-                             line=dict(width=1.5), showlegend=False,
-                             hoverinfo="y"))
-    fig.add_hline(y=0, line=dict(color=pal.muted, dash="dash", width=1))
-    base_layout(fig, height=480, title=title)
-    fig.update_yaxes(title_text="Z statistic")
-    fig.update_xaxes(tickangle=-35, automargin=True, showgrid=False)
+                             line=dict(width=1.5), showlegend=False, hoverinfo="x"))
+    fig.add_vline(x=0, line=dict(color=pal.muted, dash="dash", width=1))
+    base_layout(fig, height=max(560, 160 + 34 * len(zs)), title=title)
+    fig.update_xaxes(title_text="Z statistic")
+    fig.update_yaxes(autorange="reversed", showgrid=False)
     return fig
 
 
-def coverage_scatter(df: pd.DataFrame, title):
-    """df: one row per set with label, coverage_mb, n_sig, n_genes; drawn in row order."""
+def coverage_scatter(df: pd.DataFrame, title, colour_legend=None, shape_legend=None,
+                     colour_title="", shape_title=""):
+    """Significant genes against coverage, one marker per set.
+
+    df: label, full (hover name), coverage_mb, n_sig, n_genes, series, hex (marker colour), symbol,
+    colour_key and shape_key (the legend entry each marker belongs to).
+    Sets with the same `series` differ only in the positional window and are joined by a line in order of
+    coverage. `colour_legend` ({name: hex}) and `shape_legend` ({name: symbol}) become two legend groups
+    above the plot, so colour and shape each say one thing."""
     pal = palette()
     labelled = len(df) <= 6  # more labels collide; hover still names every point
-    fig = go.Figure(go.Scatter(
-        x=df["coverage_mb"], y=df["n_sig"], mode="markers+text" if labelled else "markers",
-        text=df["label"],
-        textposition="top center", textfont=dict(color=pal.ink_secondary, size=11),
-        marker=dict(size=11, color=pal.categorical[0], line=dict(width=1, color=pal.surface)),
-        customdata=df[["n_genes"]].to_numpy(), cliponaxis=False,
-        hovertemplate="<b>%{text}</b><br>coverage %{x:,.0f} Mb<br>"
-                      "significant %{y}<br>genes scored %{customdata[0]:,}<extra></extra>"))
-    base_layout(fig, height=460, title=title)
+    fig = go.Figure()
+    for _, part in df.groupby("series", sort=False):
+        if len(part) > 1:
+            part = part.sort_values("coverage_mb")
+            fig.add_trace(go.Scatter(x=part["coverage_mb"], y=part["n_sig"], mode="lines", hoverinfo="skip",
+                                     line=dict(color=pal.axis, width=1.5), showlegend=False))
+    # Each point trace carries its colour and shape entry in `meta`; the legend entries are empty traces with
+    # their group in `meta`. A script on the page (coverage_highlight.js) turns a legend click into 50 % opacity
+    # for the matching traces, instead of hiding them.
+    for (colour_key, shape_key), part in df.groupby(["colour_key", "shape_key"], sort=False):
+        fig.add_trace(go.Scatter(
+            x=part["coverage_mb"], y=part["n_sig"], mode="markers+text" if labelled else "markers",
+            text=part["label"], textposition="top center", textfont=dict(color=pal.ink_secondary, size=11),
+            marker=dict(size=13, color=part["hex"], symbol=part["symbol"], line=dict(width=1, color=pal.ink)),
+            customdata=np.column_stack([part["full"], part["n_genes"]]), cliponaxis=False, showlegend=False,
+            meta=dict(colour=str(colour_key), shape=str(shape_key)),
+            hovertemplate="<b>%{customdata[0]}</b><br>coverage %{x:,.0f} Mb<br>"
+                          "significant %{y}<br>genes scored %{customdata[1]:,}<extra></extra>"))
+    # Legend entries are empty traces: colours as squares, shapes as grey markers of that shape.
+    for group, title_text, entries, colour in (("colour", colour_title, colour_legend, True),
+                                               ("shape", shape_title, shape_legend, False)):
+        for n, (name, value) in enumerate((entries or {}).items()):
+            marker = dict(size=11, symbol="square", color=value) if colour else \
+                dict(size=11, symbol=value, color=pal.muted, line=dict(width=1, color=pal.ink))
+            fig.add_trace(go.Scatter(x=[None], y=[None], mode="markers", marker=marker, name=str(name),
+                                     legendgroup=group, meta=dict(legend=group),
+                                     legendgrouptitle_text=title_text if n == 0 else None))
+    base_layout(fig, height=660, title=title)
+    # Beside the plot, not above it: with many mappings the legend gets long and scrolls there.
+    fig.update_layout(legend=dict(orientation="v", yanchor="top", y=1, xanchor="left", x=1.01,
+                                  tracegroupgap=14,
+                                  grouptitlefont=dict(color=pal.ink, size=12)))
     ticks = [m * 10 ** e for e in range(-1, 5) for m in (1, 2, 5)]
     lo, hi = df["coverage_mb"].min(), df["coverage_mb"].max()
     ticks = [t for t in ticks if lo / 2 <= t <= hi * 2]

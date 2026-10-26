@@ -23,10 +23,6 @@ Runs that share the GWAS and mapping share an analysis id, e.g. `magma_006332`,
 gene can be missing from a run simply because its mapping never reached it. With this on,
 comparisons are limited to genes every compared run scored.
 
-**Tissue group** joins tissues that are named differently by eQTL and Hi-C sources, such as
-*Brain_Cortex* and *Dorsolateral_Prefrontal_Cortex* → *Cortex*. The pipeline's
-`--report_tissue_map` YAML defines the groups.
-
 **Locus plots** (Gene lookup, and the top genes on Gene scores) need a bundle built with
 `--report_snp_lists`. The first panel zooms on the gene: exons, strand, TSS and a fixed promoter
 (TSS −2 kb to +0.5 kb, independent of any mapping's own window). Every cluster of linked SNPs

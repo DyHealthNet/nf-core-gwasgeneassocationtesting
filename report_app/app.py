@@ -1,6 +1,7 @@
 """Interactive report for nf-core/gwasgeneassociationtesting.
 
 Run:  streamlit run <app folder>/app.py -- --data <outdir>/report_data
+  or: streamlit run <app folder>/app.py -- --data-zip <path>/data.zip
 """
 
 import sys
@@ -14,6 +15,16 @@ from gwasreport.data import coding_only, configured_data_dir, extract_upload, lo
 from gwasreport.filters import gene_universe_sidebar, significance_sidebar  # noqa: E402
 
 st.set_page_config(page_title="GWAS gene association report", page_icon="🧬", layout="wide")
+st.html("""<style>
+[data-testid="stPlotlyChart"] { display: flex; justify-content: center; overflow-x: auto; max-width: 100%; }
+[data-testid="stElementContainer"]:has([data-testid="stPlotlyChart"]) { max-width: 100%; }
+[data-testid="stElementContainer"]:has([data-testid="stPlotlyChart"]) { margin-left: auto; margin-right: auto; }
+[data-testid="stDialog"] div[role="dialog"] { width: 94vw; max-width: 94vw; }
+/* sidebar switches: the knob centred on the text, the "?" right behind the text instead of at the far edge */
+[data-testid="stSidebar"] [data-testid="stCheckbox"] label[data-baseweb="checkbox"] { align-items: center !important; justify-content: flex-start !important; }
+[data-testid="stSidebar"] [data-testid="stCheckbox"] [data-testid="stWidgetLabel"] { width: auto !important; flex: 0 1 auto !important; justify-content: flex-start !important; gap: .3rem; }
+[data-testid="stSidebar"] [data-testid="stCheckbox"] [data-testid="stTooltipIcon"] { margin-left: 0 !important; }
+</style>""")
 
 
 def bundle_source():
@@ -34,9 +45,15 @@ def bundle_source():
 
 root = bundle_source()
 if root is None:
+    # The uploader can report nothing for one run right after a page switch; keep the folder in use.
+    root = st.session_state.get("_report_root")
+if root is not None:
+    st.session_state["_report_root"] = root
+if root is None:
     st.title("GWAS gene association report")
     st.info("No report data found. Start the app with `-- --data <outdir>/report_data`, "
-            "set `GWAS_REPORT_DATA`, or upload a zipped `report_data/` folder in the sidebar.")
+            "set `GWAS_REPORT_DATA`, pass `--data-zip <path>/data.zip`, or upload a zipped "
+            "`report_data/` folder in the sidebar.")
     st.stop()
 
 try:

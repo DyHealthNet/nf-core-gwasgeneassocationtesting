@@ -41,13 +41,28 @@ def main():
     for page in PAGES:
         ok &= check(fresh(page), f"page {page}")
 
+    def confirmed(at, narrow=None):
+        """What the user does on Compare: tick values in the filters (everything, or one value of `narrow`
+        = (dim, value)), then press 'Confirm selection' to draw the plots."""
+        runs = at.session_state["bundle"].runs
+        for dim in at.session_state["bundle"].varying_dims:
+            values = sorted(v for v in runs[dim].unique() if v != "n/a")
+            at.session_state[f"cmp_{dim}"] = [narrow[1]] if narrow and narrow[0] == dim else values
+        at.run()
+        by_label(at.button, "Confirm selection").click().run()
+        return at
+
+    at = fresh("views/compare.py")
+    assert len(at.info) and not at.tabs, "compare should wait for the confirm button"
     for mode in ("fdr", "nominal", "topn"):
         at = fresh("views/compare.py")
         at.sidebar.radio[0].set_value(mode).run()
+        confirmed(at)
         ok &= check(at, f"compare with significance mode {mode}")
 
     at = fresh("views/compare.py")
     by_label(at.sidebar.toggle, "Only genes scored in all compared runs").set_value(True).run()
+    confirmed(at)
     ok &= check(at, "compare with common-genes-only")
 
     coding = "Protein-coding genes only"
@@ -59,10 +74,11 @@ def main():
     else:
         print("[skip] protein-coding genes only (bundle has no gene types)")
 
-    for across in ("method_label", "gwas", "mapping_type", "tissue"):
-        at = fresh("views/compare.py")
-        by_label(at.selectbox, "Compare across").set_value(across).run()
-        ok &= check(at, f"compare across {across}")
+    # Compare filters: narrow one dimension to its first value, the rest stay on all.
+    runs = fresh().session_state["bundle"].runs
+    for dim in ("method_label", "gwas", "mapping_type", "eqtl_tissue"):
+        at = confirmed(fresh("views/compare.py"), (dim, sorted(v for v in runs[dim].unique() if v != "n/a")[0]))
+        ok &= check(at, f"compare with {dim} narrowed to one value")
 
     at = fresh("views/gene_lookup.py")
     at.text_input[0].input("DRD2").run()

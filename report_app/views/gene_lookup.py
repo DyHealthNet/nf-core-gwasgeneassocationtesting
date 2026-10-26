@@ -3,6 +3,7 @@ import pandas as pd
 import streamlit as st
 
 from gwasreport import plots
+from gwasreport.chart import chart
 from gwasreport.filters import publish, seed
 from gwasreport.stats import significant
 from gwasreport.locus_ui import locus_controls, locus_section
@@ -45,8 +46,8 @@ else:
     for tab, gwas in zip(st.tabs(gwas_list), gwas_list):
         sub = hits[hits["gwas"] == gwas]
         mat = sub.pivot_table(index="mapping_label", columns="method_label", values="-log10 p", aggfunc="first")
-        tab.plotly_chart(plots.gene_heatmap(mat, f"{g['symbol']} in {gwas}"), width="stretch")
-    st.dataframe(hits[["gwas", "mapping_label", "mapping_type", "tissue", "method_label",
+        chart(tab, plots.gene_heatmap(mat, f"{g['symbol']} in {gwas}"), width="stretch")
+    st.dataframe(hits[["gwas", "mapping_label", "mapping_type", "eqtl_tissue", "hic_file", "method_label",
                        "nsnps", "zstat", "p", "significant"]].sort_values("p"),
                  hide_index=True, width="stretch", column_config={
                      "mapping_label": "mapping", "method_label": "method",

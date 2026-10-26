@@ -93,12 +93,18 @@ def intersections(sets: dict, min_size=1, max_bars=40, sort_by="size"):
 
 
 def jaccard_matrix(sets: dict) -> pd.DataFrame:
+    """Pairwise Jaccard index of the sets, via one membership matrix (fast for hundreds of sets)."""
     names = list(sets)
-    m = pd.DataFrame(np.eye(len(names)), index=names, columns=names)
-    for a, b in combinations(names, 2):
-        union = len(sets[a] | sets[b])
-        m.loc[a, b] = m.loc[b, a] = len(sets[a] & sets[b]) / union if union else np.nan
-    return m
+    genes = {g: i for i, g in enumerate(set().union(*sets.values()))} if sets else {}
+    member = np.zeros((len(names), len(genes)), dtype=np.float32)
+    for i, n in enumerate(names):
+        member[i, [genes[g] for g in sets[n]]] = 1
+    inter = member @ member.T
+    size = member.sum(axis=1)
+    union = size[:, None] + size[None, :] - inter
+    jac = np.divide(inter, union, out=np.full(union.shape, np.nan, dtype=np.float64), where=union > 0)
+    np.fill_diagonal(jac, 1.0)
+    return pd.DataFrame(jac, index=names, columns=names)
 
 
 def zstat_table(bundle, runs: pd.DataFrame, common_only: bool) -> pd.DataFrame:

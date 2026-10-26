@@ -1,96 +1,252 @@
+import re
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import streamlit as st
 
 from gwasreport import plots
-from gwasreport.filters import ANY, cascade, publish, seed
+from gwasreport.chart import chart
+from gwasreport.filters import cascade_multi
+from gwasreport.labels import (MAPPING_DIMS, SOURCE_TAG, visualisation_toggles, full_name, order_key, grid_labels, plain, source_parts,
+                               style_mapping, link_style, variant_colours, variant_legend)
+from gwasreport.theme import palette
 from gwasreport.stats import (gene_sets, intersections, jaccard_matrix, significant, spearman,
                               topk_overlap, zstat_table)
-from gwasreport.theme import MAX_CATEGORICAL
 
 bundle = st.session_state["bundle"]
 sig, common_only = st.session_state["significance"]
 dims = bundle.varying_dims
 
 st.title("Compare")
-st.caption("Choose one dimension to compare across and fix the others. Each matching run "
-           "becomes one gene set: the genes it calls significant under the sidebar rule.")
+st.caption("Narrow the runs down with the filters; every run left becomes one gene set: the genes it calls "
+           "significant under the sidebar rule. A filter with several values selected lets that setting differ between the sets.")
 
 if not dims:
     st.info("All runs share the same settings, so there is nothing to compare.")
     st.stop()
 
-default_across = next((d for d in ("tissue_group", "tissue", "method_label") if d in dims), next(iter(dims)))
-seed("cmp_across", default_across, lambda v: v if v in dims else default_across)
-across = st.selectbox("Compare across", list(dims), format_func=dims.get, key="cmp_across")
-publish("cmp_across")
+colored, degree = visualisation_toggles()  # in the sidebar from the start, not only after confirming
+RECOMMENDED = 8  # the colour palette has 8 hues; beyond that, lines and bars share colours
 
-defaults = {"gwas": sorted(bundle.runs["gwas"].unique())[0]}
-if "MAGMA" in set(bundle.runs["method_label"]):
-    defaults["method_label"] = "MAGMA"
-if "eQTL" in set(bundle.runs["mapping_type"]):
-    defaults["mapping_type"] = "eQTL"
-fixed = {d: lbl for d, lbl in dims.items() if d != across}
-with st.expander("Keep fixed", expanded=True):
-    runs, chosen = cascade(bundle.runs, fixed, "cmp", defaults=defaults)
+with st.expander("Filters", expanded=True):
+    runs, empty = cascade_multi(bundle.runs, dims, "cmp")
+    if empty:
+        st.warning("Select at least one value for: " + ", ".join(empty) + ".")
+    n_pick = 0 if empty else len(runs)
+    colour = "orange" if n_pick > RECOMMENDED else "green"
+    pick_ids = () if empty else tuple(runs["run_id"])
+    with st.container(horizontal=True, vertical_alignment="center"):
+        if st.button("Confirm selection", type="primary", disabled=n_pick < 2,
+                     help="Needs at least 2 runs." if n_pick < 2 else None):
+            st.session_state["cmp_confirmed"] = pick_ids
+        st.markdown(f"**:{colour}[{n_pick} runs]** would be compared. Recommended: at most {RECOMMENDED} "
+                    "(more are fine, but get slow and hard to read).")
 
-runs = runs.copy()
-still_varying = [d for d in fixed if runs[d].nunique() > 1]
-runs["set_label"] = runs[across]
-if still_varying:
-    runs["set_label"] += " · " + runs[still_varying].agg(" · ".join, axis=1)
-runs = runs.sort_values("set_label")
+confirmed = st.session_state.get("cmp_confirmed")
+if not confirmed:
+    st.info("Choose the runs with the filters, then press **Confirm selection** to draw the plots.")
+    st.stop()
+if set(confirmed) != set(pick_ids):
+    st.warning("The filters changed since the plots were made. Press **Confirm selection** to update them.")
+
+runs = bundle.runs[bundle.runs["run_id"].isin(confirmed)].copy()
+varying = [d for d in dims if runs[d].nunique() > 1]
+# A set is named by what differs between the sets: the mapping (as its full name, parts coloured by
+# source) when any mapping setting varies, plus GWAS and/or method when those vary.
+with_mapping = any(d in MAPPING_DIMS for d in varying)
+others = [d for d in varying if d not in MAPPING_DIMS]
+# The method always comes first, then the mapping, then whatever else differs (the GWAS).
+lead_dims = [d for d in others if d == "method_label"]
+rest_dims = [d for d in others if d != "method_label"]
+# With colours on, a plot label only names the source ("eQTL", "Hi-C") and the colour says which eQTL / Hi-C /
+# TOM setting it is; the legend above the plots spells that out. The labels line up as a grid: one column per
+# part, so a set without eQTL leaves that column empty. Labels must stay unique per run (they key the
+# plots' data), so labels that still collide get invisible zero-width spaces.
+colours = variant_colours(runs["mapping_label"]) if colored and with_mapping else {}
+shown = lambda row, dim_list: [str(row[d]) for d in dim_list if str(row[d]) not in ("n/a", "none")]
+plain_names, html_names, name_parts, full = [], [], {}, []
+grid = []
+for _, row in runs.iterrows():
+    lead, rest = shown(row, lead_dims), shown(row, rest_dims)
+    plain = " · ".join(lead + ([row["mapping_label"]] if with_mapping else []) + rest)
+    plain_names.append(plain)
+    name_parts[plain] = (lead, row["mapping_label"], rest)
+    full.append(full_name(lead, row["mapping_label"], rest))
+    if colours:
+        pos = re.split(r"\s(?=(?:EQTL|HIC|TOM)\s)", row["mapping_label"])[0]
+        src = source_parts(row["mapping_label"])
+        grid.append([(t, None) for t in lead] + [(pos, None)]
+                    + [(SOURCE_TAG[k], colours[(k, src[k])]) if k in src else ("", None)
+                       for k in SOURCE_TAG if any(k in source_parts(m) for m in runs["mapping_label"])]
+                    + [(t, None) for t in rest])
+    else:
+        mapping_html = style_mapping(row["mapping_label"], colored)
+        html_names.append(" · ".join(lead + ([mapping_html] if with_mapping else []) + rest))
+if colours:
+    html_names = grid_labels(grid)
+seen = {}
+for i, name in enumerate(html_names):
+    seen[name] = seen.get(name, -1) + 1
+    html_names[i] = name + "\u200b" * seen[name]
+# What every plot gets: the colour legend above it, and the full description of a set in its tooltips.
+clean = dict(zip(plain_names, full))  # readable one-line name of each set, for selectors and axis titles
+legend = variant_legend(colours) if colours else ""
+full_of = dict(zip(html_names, full)) if colours else None
+runs["set_plain"], runs["set_label"] = plain_names, html_names
+# Order: per method (and GWAS), first the positional-only mappings (U0D0, U10D10 …), then those with extensions.
+runs["_rest"] = [" ".join(shown(row, rest_dims)) for _, row in runs.iterrows()]
+runs["_lead"] = [" ".join(shown(row, lead_dims)) for _, row in runs.iterrows()]
+runs["_order"] = [order_key(m, degree) for m in runs["mapping_label"]]
+runs = runs.sort_values(["_lead", "_rest", "_order", "set_plain"])
 
 if len(runs) < 2:
-    st.warning(f"Only {len(runs)} run matches. Set more of the fixed dimensions to {ANY}.")
+    st.warning(f"Only {len(runs)} run matches. Select more values in the filters.")
     st.stop()
-if still_varying:
-    st.caption("Besides " + dims[across] + ", these still differ between the sets: "
-               + ", ".join(dims[d] for d in still_varying) + ".")
+varying_labels = [dims[d] for d in varying]
+if varying:
+    st.caption("The sets differ in: " + ", ".join(varying_labels) + ".")
 
-all_labels = list(runs["set_label"])
-seed("cmp_sets", all_labels[:MAX_CATEGORICAL])
-st.session_state["cmp_sets"] = [s for s in st.session_state["cmp_sets"] if s in all_labels] \
-    or all_labels[:MAX_CATEGORICAL]
-picked = st.multiselect("Sets", all_labels, key="cmp_sets",
-                        help="Every matching run is listed. Up to 8 get distinct colours in line charts.")
-if len(picked) < 2:
-    st.info("Pick at least two sets.")
-    st.stop()
-runs = runs[runs["set_label"].isin(picked)]
+all_labels = list(runs["set_plain"])
+html_of = dict(zip(runs["set_plain"], runs["set_label"]))  # plots take the coloured names
+picked = all_labels  # the filters above are the only selection: every run left is a set
+st.caption(f"{len(picked)} sets. With more than 8, colours in the line charts repeat.")
 
-sets = gene_sets(bundle, runs, sig, common_only)
+
+
+def cchart(container, fig, **kwargs):
+    return chart(container, fig, legend=legend, hover=full_of, **kwargs)
+
+
+@st.cache_data(show_spinner="Computing set statistics…", max_entries=6)
+def set_stats(_bundle, run_ids, sig, common_only, coding):
+    """Gene sets, Z table and the two similarity matrices of these runs, keyed by run id."""
+    sub = _bundle.runs.set_index("run_id", drop=False).loc[list(run_ids)].copy()
+    sub["set_label"] = sub["run_id"]
+    sets = gene_sets(_bundle, sub, sig, common_only)
+    wide = zstat_table(_bundle, sub, common_only)
+    return sets, wide, jaccard_matrix(sets), spearman(wide)
+
+
+_by_run = dict(zip(runs["run_id"], runs["set_label"]))
+sets, wide, jac, rho = set_stats(bundle, tuple(runs["run_id"]), sig, common_only,
+                                 bool(st.session_state.get("coding_only")))
+sets = {_by_run[k]: v for k, v in sets.items()}
+wide = wide.rename(columns=_by_run)
+jac = jac.rename(index=_by_run, columns=_by_run)
+rho = rho.rename(index=_by_run, columns=_by_run)
 sizes = {k: len(v) for k, v in sets.items()}
-st.plotly_chart(plots.counts_bar(list(sizes), list(sizes.values()),
+cchart(st, plots.counts_bar(list(sizes), list(sizes.values()),
                                  f"Significant genes per set ({sig.describe()})"),
                 width="stretch")
 
+# A click on a similarity cell sends the user to the Z scatter tab with that pair; the tab and the two axis
+# selectors are set here, before they exist in this run (a widget's state cannot change after that).
+if "cmp_zx" not in st.session_state or st.session_state["cmp_zx"] not in picked:
+    st.session_state["cmp_zx"], st.session_state["cmp_zy"] = picked[0], picked[1]
+goto = st.session_state.pop("_cmp_goto", None)
+if goto:
+    st.session_state["cmp_zx"], st.session_state["cmp_zy"] = goto
+    st.session_state["cmp_tab"] = "Z scatter"
 tab_upset, tab_sim, tab_zdist, tab_scatter, tab_topk, tab_cov, tab_table = st.tabs(
     ["Overlap (UpSet)", "Similarity", "Z distributions", "Z scatter", "Top-k agreement",
-     "Coverage", "Gene table"])
-wide = zstat_table(bundle, runs, common_only)
+     "Coverage", "Gene table (p-values)"], key="cmp_tab", on_change="rerun")
+
+
+SOURCE_SHORT = {"EQTL": "eQTL", "HIC": "Hi-C", "TOM": "TOM"}
+
+
+def _short(name, expand=()):
+    """Compact column header: the method, the positional window, then one word per further source in use.
+
+    'MAGMA · U0D0 EQTL Brain Cortex HIC U0D0 Liver' -> 'MAGMA · U0D0 · eQTL · Hi-C'. The table cannot wrap
+    headers, so tissues and parameters stay in the tooltip (the full name). Sources in `expand` keep their
+    detail ('eQTL Brain Cortex'), used where two sets would otherwise get the same header.
+    """
+    lead, mapping, rest = name_parts[name]
+    parts = re.split(r"\s(?=(?:EQTL|HIC|TOM)\s)", mapping)
+    segs = _segments(name)
+    short = [parts[0].split(" ", 1)[0]] + [segs[k] if k in expand else SOURCE_SHORT[k]
+                                           for k in (p.split(" ", 1)[0] for p in parts[1:])]
+    return " · ".join(lead + (short if with_mapping else []) + rest)
+
+
+def _segments(name):
+    """{'EQTL': 'eQTL Brain Cortex', ...}: the mapping's source parts, by source."""
+    return {key: f"{SOURCE_SHORT[key]} {detail}" for key, detail in source_parts(name_parts[name][1]).items()}
+
+
+# Column headers per set. Sets that shorten to the same text (e.g. two eQTL tissues) show the part that
+# differs in their header ('U0D0 · eQTL Brain Cortex'); a table header is a single plain line, so there is
+# no colour or wrapping to use. Zero-width spaces only guard against any remaining identical headers.
+shorts = {n: _short(n) for n in runs["set_plain"]}
+headers = {}
+for short in dict.fromkeys(shorts.values()):
+    group = [n for n, sh in shorts.items() if sh == short]
+    differing = ()
+    if len(group) > 1:
+        segs = {n: _segments(n) for n in group}
+        differing = tuple(k for k in SOURCE_SHORT if len({segs[n].get(k) for n in group}) > 1)
+    used = {}
+    for n in group:
+        h = _short(n, differing)
+        used[h] = used.get(h, -1) + 1
+        headers[n] = h + "\u200b" * used[h]
+
+
+def _px(chars):
+    """Pixel width for a column that must show `chars` characters plus the header's menu/sort icon."""
+    return int(chars * 6.3) + 40
+
+
+def p_columns(table):
+    """Column settings: each column exactly as wide as its title (or its longest cell, if wider), so the
+    header never gets cut; the table scrolls sideways when that adds up to more than the page. The full
+    set name is the p column's tooltip."""
+    full = {h: n for n, h in headers.items()}
+    config = {}
+    for c in table.columns:
+        if c in full:
+            config[c] = st.column_config.NumberColumn(format="%.2e", width=_px(len(c)), help=full[c])
+        else:
+            cells = table[c].astype(str).str.len().max() if len(table) else 0
+            config[c] = st.column_config.Column(width=_px(max(len(c), cells)))
+    return config
+
+
+def gene_table(table, key):
+    """Gene table whose symbol / ID cells open the gene in Gene lookup when clicked."""
+    flat = table.reset_index()
+    flat = flat[["symbol", "gene", *[c for c in flat.columns if c not in ("symbol", "gene")]]]
+    shown = link_style(flat)
+    st.caption("Click a gene symbol or ID to open it in Gene lookup.")
+    event = st.dataframe(shown, hide_index=True, width="stretch", key=key, on_select="rerun",
+                         selection_mode="single-cell", column_config=p_columns(flat))
+    for row, col in event.selection.cells:
+        if col in ("symbol", "gene"):
+            st.session_state["gene_q"] = flat.iloc[row]["gene"]
+            st.switch_page("views/gene_lookup.py")
 
 
 def gene_frame(genes):
     cols = {}
     for _, row in runs.iterrows():
         sc = bundle.run_scores(row["run_id"])
-        cols[f"p · {row['set_label']}"] = sc["p"].reindex(genes)
+        cols[headers[row["set_plain"]]] = sc["p"].reindex(genes)
     df = pd.DataFrame(cols, index=pd.Index(genes, name="gene"))
     df.insert(0, "symbol", bundle.symbol.reindex(genes).fillna(pd.Series(genes, index=genes)).to_numpy())
     return df
 
 
 with tab_upset:
-    c1, c2, c3 = st.columns(3)
-    min_size = c1.slider("Minimum intersection size", 1, max(2, max(sizes.values(), default=1)), 1)
-    max_bars = c2.slider("Maximum bars", 5, 60, 30)
-    sort_by = c3.radio("Sort by", ["size", "degree"], horizontal=True)
-    inter, names = intersections(sets, min_size=min_size, max_bars=max_bars, sort_by=sort_by)
+    c1, c2 = st.columns(2)
+    max_bars = c1.slider("Maximum bars", 5, 60, 30)
+    sort_by = c2.radio("Sort by", ["size", "degree"], horizontal=True)
+    inter, names = intersections(sets, min_size=1, max_bars=max_bars, sort_by=sort_by)
     if inter.empty:
         st.info("No significant genes in the selected sets under the current rule.")
     else:
-        event = st.plotly_chart(plots.upset(inter, names, sizes), key="upset", width="stretch",
+        event = cchart(st, plots.upset(inter, names, sizes, hover=full_of), key="upset", width="content",
                                 on_select="rerun", selection_mode="points")
         chosen_idx = sorted({int(np.ravel(p["customdata"])[0]) for p in event.selection.points
                              if p.get("customdata") is not None}) if event and event.selection else []
@@ -98,88 +254,217 @@ with tab_upset:
             st.caption("Click a bar or matrix column to list its genes.")
         else:
             genes = sorted({g for i in chosen_idx for g in inter.loc[i, "genes"]})
-            st.subheader(f"{len(genes)} genes in the selected intersection(s)")
+            st.subheader(f"{len(genes)} genes in the selected intersection(s) (p-values)")
             table = gene_frame(genes)
-            st.dataframe(table, width="stretch",
-                         column_config={c: st.column_config.NumberColumn(format="%.2e")
-                                        for c in table.columns if c.startswith("p · ")})
+            gene_table(table, "cmp_tbl_intersection")
             st.download_button("Download CSV", table.to_csv().encode(), "intersection_genes.csv",
                                "text/csv")
 
+def z_scatter_section(a, b, key):
+    """The Z scatter of two sets (given by plain name): points open their gene in Gene lookup."""
+    run_a = runs.loc[runs["set_plain"] == a, "run_id"].iloc[0]
+    run_b = runs.loc[runs["set_plain"] == b, "run_id"].iloc[0]
+    # readable, black names here (no colour tags): the axis titles and legend entries name the sets
+    a, b = clean[a], clean[b]
+    df = pd.DataFrame({a: bundle.run_scores(run_a)["zstat"],
+                       b: bundle.run_scores(run_b)["zstat"]}).dropna()
+    df["symbol"] = bundle.symbol.reindex(df.index).fillna(pd.Series(df.index, index=df.index))
+    sig_a = significant(bundle, run_a, sig).reindex(df.index, fill_value=False).to_numpy()
+    sig_b = significant(bundle, run_b, sig).reindex(df.index, fill_value=False).to_numpy()
+    r = df[[a, b]].rank().corr().iloc[0, 1] if len(df) > 2 else np.nan
+    event = chart(st, plots.z_scatter(df, a, b, sig_a, sig_b, r), key=key, width="stretch",
+                  on_select="rerun", selection_mode="points")
+    st.caption(f"{len(df)} genes scored in both runs. Click a point to open that gene in Gene lookup.")
+    points = event.selection.points if event and event.selection else []
+    if points and points[0].get("customdata") is not None:
+        st.session_state["gene_q"] = points[0]["customdata"][1]
+        st.switch_page("views/gene_lookup.py")
+
+
 with tab_sim:
-    c1, c2 = st.columns(2)
-    jac = jaccard_matrix(sets)
-    c1.plotly_chart(plots.heatmap(jac, "Jaccard index of significant genes", colorbar_title="Jaccard"),
-                    width="stretch")
-    rho = spearman(wide)
-    c2.plotly_chart(plots.heatmap(rho, "Spearman correlation of Z statistics", zmin=-1, zmax=1,
-                                  diverging=True, colorbar_title="ρ"), width="stretch")
+    # Square cells, as wide as the page allows: side by side while the matrices are small, one under the
+    # other from 14 sets on (names and cells would get too small in half the width).
+    slots = st.columns(2) if len(sets) < 14 else [st, st]
+    plain_of = dict(zip(runs["set_label"], runs["set_plain"]))
+    clicked = []
+    for slot, key, fig in ((slots[0], "cmp_heat_jaccard",
+                            plots.heatmap(jac, "Jaccard index of significant genes", colorbar_title="Jaccard",
+                                          square=True, clickable=True)),
+                           (slots[1], "cmp_heat_rho",
+                            plots.heatmap(rho, "Spearman correlation of gene rankings", zmin=-1, zmax=1,
+                                          diverging=True, colorbar_title="ρ", square=True, clickable=True))):
+        event = cchart(slot, fig, key=key, width="stretch", on_select="rerun", selection_mode="points")
+        pts = [p for p in (event.selection.points if event and event.selection else [])
+               if p.get("customdata") is not None]
+        pair = tuple(pts[0]["customdata"][:2]) if pts else None
+        new = bool(pair) and pair != st.session_state.get(f"_prev_{key}")
+        st.session_state[f"_prev_{key}"] = pair
+        if new and pair[0] != pair[1] and max(pair) < len(runs):  # a cell off the diagonal, clicked just now
+            st.session_state["_cmp_goto"] = (plain_of[jac.index[pair[0]]], plain_of[jac.columns[pair[1]]])
+            st.rerun()
     st.caption("Correlations use the genes both runs scored"
-               + (" (restricted to genes scored in every set)." if common_only else "."))
+               + (" (restricted to genes scored in every set)." if common_only else ".")
+               + " Click a cell to open that pair in the Z scatter tab.")
 
 with tab_zdist:
-    st.plotly_chart(plots.z_box({c: wide[c].dropna() for c in wide.columns}), width="stretch")
+    cchart(st, plots.z_box({c: wide[c].dropna() for c in wide.columns}), width="stretch")
     st.caption("Z statistics of every gene each run scored"
                + (", restricted to genes scored in every set." if common_only else ".")
                + " Shifts or wider spreads show systematic differences between the runs.")
 
 with tab_scatter:
     c1, c2 = st.columns(2)
-    a = c1.selectbox("x axis", picked, index=0)
-    b = c2.selectbox("y axis", picked, index=1)
+    a = c1.selectbox("x axis", picked, key="cmp_zx", format_func=clean.get)
+    b = c2.selectbox("y axis", picked, key="cmp_zy", format_func=clean.get)
     if a == b:
         st.info("Pick two different sets.")
     else:
-        run_a = runs.loc[runs["set_label"] == a, "run_id"].iloc[0]
-        run_b = runs.loc[runs["set_label"] == b, "run_id"].iloc[0]
-        df = pd.DataFrame({a: bundle.run_scores(run_a)["zstat"],
-                           b: bundle.run_scores(run_b)["zstat"]}).dropna()
-        df["symbol"] = bundle.symbol.reindex(df.index).fillna(pd.Series(df.index, index=df.index))
-        sig_a = significant(bundle, run_a, sig).reindex(df.index, fill_value=False).to_numpy()
-        sig_b = significant(bundle, run_b, sig).reindex(df.index, fill_value=False).to_numpy()
-        r = df[[a, b]].rank().corr().iloc[0, 1] if len(df) > 2 else np.nan
-        st.plotly_chart(plots.z_scatter(df, a, b, sig_a, sig_b, r), width="stretch")
-        st.caption(f"{len(df)} genes scored in both runs.")
+        z_scatter_section(a, b, "cmp_zscatter")
 
 with tab_topk:
-    ref = st.selectbox("Reference set", picked, key="cmp_topk_ref")
-    others = [s for s in picked if s != ref][:MAX_CATEGORICAL]
-    if len(picked) - 1 > MAX_CATEGORICAL:
-        st.caption(f"Showing the first {MAX_CATEGORICAL} sets.")
+    ref = st.selectbox("Reference set", picked, key="cmp_topk_ref", format_func=clean.get)
+    others = [s for s in picked if s != ref]
     ks = [10, 20, 50, 100, 200, 500, 1000, 2000]
-    p_ref = bundle.run_scores(runs.loc[runs["set_label"] == ref, "run_id"].iloc[0])["p"]
-    curves = {s: topk_overlap(p_ref, bundle.run_scores(runs.loc[runs["set_label"] == s, "run_id"].iloc[0])["p"], ks)
+    p_ref = bundle.run_scores(runs.loc[runs["set_plain"] == ref, "run_id"].iloc[0])["p"]
+    curves = {html_of[s]: topk_overlap(p_ref, bundle.run_scores(runs.loc[runs["set_plain"] == s, "run_id"].iloc[0])["p"], ks)
               for s in others}
-    st.plotly_chart(plots.topk_lines(ks, curves, all_labels, ref), width="stretch")
+    cchart(st, plots.topk_lines(ks, curves, list(html_of.values()), clean[ref]), width="stretch")
     st.caption("For each k: the share of the reference's k best genes that are also among "
                "the other set's k best, counted over genes both runs scored.")
 
+_FILLED = ["circle", "triangle-up", "triangle-down", "diamond", "square", "pentagon", "star", "hexagon",
+           "triangle-left", "triangle-right", "hexagram", "octagon"]
+SYMBOLS = _FILLED + [f"{s}-open" for s in _FILLED]  # 24 distinct shapes before any repeats
+EXTENSION, NOTHING = "Extension data", "Nothing"
+
+
+def _mix(hex_colour, toward, share):
+    """`hex_colour` with `share` of it kept and the rest taken from `toward` (a lighter or darker shade)."""
+    a = [int(hex_colour[k:k + 2], 16) for k in (1, 3, 5)]
+    b = [int(toward[k:k + 2], 16) for k in (1, 3, 5)]
+    return "#" + "".join(f"{round(x * share + y * (1 - share)):02x}" for x, y in zip(a, b))
+
+
+def coverage_styles(runs, colour_by, shape_by, shade):
+    """Marker colour and shape of every set, plus the two legends.
+
+    Any setting that differs between the sets can drive the colour (one hue per value) or the shape (one
+    shape per value). "Extension data" is a shape choice of its own: one shape per distinct eQTL / Hi-C / TOM
+    setting. With `shade`, the colour of a set is lighter for a small positional window and darker for a
+    large one, within its hue."""
+    pal = palette()
+    extension = [" · ".join(f"{SOURCE_TAG[k]} {d}" for k, d in source_parts(m).items()) or "no extension"
+                 for m in runs["mapping_label"]]
+    window = (runs["pos_up"].fillna(0) + runs["pos_down"].fillna(0)).to_numpy()
+
+    def keys(by):
+        if by == EXTENSION:
+            return extension
+        dim = next((d for d in varying if dims[d] == by), None)
+        return [str(v) for v in runs[dim]] if dim else ["all"] * len(runs)
+
+    colour_keys, shape_keys = keys(colour_by), keys(shape_by)
+    names = sorted(set(colour_keys), key=lambda k: (k != "Positional", k))
+    hue = {k: pal.categorical[i % len(pal.categorical)] for i, k in enumerate(names)}
+    hexes = []
+    for key, w in zip(colour_keys, window):
+        base = hue[key]
+        if shade:
+            sizes = sorted({x for k, x in zip(colour_keys, window) if k == key})
+            rank = sizes.index(w) / (len(sizes) - 1) if len(sizes) > 1 else 1
+            base = _mix(base, pal.surface, 0.45 + 0.55 * rank)
+        hexes.append(base)
+    shapes = {k: SYMBOLS[i % len(SYMBOLS)] for i, k in enumerate(sorted(set(shape_keys),
+                                                                         key=lambda k: (k != "no extension", k)))}
+    return (hexes, [shapes[k] for k in shape_keys], colour_keys, shape_keys,
+            hue if colour_by != NOTHING and len(hue) > 1 else None,
+            shapes if shape_by != NOTHING and len(shapes) > 1 else None)
+
+
+# Plotly's own legend click hides the entry; this script dims it to 50 % instead. See coverage_highlight.js.
+HIGHLIGHT_JS = "<script>" + (Path(__file__).parent.parent / "gwasreport" / "coverage_highlight.js").read_text() + "</script>"
+
+
+def series_dims_for(join_by):
+    """Run columns that must match for two sets to share a line when joining by `join_by`."""
+    skip = ("eqtl_tissue", "hic_file", "tom_expr") if join_by == EXTENSION \
+        else tuple(d for d in varying if dims[d] == join_by)
+    return ["run_id"] if join_by == NOTHING else [d for d in bundle.dims if d not in skip]
+
+
+def n_lines(join_by):
+    """How many lines the plot would draw: groups of at least two sets that match apart from `join_by`."""
+    keys = pd.Series(["|".join(str(row[d]) for d in series_dims_for(join_by)) for _, row in runs.iterrows()])
+    return int((keys.value_counts() > 1).sum())
+
+
 with tab_cov:
+    st.html(HIGHLIGHT_JS, unsafe_allow_javascript=True)
+    c1, c2, c3 = st.columns(3)
+    colour_options = [NOTHING, *varying_labels]
+    colour_by = c1.selectbox("Colour by", colour_options, key="cmp_cov_colour",
+                             index=colour_options.index("Mapping type") if "Mapping type" in colour_options else 0)
+    shape_by = c2.selectbox("Shape by", [EXTENSION, NOTHING, *varying_labels], key="cmp_cov_shape",
+                            help="Extension data: one shape per eQTL / Hi-C / TOM setting.")
+    # The tissues of eQTL, Hi-C and TOM change together (one tissue per set), so they are joined as one
+    # choice, "Extension data", not one source at a time.
+    ext_dims = ("eqtl_tissue", "hic_file", "tom_expr")
+    join_options = [o for o in [*[dims[d] for d in varying if d not in ext_dims], EXTENSION]
+                    if n_lines(o)] + [NOTHING]  # only what draws at least one line with the current sets
+    if st.session_state.get("cmp_cov_join") not in join_options:
+        st.session_state.pop("cmp_cov_join", None)
+    join_by = c3.selectbox("Connect sets that differ only in", join_options, key="cmp_cov_join",
+                           index=join_options.index("Positional window") if "Positional window" in join_options
+                           else 0,
+                           help="Sets that are identical apart from this setting are joined by a line, in "
+                                "order of coverage. Extension data: sets of the same mapping type whose "
+                                "eQTL / Hi-C / TOM tissues differ (all tissues change together).")
+    shade = st.toggle("Shade by positional window size", value=True, key="cmp_cov_shade",
+                      help="Within each colour, a larger positional window is drawn darker.")
+    hexes, symbols, colour_keys, shape_keys, colour_legend, shape_legend = coverage_styles(
+        runs, colour_by, shape_by, shade)
+    # Sets that are identical apart from the chosen setting form one series (one line).
+    series_dims = series_dims_for(join_by)
     cov = pd.DataFrame({
         "label": runs["set_label"].to_numpy(),
+        "full": [clean[n] for n in runs["set_plain"]],
         "coverage_mb": [bundle.run_coverage(r) / 1e6 for r in runs["run_id"]],
         "n_sig": [sizes[lbl] for lbl in runs["set_label"]],
         "n_genes": [len(bundle.run_scores(r)) for r in runs["run_id"]],
+        "series": ["|".join(str(row[d]) for d in series_dims) for _, row in runs.iterrows()],
+        "hex": hexes, "symbol": symbols, "colour_key": colour_keys, "shape_key": shape_keys,
     })
-    st.plotly_chart(plots.coverage_scatter(cov, f"Significant genes vs coverage ({sig.describe()})"),
-                    width="stretch")
+    chart(st, plots.coverage_scatter(cov, f"Significant genes vs coverage ({sig.describe()})",
+                                      colour_legend, shape_legend, colour_by, shape_by), width="stretch")
     st.caption("Coverage is the genome spanned by the genes a run scored, overlapping genes "
                "counted once. Larger positional windows or extra mapping sources reach more "
                "genes; this shows whether the extra coverage buys more significant genes. "
-               "Compare across the window size to reproduce the MultiQC plot.")
+               "Sets that are identical apart from the chosen setting are joined by a line; with shading on, a "
+               "darker shade is a larger positional window.")
 
 with tab_table:
     union = sorted(set().union(*sets.values()))
-    if not union:
-        st.info("No significant genes.")
+    query = st.text_input("Search genes", placeholder="Gene symbol or Ensembl ID, several separated by commas",
+                          help="Matches part of a symbol or ID, among all genes: also ones that are not "
+                               "significant in any set (and so not in the table otherwise).",
+                          key="cmp_gene_search")
+    tokens = [t.strip().upper() for t in re.split(r"[,;\s]+", query) if t.strip()]
+    if tokens:
+        ids = bundle.symbol.index.astype(str)
+        syms = bundle.symbol.astype(str).str.upper()
+        hit = np.zeros(len(ids), dtype=bool)
+        for tok in tokens:
+            hit |= ids.str.upper().str.contains(tok, regex=False) | syms.str.contains(tok, regex=False).to_numpy()
+        shown = list(ids[hit][:300])
+        st.caption(f"{len(shown)} genes match" + (" (first 300 shown)." if hit.sum() > 300 else "."))
     else:
-        table = gene_frame(union)
-        member = pd.DataFrame({k: [g in v for g in union] for k, v in sets.items()}, index=union)
+        shown = union
+    if not shown:
+        st.info("No genes to show." if tokens else "No significant genes.")
+    else:
+        table = gene_frame(shown)
+        member = pd.DataFrame({k: [g in v for g in shown] for k, v in sets.items()}, index=shown)
         table.insert(1, "significant in", member.sum(axis=1).to_numpy())
         table = table.sort_values("significant in", ascending=False)
-        st.dataframe(table, width="stretch",
-                     column_config={c: st.column_config.NumberColumn(format="%.2e")
-                                    for c in table.columns if c.startswith("p · ")})
+        gene_table(table, "cmp_tbl_all")
         st.download_button("Download CSV", table.to_csv().encode(), "compared_genes.csv", "text/csv")
-
-publish("cmp_sets")

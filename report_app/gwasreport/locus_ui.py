@@ -5,6 +5,7 @@ import pandas as pd
 import streamlit as st
 
 from gwasreport import plots
+from gwasreport.chart import chart
 from gwasreport.locus import blocks, limit_blocks, promoter, snp_positions
 
 MAX_BLOCKS = 12
@@ -51,7 +52,7 @@ def locus_section(bundle, gene, mapping_id, trait_id, gap, key):
     fig = plots.locus(g, bundle.gene_exons(gene), pos, near[["symbol", "start", "end"]], spans, anchor_idx,
                       title=f"{g['symbol']} · {pos['snp'].nunique()} SNPs in {len(spans)} block"
                             f"{'s' if len(spans) > 1 else ''}")
-    st.plotly_chart(fig, width="stretch", key=f"{key}_fig")
+    chart(st, fig, width="stretch", key=f"{key}_fig")
     notes = []
     if dropped:
         notes.append(f"{dropped} further far-away blocks with weaker SNPs are not shown.")

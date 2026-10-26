@@ -1,0 +1,144 @@
+"""Mapping names for plots: parts coloured by source, optionally bold."""
+
+import re
+
+import streamlit as st
+
+from .data import PARAM_DIMS
+from .theme import palette
+
+# Run columns that describe the mapping (as opposed to the GWAS and the method).
+MAPPING_DIMS = ("mapping_type", "eqtl_tissue", "hic_file", *PARAM_DIMS)
+
+
+def plain(text):
+    return re.sub(r"<[^>]+>", "", text)
+
+
+def colour_toggle():
+    """Sidebar switch shared by every page that names mappings; returns whether it is on."""
+    return st.sidebar.toggle("Colour mapping parts", value=True, key="map_color_parts",
+                             help="Colour the parts of a mapping name by source: positional black, eQTL blue, "
+                                  "Hi-C orange, TOM green.")
+
+
+def style_mapping(text, colored, bold=False):
+    """HTML for a Plotly label: 'U0D0 EQTL x HIC y TOM z' with each source's part coloured."""
+    if colored:
+        pal = palette()
+        colors = {"pos": pal.ink, "EQTL": pal.categorical[0], "HIC": pal.categorical[1],
+                  "TOM": pal.categorical[2]}
+        parts = re.split(r"\s(?=(?:EQTL|HIC|TOM)\s)", text)
+        text = " ".join(f'<span style="color:{colors.get(p.split(" ", 1)[0], colors["pos"])}">{p}</span>'
+                        for p in parts)
+    return f"<b>{text}</b>" if bold else text
+
+
+SOURCE_TAG = {"EQTL": "eQTL", "HIC": "Hi-C", "TOM": "TOM"}
+
+
+def source_parts(text):
+    """{'EQTL': 'Brain Cortex', 'HIC': 'U0D0 Liver'}: what each source of a mapping name specifies."""
+    out = {}
+    for part in re.split(r"\s(?=(?:EQTL|HIC|TOM)\s)", text)[1:]:
+        key, rest = part.split(" ", 1)
+        out[key] = rest.replace("nMAGMA ", "").replace(" signifgenepairs", "")
+    return out
+
+
+def variant_colours(mapping_labels):
+    """{(source, detail): colour} for every distinct eQTL / Hi-C / TOM setting among these mappings.
+
+    Every source numbers its settings the same way: the first gets the palette's first colour (blue), the
+    second the next, and so on. Which source a colour belongs to is told by the tag it colours."""
+    pal = palette().categorical
+    found = {}
+    for label in mapping_labels:
+        for key, detail in source_parts(label).items():
+            found.setdefault(key, set()).add(detail)
+    return {(key, detail): pal[j % len(pal)]
+            for key in SOURCE_TAG for j, detail in enumerate(sorted(found.get(key, [])))}
+
+
+# Extensions in the order degree sorting uses: eQTL first, since TOM builds on eQTL, then Hi-C, then TOM.
+SOURCE_PRIORITY = {"EQTL": 0, "HIC": 1, "TOM": 2}
+
+
+def visualisation_toggles():
+    """The sidebar's "Visualisation" section: both display switches. Returns (colour parts, sort by degree)."""
+    st.sidebar.header("Visualisation")
+    return colour_toggle(), degree_toggle()
+
+
+def degree_toggle():
+    """Sidebar switch for how sets / mappings are ordered; returns whether degree sorting is on."""
+    return st.sidebar.toggle("Sort by degree", value=False, key="sort_by_degree",
+                             help="Off: mappings without extensions first, then the rest alphabetically. "
+                                  "On: by number of extensions: positional only, then + eQTL, + Hi-C, then "
+                                  "combinations (eQTL before Hi-C, since TOM builds on eQTL).")
+
+
+def order_key(mapping_label, degree):
+    """Sort key of a mapping: with `degree`, (number of extensions, which ones in priority order)."""
+    sources = sorted(SOURCE_PRIORITY[k] for k in source_parts(mapping_label))
+    return (len(sources), tuple(sources)) if degree else (bool(sources), ())
+
+
+NBSP = "\u00a0"
+
+
+def grid_labels(rows):
+    """Plot labels that line up as a grid: rows are lists of cells (text, colour or None), one cell per
+    column, '' for a column the row has nothing in. Cells are padded to the column's widest text and shown
+    in a monospace font, so the columns stay aligned in axis labels and legends, and every row keeps all
+    its separators:  'MAGMA • U0D0 • eQTL • Hi-C •      • Cortex'."""
+    widths = [max(len(r[c][0]) for r in rows) for c in range(len(rows[0]))] if rows else []
+    out = []
+    for r in rows:
+        cells = []
+        for (text, colour), w in zip(r, widths):
+            pad = NBSP * (w - len(text))
+            cells.append((f'<span style="color:{colour}">{text}</span>' if colour and text else text) + pad)
+        out.append('<span style="font-family:monospace">' + f"{NBSP}\u2022{NBSP}".join(cells) + "</span>")
+    return out
+
+
+def variant_legend(colours, width=110):
+    """Plotly-HTML legend saying which setting each colour stands for ('' when there is no source).
+
+    One line per source (eQTL, Hi-C, TOM); a source with many settings continues on a further line once a
+    line passes `width` characters, so nothing is cut off at the plot's edge. It becomes an annotation above
+    the plot, so the PNG download and the fullscreen view carry it too."""
+    lines = []
+    for key, tag in SOURCE_TAG.items():
+        rows, row, used = [], [], len(tag) + 1
+        for (k, d), c in colours.items():
+            if k != key:
+                continue
+            if row and used + len(d) + 3 > width:
+                rows.append(row)
+                row, used = [], len(tag) + 1
+            row.append(f'<span style="color:{c}">\u25a0</span>{NBSP}{d}')
+            used += len(d) + 3
+        if row:
+            rows.append(row)
+        for n, items in enumerate(rows):
+            lead = f"<b>{tag}</b>" if n == 0 else NBSP * (len(tag) + 1)  # later lines are indented to match
+            lines.append(f"{lead}{NBSP}" + "  ".join(items))
+    return "<br>".join(lines)
+
+
+def full_name(lead, mapping, rest):
+    """One-line hover text of a set: 'MAGMA · U0D0 · eQTL Brain Cortex · Hi-C U0D0 Liver · GWAS'."""
+    parts = re.split(r"\s(?=(?:EQTL|HIC|TOM)\s)", mapping)
+    return " \u00b7 ".join([*lead, parts[0], *(f"{SOURCE_TAG[k]} {d}" for k, d in source_parts(mapping).items()),
+                           *rest])
+
+
+def link_style(df, columns=("symbol", "gene")):
+    """A Styler that shows the clickable columns in the link colour: the table grid draws only cell text
+    colours (no underline, no HTML), and combining-character underlines come out as broken lines."""
+    if df.size > 250_000:  # Pandas' Styler refuses (and is slow beyond) this many cells: plain table then
+        return df
+    colour = palette().categorical[0]
+    return df.style.map(lambda _: f"color: {colour}", subset=list(columns))

@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import sys
 import tempfile
 import zipfile
@@ -26,8 +27,8 @@ CORE_DIMS = {
     "gwas": "GWAS",
     "method_label": "Method",
     "mapping_type": "Mapping type",
-    "tissue_group": "Tissue group",
-    "tissue": "Tissue",
+    "eqtl_tissue": "eQTL tissue",
+    "hic_file": "Hi-C tissue",
 }
 PARAM_DIMS = {
     "pos_window": "Positional window",
@@ -38,7 +39,7 @@ PARAM_DIMS = {
     "hic_up": "Hi-C promoter upstream",
     "hic_down": "Hi-C promoter downstream",
     "hic_res": "Hi-C resolution",
-    "tom_expr": "TOM expression matrix",
+    "tom_expr": "TOM data",
     "tom_threshold": "TOM threshold",
     "tom_beta": "TOM beta",
 }
@@ -46,7 +47,7 @@ NA = "n/a"
 
 
 def _fmt(v):
-    if v is None or (isinstance(v, float) and np.isnan(v)):
+    if v is None or (isinstance(v, float) and np.isnan(v)) or v == "none":  # "none": a mapping with no tissue
         return NA
     if isinstance(v, (float, np.floating)):
         return f"{v:g}"
@@ -77,7 +78,11 @@ class Bundle:
     @cached_property
     def dims(self):
         """Dimension columns that exist, as display strings (n/a = not applicable)."""
-        return {c: lbl for c, lbl in {**CORE_DIMS, **PARAM_DIMS}.items() if c in self.runs}
+        every = {**CORE_DIMS, **PARAM_DIMS}
+        # the positional window comes right after the mapping type, before the extensions' own settings
+        first = ["gwas", "method_label", "mapping_type", "pos_window"]
+        order = first + [c for c in every if c not in first]
+        return {c: every[c] for c in order if c in every and c in self.runs}
 
     @cached_property
     def varying_dims(self):
@@ -233,18 +238,49 @@ def bh_qvalues(p: pd.Series) -> pd.Series:
     return pd.Series(q, index=p.index)
 
 
+def _drop_hic_flank(label):
+    """'... HIC U0D0 Liver ...' -> '... HIC Liver ...': the Hi-C flank window stays out of the names."""
+    return re.sub(r"\bHIC U\d+D\d+ ", "HIC ", str(label))
+
+
+def _tidy_label(label):
+    """nMAGMA's TOM networks are named 'nMAGMA_<tissue>_signifgenepairs'; the names show just the tissue."""
+    return str(label).replace("nMAGMA ", "").replace(" signifgenepairs", "")
+
+
+def flank_varies(runs):
+    """True when the Hi-C mappings use more than one flank window (the 'U0D0' after HIC in the label)."""
+    windows = runs["mapping_label"].astype(str).str.extract(r"\bHIC (U\d+D\d+) ")[0].dropna()
+    return windows.nunique() > 1
+
+
 def _prepare_runs(runs):
     runs = runs.copy()
+    if not flank_varies(runs):
+        runs["mapping_label"] = runs["mapping_label"].map(_drop_hic_flank)
+    runs["mapping_label"] = runs["mapping_label"].map(_tidy_label)
     for col in {**CORE_DIMS, **PARAM_DIMS}:
         if col in runs:
             runs[col] = runs[col].map(_fmt)
-    runs["run_label"] = runs["gwas"] + " · " + runs["mapping_label"] + " · " + runs["method_label"]
-    return runs.sort_values(["gwas", "mapping_type", "tissue", "method_label"]).reset_index(drop=True)
+    if "tom_expr" in runs:  # nMAGMA's co-expression networks are named after their tissue: show just that
+        runs["tom_expr"] = runs["tom_expr"].str.replace(r"^nMAGMA_|_signifgenepairs$", "", regex=True)
+    runs["run_label"] = runs["method_label"] + " · " + runs["gwas"] + " · " + runs["mapping_label"]
+    return runs.sort_values(["gwas", "mapping_type", "eqtl_tissue", "hic_file", "method_label"]).reset_index(drop=True)
+
+
+def _clean_stats(stats, runs):
+    stats = stats.copy()
+    if not flank_varies(runs):
+        stats["mapping_label"] = stats["mapping_label"].map(_drop_hic_flank)
+    stats["mapping_label"] = stats["mapping_label"].map(_tidy_label)
+    return stats
 
 
 def _signature(root: Path):
     meta = root / "meta.json"
-    return f"{root.resolve()}::{meta.stat().st_mtime_ns if meta.exists() else 0}"
+    # The code's own timestamp is part of the key: the cached bundle holds labels and column formats made by
+    # this module, so an edit to it must rebuild the bundle instead of serving the old one.
+    return f"{root.resolve()}::{meta.stat().st_mtime_ns if meta.exists() else 0}::{Path(__file__).stat().st_mtime_ns}"
 
 
 @st.cache_resource(show_spinner="Loading report data…", max_entries=3)
@@ -261,7 +297,7 @@ def _load(root_str: str, _sig: str) -> Bundle:
     mapping_genes["mapping_id"] = mapping_genes["mapping_id"].astype(str)
     return Bundle(
         root=root, meta=meta, runs=_prepare_runs(read("runs.parquet")), scores=scores,
-        genes=read("genes.parquet"), mapping_stats=read("mapping_stats.parquet"),
+        genes=read("genes.parquet"), mapping_stats=_clean_stats(read("mapping_stats.parquet"), read("runs.parquet")),
         mapping_genes=mapping_genes, mapping_overlap=read("mapping_overlap.parquet"),
     )
 
@@ -273,7 +309,12 @@ def is_bundle(path) -> bool:
 def _cli_data_dir():
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument("--data")
+    parser.add_argument("--data-zip")
     args, _ = parser.parse_known_args(sys.argv[1:])
+    if args.data_zip:
+        return extract_upload(Path(args.data_zip).read_bytes())
+    if args.data and Path(args.data).suffix.lower() == ".zip":
+        return extract_upload(Path(args.data).read_bytes())
     return args.data
 
 
@@ -285,7 +326,7 @@ def _secret_data_dir():
 
 
 def configured_data_dir():
-    """First bundle found via --data, $GWAS_REPORT_DATA, st.secrets['data_dir'] or ./report_data."""
+    """First bundle found via --data/--data-zip, environment, secrets, or ./report_data."""
     for cand in (_cli_data_dir(), os.environ.get("GWAS_REPORT_DATA"), _secret_data_dir(), "report_data"):
         if cand and is_bundle(cand):
             return Path(cand)
