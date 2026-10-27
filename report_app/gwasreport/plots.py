@@ -1,5 +1,6 @@
 """Plotly figure builders. Colours come from gwasreport.theme only."""
 
+import math
 import re
 
 import numpy as np
@@ -124,6 +125,38 @@ def counts_bar(labels, counts, title, xlabel="Significant genes"):
     base_layout(fig, height=120 + 28 * len(labels), title=title)
     fig.update_yaxes(autorange="reversed")
     fig.update_xaxes(title_text=xlabel)
+    return fig
+
+
+def reference_balance(labels, gained, lost, expected, title):
+    """Reference genes each mapping gains (right) and loses (left) against a baseline; a tick marks
+    how many of the gained genes would be in the reference by chance."""
+    pal = palette()
+    gained, lost = [int(v) for v in gained], [int(v) for v in lost]
+    # Not blue / orange / green: those colour the eQTL / Hi-C / TOM parts of the mapping names.
+    fig = go.Figure()
+    fig.add_trace(go.Bar(y=labels, x=gained, orientation="h", name="gained, in reference",
+                         marker=dict(color=pal.categorical[6], cornerradius=4),
+                         text=gained, textposition="outside", cliponaxis=False,
+                         textfont=dict(color=pal.ink_secondary),
+                         hovertemplate="%{y}<br>gained: %{x}<extra></extra>"))
+    fig.add_trace(go.Bar(y=labels, x=[-v for v in lost], orientation="h", name="lost, in reference",
+                         marker=dict(color=pal.muted, cornerradius=4),
+                         text=lost, textposition="outside", cliponaxis=False,
+                         textfont=dict(color=pal.ink_secondary), customdata=lost,
+                         hovertemplate="%{y}<br>lost: %{customdata}<extra></extra>"))
+    fig.add_trace(go.Scatter(y=labels, x=expected, mode="markers", name="gained, expected by chance",
+                             marker=dict(symbol="line-ns", size=18, line=dict(width=3, color=pal.ink)),
+                             hovertemplate="%{y}<br>expected by chance: %{x:.1f}<extra></extra>"))
+    base_layout(fig, height=150 + 30 * len(labels), title=title, barmode="overlay")
+    fig.update_yaxes(autorange="reversed")
+    top = max([*gained, *lost, *expected, 1])
+    mag = 10 ** math.floor(math.log10(max(top / 2, 1)))
+    step = max(1, int(next((m * mag for m in (5, 2, 1) if top / 2 >= m * mag), mag)))
+    ticks = [i * step for i in range(-int(top // step), int(top // step) + 1)]
+    # Lost genes are drawn to the left as negative values; the ticks show counts without the sign.
+    fig.update_xaxes(title_text="Reference genes (lost ← → gained)", zeroline=True, zerolinewidth=2,
+                     range=[-top * 1.15, top * 1.15], tickvals=ticks, ticktext=[str(abs(t)) for t in ticks])
     return fig
 
 

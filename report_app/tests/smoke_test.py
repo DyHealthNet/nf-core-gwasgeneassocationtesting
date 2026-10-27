@@ -11,7 +11,7 @@ from streamlit.testing.v1 import AppTest
 
 APP = str(Path(__file__).resolve().parents[1] / "app.py")
 PAGES = ["views/overview.py", "views/compare.py", "views/gene_scores.py",
-         "views/mappings.py", "views/gene_lookup.py", "views/about.py"]
+         "views/mappings.py", "views/reference.py", "views/gene_lookup.py", "views/about.py"]
 
 
 def check(at, what):
@@ -79,6 +79,11 @@ def main():
     for dim in ("method_label", "gwas", "mapping_type", "eqtl_tissue"):
         at = confirmed(fresh("views/compare.py"), (dim, sorted(v for v in runs[dim].unique() if v != "n/a")[0]))
         ok &= check(at, f"compare with {dim} narrowed to one value")
+
+    at = fresh("views/reference.py")
+    at.text_area(key="ref_paste").input("DRD2, GRIN2A, CACNA1C, TCF4, ZNF804A, NOT_A_GENE").run()
+    ok &= check(at, "reference genes with a pasted list")
+    ok &= check(at.radio(key="ref_side").set_value("lost").run(), "reference genes, lost genes")
 
     at = fresh("views/gene_lookup.py")
     at.text_input[0].input("DRD2").run()

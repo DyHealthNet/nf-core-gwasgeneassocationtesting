@@ -2,6 +2,7 @@
 
 Run:  streamlit run <app folder>/app.py -- --data <outdir>/report_data
   or: streamlit run <app folder>/app.py -- --data-zip <path>/data.zip
+Add `--reference <file or folder>` to offer reference gene lists on the Reference genes page.
 """
 
 import sys
@@ -71,6 +72,7 @@ pages = [
     st.Page("views/mappings.py", title="Mappings", icon=":material/account_tree:"),
     st.Page("views/gene_scores.py", title="Gene scores", icon=":material/scatter_plot:"),
     st.Page("views/compare.py", title="Compare", icon=":material/join_inner:"),
+    st.Page("views/reference.py", title="Reference genes", icon=":material/fact_check:"),
     st.Page("views/gene_lookup.py", title="Gene lookup", icon=":material/search:"),
     st.Page("views/about.py", title="About", icon=":material/info:"),
 ]

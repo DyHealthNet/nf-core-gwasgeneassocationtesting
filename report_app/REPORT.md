@@ -1,12 +1,13 @@
 # Streamlit report: working notes
 
 What was learned while building `report_app/`, so the next change does not re-discover it. Pages: Overview,
-Mappings, Gene scores, Compare, Gene lookup, About. Data comes from the pipeline's `report_data/` (parquet).
+Mappings, Gene scores, Compare, Reference genes, Gene lookup, About. Data comes from the pipeline's `report_data/` (parquet).
 
 ## Running and testing
 
 - Run: `streamlit run report_app/app.py --server.port 8501 --server.fileWatcherType poll --server.runOnSave true`
-  (add `-- --data-zip <report_data.zip>` or `GWAS_REPORT_DATA=<report_data>`). **NFS needs the poll watcher**,
+  (add `-- --data-zip <report_data.zip>` or `GWAS_REPORT_DATA=<report_data>`; reference gene lists with
+  `-- --reference <file or folder>` or `GWAS_REPORT_REFERENCE`). **NFS needs the poll watcher**,
   otherwise edits are not noticed.
 - The loaded bundle is cached (`st.cache_resource`, key = data folder + `meta.json` mtime + `gwasreport/data.py`
   mtime). Column formats and labels are made at load time, so a change to `data.py` must rebuild the bundle: that is
@@ -58,6 +59,27 @@ rank genes identically.
   The Jaccard heatmaps are square up to 40 mappings, capped at 760 px plot side (`heatmap(max_side=)`).
 - Tabs use `key="cmp_tab", on_change="rerun"` so a click on a Similarity cell can switch to the Z scatter tab
   (`_cmp_goto`, set before the tabs and axis selectors exist).
+
+## Reference genes view
+
+- Checks mappings against a gene list from the literature (upload or paste; symbols or Ensembl ids, matched
+  against the bundle's GENCODE v19 annotation, so renamed symbols such as CARMIL1 / LRRC16A end up under "not
+  found"). The list lives in `session_state["ref_genes"]`, because the uploader is empty again after a page switch.
+  Lists given at start (`--reference`, a file or a folder of .txt/.csv/.tsv) are offered in a select box and the
+  first is loaded. Upload, paste and select box each replace the list through their `on_change`, so whichever was
+  used last wins; "Clear" sets it to None (not absent), so the preset does not come back by itself.
+- One GWAS and one method at a time (a list belongs to one trait; runs are only comparable within a method).
+  Every mapping is compared with a **baseline** (default U10D10): *gained* = significant here and not in the
+  baseline, *lost* = the reverse, both on the genes the two runs scored (significance still on each full run).
+- Gained reference genes are judged against chance: expected = gained × reference share of the shared genes;
+  one-sided hypergeometric p (`reference.hypergeom_sf`, log-space, since there is no scipy), not corrected for
+  the number of mappings. A mapping that calls more genes always gains a few reference genes, so the count alone
+  says nothing.
+- Kept deliberately small: one balance plot (gained right, lost left, a tick for the expected), one table, one
+  gene list that opens Gene lookup. Top-k / AUROC curves were left out as less readable than gained vs lost.
+  The bar colours avoid blue / orange / green, which colour eQTL / Hi-C / TOM in the mapping names.
+- Literature lists often come from earlier GWAS with positional mapping, which favours the baseline: the gained
+  genes are the fairer test.
 
 ## Plotly and Streamlit limits that shaped the code
 
