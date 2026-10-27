@@ -76,13 +76,13 @@ def process_and_normalize(file_path,
             logger.info(f"Auto-detected position column '{alias}' at index {pos_idx}")
             break
 
-    for alias in ['a2', 'ref', 'reference', 'allele2', 'other_allele']:
+    for alias in ['a2', 'ref', 'reference', 'allele2', 'other_allele', 'nea', 'non_effect_allele']:
         if alias in headers:
             ref_idx = headers.index(alias)
             logger.info(f"Auto-detected reference allele column '{alias}' at index {ref_idx}")
             break
 
-    for alias in ['a1', 'alt', 'alternate', 'allele1', 'effect_allele']:
+    for alias in ['a1', 'alt', 'alternate', 'allele1', 'effect_allele', 'ea']:
         if alias in headers:
             alt_idx = headers.index(alias)
             logger.info(f"Auto-detected alternate allele column '{alias}' at index {alt_idx}")

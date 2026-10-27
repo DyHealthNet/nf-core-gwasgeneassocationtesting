@@ -91,7 +91,9 @@ def main():
             args.hic_path,
             sep=r"\s+",
             header=header_opt,
-            names=col_names,
+            # a header row plus more names than columns is a ParserError, so
+            # name only the columns present (the score column is optional)
+            names=col_names[:len(first_line)],
             chunksize=args.chunk_size,
         )
     ):
