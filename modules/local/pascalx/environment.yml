@@ -1,22 +1,24 @@
 ---
-# NOTE: PascalX is not installable from conda/PyPI (it needs a C++ make build),
-# so this module is run against a prebuilt env supplied via custom_nextflow.config
-# (process.withName: 'PASCALX'  ->  conda = '<path to pascalx env>').
-# See docs/pascalx_env_setup.sh. The dependencies below document what that env
-# must contain; this file is bypassed when the conda path override is set.
+# Shared by the PascalX build, reference-panel and scoring processes.
 channels:
   - conda-forge
   - bioconda
 dependencies:
-  - python>=3.9
+  - python=3.12
+  - plink
   - numpy
   - scipy
   - pandas
   - cffi
+  - setuptools
   - matplotlib-base
   - seaborn
   - sortedcontainers
   - tqdm
   - progressbar2
   - fastnumbers
-  # plus PascalX itself, installed from source (see docs/pascalx_env_setup.sh)
+  - make
+  - gxx_linux-64
+  - libboost-devel
+  - cupy
+  - cuda-version=12

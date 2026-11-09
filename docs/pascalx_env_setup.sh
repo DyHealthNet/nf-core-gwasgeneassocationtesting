@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Legacy manual setup. The pipeline now builds PascalX as a Nextflow process;
+# see modules/local/build_pascalx/README.md. This script does not install CuPy.
 # =============================================================================
 # Reproduce the prebuilt PascalX conda environment used by the PASCALX and
 # BUILD_PASCALX_REFPANEL processes.

@@ -7,10 +7,11 @@ process BUILD_PASCALX_REFPANEL {
     label 'process_high'
     label 'process_long'
 
-    conda "${moduleDir}/environment.yml"
+    conda "${projectDir}/modules/local/pascalx/environment.yml"
 
     input:
     path bfile
+    path pascalx_runtime
 
     output:
     path "pascalx_refpanel", emit: refpanel
@@ -19,6 +20,10 @@ process BUILD_PASCALX_REFPANEL {
     script:
     def bfile_prefix = bfile.find { it.name.endsWith('.bed') }.getBaseName()
     """
+    if [ -n "\${CONDA_PREFIX:-}" ]; then export PATH="\$CONDA_PREFIX/bin:\$PATH"; fi
+    export PYTHONPATH="\$PWD/pascalx_runtime:\${PYTHONPATH:-}"
+    export LD_LIBRARY_PATH="\$PWD/pascalx_runtime/lib:\${LD_LIBRARY_PATH:-}"
+    python -c 'from PascalX import refpanel'
     mkdir -p pascalx_refpanel
 
     # Recode each autosome to transposed, 1/2-coded genotypes (PascalX tped input).

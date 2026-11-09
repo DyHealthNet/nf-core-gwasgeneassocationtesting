@@ -16,6 +16,7 @@ include { MEAN_SNP_PVALUE             } from '../modules/local/mean_snp_pvalue/m
 include { GENE_META                   } from '../modules/local/gene_meta/main'
 include { PREPARE_GENE_ANNOTATION     } from '../modules/local/prepare_gene_annotation/main'
 include { BUILD_PASCALX_REFPANEL      } from '../modules/local/build_pascalx_refpanel/main'
+include { BUILD_PASCALX               } from '../modules/local/build_pascalx/main'
 include { PASCALX                     } from '../modules/local/pascalx/main'
 include { MBAT_COMBO                  } from '../modules/local/mbat_combo/main'
 include { BUILD_REPORT_DATA           } from '../modules/local/build_report_data/main'
@@ -431,12 +432,14 @@ workflow GWASGENEASSOCIATIONTESTING {
 
     // PascalX
     if (params.run_pascalx) {
+        BUILD_PASCALX(file("${projectDir}/assets/pascalx-79ecec6.tar.gz", checkIfExists: true))
+        ch_pascalx_runtime = BUILD_PASCALX.out.runtime.first()
         if (params.pascalx_refpanel_dir) {
             ch_pascalx_panel = channel.fromPath(params.pascalx_refpanel_dir, type: 'dir', checkIfExists: true).first()
         }
         else {
             ch_pascalx_bfiles = channel.fromPath("${params.bfile_dir}/*.{bed,bim,fam}").collect()
-            BUILD_PASCALX_REFPANEL(ch_pascalx_bfiles)
+            BUILD_PASCALX_REFPANEL(ch_pascalx_bfiles, ch_pascalx_runtime)
             ch_versions      = ch_versions.mix(BUILD_PASCALX_REFPANEL.out.versions)
             ch_pascalx_panel = BUILD_PASCALX_REFPANEL.out.refpanel.first()
         }
@@ -462,7 +465,7 @@ workflow GWASGENEASSOCIATIONTESTING {
                 }
         }
 
-        PASCALX(ch_pascalx_input, ch_pascalx_panel, ch_gene_annotation)
+        PASCALX(ch_pascalx_input, ch_pascalx_panel, ch_gene_annotation, ch_pascalx_runtime)
         ch_versions    = ch_versions.mix(PASCALX.out.versions.first())
         ch_gene_scores = ch_gene_scores.mix(PASCALX.out.genes_out)
     }

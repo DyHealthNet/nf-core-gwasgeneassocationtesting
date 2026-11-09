@@ -14,12 +14,13 @@ process PASCALX {
     tag "${meta.id}"
     label 'process_xhigh'
 
-    conda "${moduleDir}/environment.yml"
+    conda "${projectDir}/modules/local/pascalx/environment.yml"
 
     input:
     tuple val(meta), path(gwas_file), path(mapping_annot)
     path refpanel
     path annotation
+    path pascalx_runtime
 
     output:
     tuple val(meta), path("${meta.id}.genes.out"), emit: genes_out
@@ -32,7 +33,17 @@ process PASCALX {
     // cupy replaces numpy for the per-gene linear algebra; the accelerator
     // request is attached in conf/modules.config when params.pascalx_gpu is set.
     def gpu_arg = params.pascalx_gpu ? "--gpu" : ""
+    def gpu_check = params.pascalx_gpu ? '''
+    if [ -n "${CONDA_PREFIX:-}" ] && [ -d "$CONDA_PREFIX/targets/x86_64-linux" ]; then
+        export CUDA_PATH="$CONDA_PREFIX/targets/x86_64-linux"
+    fi
+    python -c 'import cupy; assert int(cupy.arange(4).sum().get()) == 6; print("CuPy GPU check passed")'
+    ''' : ''
     """
+    if [ -n "\${CONDA_PREFIX:-}" ]; then export PATH="\$CONDA_PREFIX/bin:\$PATH"; fi
+    export PYTHONPATH="\$PWD/pascalx_runtime:\${PYTHONPATH:-}"
+    export LD_LIBRARY_PATH="\$PWD/pascalx_runtime/lib:\${LD_LIBRARY_PATH:-}"
+    ${gpu_check}
     pascalx_score.py \\
         --refpanel-prefix "${refpanel}/EUR" \\
         --annotation "${annotation}" \\
