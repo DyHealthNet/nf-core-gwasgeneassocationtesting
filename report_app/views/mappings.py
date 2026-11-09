@@ -7,8 +7,8 @@ from gwasreport import plots
 from gwasreport.chart import chart
 from gwasreport.data import _fmt
 from gwasreport.filters import cascade, multicheck
-from gwasreport.labels import (SOURCE_TAG, full_name, grid_labels, order_key, source_parts, style_mapping,
-                               variant_colours, variant_legend, visualisation_toggles)
+from gwasreport.labels import (mapping_grid, order_key, style_mapping, variant_colours,
+                               visualisation_toggles)
 from gwasreport.stats import intersections
 from gwasreport.theme import MAX_CATEGORICAL
 
@@ -85,16 +85,7 @@ def naming(subset):
     """(names {mapping_id: plot label}, legend html, tooltips {plot label: full name}) of these mappings."""
     if not colored:
         return {i: disp[i] for i in subset}, "", None
-    src = {i: source_parts(label[i]) for i in subset}
-    tags = [k for k in SOURCE_TAG if any(k in src[i] for i in subset)]
-    grid = [[(re.split(r"\s(?=(?:EQTL|HIC|TOM)\s)", label[i])[0], None)]
-            + [(SOURCE_TAG[k], all_colours[(k, src[i][k])]) if k in src[i] else ("", None) for k in tags]
-            for i in subset]
-    html = [f"<b>{h}</b>" if i == focus else h for i, h in zip(subset, grid_labels(grid))]
-    names = dict(zip(subset, html))
-    used = {(k, d) for i in subset for k, d in src[i].items()}
-    legend = variant_legend({kd: c for kd, c in all_colours.items() if kd in used})
-    return names, legend, {names[i]: full_name([], label[i], []) for i in subset}
+    return mapping_grid({i: label[i] for i in subset}, focus, all_colours)
 
 
 names_of, legend, full_of = naming(ids)

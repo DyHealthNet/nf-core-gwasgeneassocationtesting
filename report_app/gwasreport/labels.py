@@ -138,6 +138,26 @@ def variant_legend(colours, width=110):
     return "<br>".join(lines)
 
 
+def mapping_grid(labels, focus=None, colours=None, legend_width=110, positional_ink=False):
+    """Mapping names for plots, as on the Mappings and Compare pages: the positional part plus coloured
+    source tags in a monospace grid. Returns (names {id: plot label}, legend html, tooltips {plot label:
+    full name}). labels: {id: mapping label}, in plot order; colours: variant_colours of a larger set, so a
+    setting keeps its colour across plots (default: of these mappings). `focus` is drawn bold;
+    legend_width: characters per legend line (narrow for a plot in a column)."""
+    ids = list(labels)
+    colours = colours or variant_colours(labels.values())
+    src = {i: source_parts(labels[i]) for i in ids}
+    tags = [k for k in SOURCE_TAG if any(k in src[i] for i in ids)]
+    grid = [[(re.split(r"\s(?=(?:EQTL|HIC|TOM)\s)", labels[i])[0], palette().ink if positional_ink else None)]
+            + [(SOURCE_TAG[k], colours[(k, src[i][k])]) if k in src[i] else ("", None) for k in tags]
+            for i in ids]
+    html = [f"<b>{h}</b>" if i == focus else h for i, h in zip(ids, grid_labels(grid))]
+    names = dict(zip(ids, html))
+    used = {(k, d) for i in ids for k, d in src[i].items()}
+    legend = variant_legend({kd: c for kd, c in colours.items() if kd in used}, width=legend_width)
+    return names, legend, {names[i]: full_name([], labels[i], []) for i in ids}
+
+
 def full_name(lead, mapping, rest):
     """One-line hover text of a set: 'MAGMA · U0D0 · eQTL Brain Cortex · Hi-C U0D0 Liver · GWAS'."""
     parts = re.split(r"\s(?=(?:EQTL|HIC|TOM)\s)", mapping)
@@ -152,3 +172,52 @@ def link_style(df, columns=("symbol", "gene")):
         return df
     colour = palette().categorical[0]
     return df.style.map(lambda _: f"color: {colour}", subset=list(columns))
+
+
+_FILLED = ["circle", "triangle-up", "triangle-down", "diamond", "square", "pentagon", "star", "hexagon",
+           "triangle-left", "triangle-right", "hexagram", "octagon"]
+SYMBOLS = _FILLED + [f"{s}-open" for s in _FILLED]  # 24 distinct shapes before any repeats
+EXTENSION, NOTHING = "Extension data", "Nothing"
+
+
+def _mix(hex_colour, toward, share):
+    """`hex_colour` with `share` of it kept and the rest taken from `toward` (a lighter or darker shade)."""
+    a = [int(hex_colour[k:k + 2], 16) for k in (1, 3, 5)]
+    b = [int(toward[k:k + 2], 16) for k in (1, 3, 5)]
+    return "#" + "".join(f"{round(x * share + y * (1 - share)):02x}" for x, y in zip(a, b))
+
+
+def mapping_styles(runs, varying, colour_by, shape_by, shade=False):
+    """Marker colour and shape of every set (row of `runs`), plus the two legends.
+
+    Any setting that differs between the sets (`varying`: {run column: label}, the label being what
+    `colour_by` / `shape_by` name) can drive the colour (one hue per value) or the shape (one shape per
+    value). "Extension data" is a shape choice of its own: one shape per distinct eQTL / Hi-C / TOM setting. With `shade`, the colour of a set is lighter for a small positional window and darker for a
+    large one, within its hue."""
+    pal = palette()
+    extension = [" · ".join(f"{SOURCE_TAG[k]} {d}" for k, d in source_parts(m).items()) or "no extension"
+                 for m in runs["mapping_label"]]
+    window = (runs["pos_up"].fillna(0) + runs["pos_down"].fillna(0)).to_numpy()
+
+    def keys(by):
+        if by == EXTENSION:
+            return extension
+        dim = next((d for d, lbl in varying.items() if lbl == by), None)
+        return [str(v) for v in runs[dim]] if dim else ["all"] * len(runs)
+
+    colour_keys, shape_keys = keys(colour_by), keys(shape_by)
+    names = sorted(set(colour_keys), key=lambda k: (k != "Positional", k))
+    hue = {k: pal.categorical[i % len(pal.categorical)] for i, k in enumerate(names)}
+    hexes = []
+    for key, w in zip(colour_keys, window):
+        base = hue[key]
+        if shade:
+            sizes = sorted({x for k, x in zip(colour_keys, window) if k == key})
+            rank = sizes.index(w) / (len(sizes) - 1) if len(sizes) > 1 else 1
+            base = _mix(base, pal.surface, 0.45 + 0.55 * rank)
+        hexes.append(base)
+    shapes = {k: SYMBOLS[i % len(SYMBOLS)] for i, k in enumerate(sorted(set(shape_keys),
+                                                                         key=lambda k: (k != "no extension", k)))}
+    return (hexes, [shapes[k] for k in shape_keys], colour_keys, shape_keys,
+            hue if colour_by != NOTHING and len(hue) > 1 else None,
+            shapes if shape_by != NOTHING and len(shapes) > 1 else None)

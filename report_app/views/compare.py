@@ -8,8 +8,9 @@ import streamlit as st
 from gwasreport import plots
 from gwasreport.chart import chart
 from gwasreport.filters import cascade_multi
-from gwasreport.labels import (MAPPING_DIMS, SOURCE_TAG, visualisation_toggles, full_name, order_key, grid_labels, plain, source_parts,
-                               style_mapping, link_style, variant_colours, variant_legend)
+from gwasreport.labels import (EXTENSION, MAPPING_DIMS, NOTHING, SOURCE_TAG, visualisation_toggles, full_name, order_key,
+                               grid_labels, mapping_styles, plain, source_parts, style_mapping, link_style,
+                               variant_colours, variant_legend)
 from gwasreport.theme import palette
 from gwasreport.stats import (gene_sets, intersections, jaccard_matrix, significant, spearman,
                               topk_overlap, zstat_table)
@@ -332,55 +333,6 @@ with tab_topk:
     st.caption("For each k: the share of the reference's k best genes that are also among "
                "the other set's k best, counted over genes both runs scored.")
 
-_FILLED = ["circle", "triangle-up", "triangle-down", "diamond", "square", "pentagon", "star", "hexagon",
-           "triangle-left", "triangle-right", "hexagram", "octagon"]
-SYMBOLS = _FILLED + [f"{s}-open" for s in _FILLED]  # 24 distinct shapes before any repeats
-EXTENSION, NOTHING = "Extension data", "Nothing"
-
-
-def _mix(hex_colour, toward, share):
-    """`hex_colour` with `share` of it kept and the rest taken from `toward` (a lighter or darker shade)."""
-    a = [int(hex_colour[k:k + 2], 16) for k in (1, 3, 5)]
-    b = [int(toward[k:k + 2], 16) for k in (1, 3, 5)]
-    return "#" + "".join(f"{round(x * share + y * (1 - share)):02x}" for x, y in zip(a, b))
-
-
-def coverage_styles(runs, colour_by, shape_by, shade):
-    """Marker colour and shape of every set, plus the two legends.
-
-    Any setting that differs between the sets can drive the colour (one hue per value) or the shape (one
-    shape per value). "Extension data" is a shape choice of its own: one shape per distinct eQTL / Hi-C / TOM
-    setting. With `shade`, the colour of a set is lighter for a small positional window and darker for a
-    large one, within its hue."""
-    pal = palette()
-    extension = [" · ".join(f"{SOURCE_TAG[k]} {d}" for k, d in source_parts(m).items()) or "no extension"
-                 for m in runs["mapping_label"]]
-    window = (runs["pos_up"].fillna(0) + runs["pos_down"].fillna(0)).to_numpy()
-
-    def keys(by):
-        if by == EXTENSION:
-            return extension
-        dim = next((d for d in varying if dims[d] == by), None)
-        return [str(v) for v in runs[dim]] if dim else ["all"] * len(runs)
-
-    colour_keys, shape_keys = keys(colour_by), keys(shape_by)
-    names = sorted(set(colour_keys), key=lambda k: (k != "Positional", k))
-    hue = {k: pal.categorical[i % len(pal.categorical)] for i, k in enumerate(names)}
-    hexes = []
-    for key, w in zip(colour_keys, window):
-        base = hue[key]
-        if shade:
-            sizes = sorted({x for k, x in zip(colour_keys, window) if k == key})
-            rank = sizes.index(w) / (len(sizes) - 1) if len(sizes) > 1 else 1
-            base = _mix(base, pal.surface, 0.45 + 0.55 * rank)
-        hexes.append(base)
-    shapes = {k: SYMBOLS[i % len(SYMBOLS)] for i, k in enumerate(sorted(set(shape_keys),
-                                                                         key=lambda k: (k != "no extension", k)))}
-    return (hexes, [shapes[k] for k in shape_keys], colour_keys, shape_keys,
-            hue if colour_by != NOTHING and len(hue) > 1 else None,
-            shapes if shape_by != NOTHING and len(shapes) > 1 else None)
-
-
 # Plotly's own legend click hides the entry; this script dims it to 50 % instead. See coverage_highlight.js.
 HIGHLIGHT_JS = "<script>" + (Path(__file__).parent.parent / "gwasreport" / "coverage_highlight.js").read_text() + "</script>"
 
@@ -421,8 +373,8 @@ with tab_cov:
                                 "eQTL / Hi-C / TOM tissues differ (all tissues change together).")
     shade = st.toggle("Shade by positional window size", value=True, key="cmp_cov_shade",
                       help="Within each colour, a larger positional window is drawn darker.")
-    hexes, symbols, colour_keys, shape_keys, colour_legend, shape_legend = coverage_styles(
-        runs, colour_by, shape_by, shade)
+    hexes, symbols, colour_keys, shape_keys, colour_legend, shape_legend = mapping_styles(
+        runs, {d: dims[d] for d in varying}, colour_by, shape_by, shade)
     # Sets that are identical apart from the chosen setting form one series (one line).
     series_dims = series_dims_for(join_by)
     cov = pd.DataFrame({
