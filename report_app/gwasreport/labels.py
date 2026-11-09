@@ -72,16 +72,26 @@ def visualisation_toggles():
 
 def degree_toggle():
     """Sidebar switch for how sets / mappings are ordered; returns whether degree sorting is on."""
-    return st.sidebar.toggle("Sort by degree", value=False, key="sort_by_degree",
-                             help="Off: mappings without extensions first, then the rest alphabetically. "
-                                  "On: by number of extensions: positional only, then + eQTL, + Hi-C, then "
-                                  "combinations (eQTL before Hi-C, since TOM builds on eQTL).")
+    return st.sidebar.toggle("Sort by degree", value=True, key="sort_by_degree",
+                             help="On (default, as on the Overview): positional only, then + eQTL, + Hi-C, "
+                                  "+ eQTL + Hi-C, + eQTL + Hi-C + TOM; within each, by window size. "
+                                  "Off: mappings without extensions first, then the rest alphabetically.")
+
+
+_WINDOW = re.compile(r"^U(\d+)D(\d+)\b")
+_SOURCE = re.compile(r"(?:^|\s)(EQTL|HIC|TOM)\s")
 
 
 def order_key(mapping_label, degree):
-    """Sort key of a mapping: with `degree`, (number of extensions, which ones in priority order)."""
-    sources = sorted(SOURCE_PRIORITY[k] for k in source_parts(mapping_label))
-    return (len(sources), tuple(sources)) if degree else (bool(sources), ())
+    """Sort key of a mapping. With `degree` the Overview's order: by number of sources (the positional window
+    counts as one), then which ones (positional, eQTL, Hi-C, TOM), then window size up / down, then the name."""
+    if not degree:
+        return (bool(source_parts(mapping_label)), (), -1, -1, "")
+    window = _WINDOW.match(mapping_label)
+    sources = set(_SOURCE.findall(mapping_label))
+    has = (bool(window), "EQTL" in sources, "HIC" in sources, "TOM" in sources)
+    up, down = (int(window.group(1)), int(window.group(2))) if window else (-1, -1)
+    return (sum(has), tuple(not h for h in has), up, down, mapping_label)
 
 
 NBSP = "\u00a0"

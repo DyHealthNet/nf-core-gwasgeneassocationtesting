@@ -36,6 +36,13 @@ Mappings, Gene scores, Compare, Reference genes, Gene lookup, About. Data comes 
 - Mapping labels are tidied on load: the Hi-C flank (`HIC U0D0 `) is dropped unless it varies between runs, and
   nMAGMA's `nMAGMA ... signifgenepairs` is cut to the tissue.
 
+- **Mapping order** everywhere is the Overview's: `labels.order_key(label, degree=True)` = number of sources
+  (the window counts as one), then which (positional, eQTL, Hi-C, TOM), then window up / down numerically, so
+  U0D0, U5D5, U10D10, + eQTL, + Hi-C, + eQTL + Hi-C, + eQTL + Hi-C + TOM. Compare and Mappings follow the sidebar's
+  "Sort by degree" (now on by default; off = the old positional-first-then-alphabetical); Reference comparison
+  and Gene lookup's Z bars always use it. Sources are found with their own regex, since `source_parts` misses a
+  name without a window ("EQTL Liver"). The Overview builds its key from the run columns, the same order.
+
 ## Z vs p
 
 Z is `-norm.ppf(p)` in every method (MAGMA, PascalX, mBAT, baselines), so Z and p carry the same information and
