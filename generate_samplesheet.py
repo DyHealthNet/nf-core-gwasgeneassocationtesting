@@ -66,6 +66,9 @@ tom_pairs = {
 # soft-thresholding power fits)
 USE_PAPER_TOM = True
 
+# eQTL p-value filter (pval_beta); empty = none, as in the paper
+EQTL_PVAL = ""
+
 # Every mapping includes the paper's physical-location annotation: SNPs inside the gene body (0 kb window)
 POS = 0
 
@@ -92,19 +95,19 @@ for gwas_name, label, files, ns in gwas_sets:
         tom = ["", tom_pairs[tissue]] if USE_PAPER_TOM else [tom_tissues[tissue], ""]
 
         # 2. MAGMA + eQTL
-        rows.append([f"{gwas_name}_eQTL_{tissue}", *g, POS, POS, eqtl_file, "0.05", "", "", "", ""])
+        rows.append([f"{gwas_name}_eQTL_{tissue}", *g, POS, POS, eqtl_file, EQTL_PVAL, "", "", "", ""])
 
         # 3. MAGMA + Hi-C
         rows.append([f"{gwas_name}_HiC_{tissue}", *g, POS, POS, "", "", "", hic_file, "", ""])
 
         # 4. MAGMA + Hi-C + eQTL
-        rows.append([f"{gwas_name}_HiC_eQTL_{tissue}", *g, POS, POS, eqtl_file, "0.05", "", hic_file, "", ""])
+        rows.append([f"{gwas_name}_HiC_eQTL_{tissue}", *g, POS, POS, eqtl_file, EQTL_PVAL, "", hic_file, "", ""])
 
         # 5. MAGMA + eQTL + TOM (TOM requires eQTL)
-        rows.append([f"{gwas_name}_TOM_{tissue}", *g, POS, POS, eqtl_file, "0.05", "", "", *tom])
+        rows.append([f"{gwas_name}_TOM_{tissue}", *g, POS, POS, eqtl_file, EQTL_PVAL, "", "", *tom])
 
         # 6. nMAGMA: MAGMA + eQTL + Hi-C + TOM
-        rows.append([f"{gwas_name}_nMAGMA_{tissue}", *g, POS, POS, eqtl_file, "0.05", "", hic_file, *tom])
+        rows.append([f"{gwas_name}_nMAGMA_{tissue}", *g, POS, POS, eqtl_file, EQTL_PVAL, "", hic_file, *tom])
 
 with open("/nfs/home/students/l.sima/code/nf-core-gwasgeneassociationtesting/samplesheet.csv", "w", newline="") as f:
     writer = csv.writer(f)
