@@ -165,6 +165,39 @@ Streamlit drops a widget's key when another page is shown, so the open gene was 
 `_kept_<key>` at the start and end of every run; `filters.restore` puts them back when `gene_q` is missing. When another
 page opens a gene (it sets `gene_q`), only the merge distance is restored and the rest follows the new gene.
 
+## Gene lookup: suggestions
+
+- "Genes worth a look" (`gwasreport/suggest.py`): below the empty search field, in an expander once a gene is
+  shown, for the page's GWAS. Per category one `st.pills` of up to 3 genes, 4 categories side by side
+  (`SUGGEST_COLS`). Only the category is named (the user wanted no numbers), its meaning is the pills' `help`.
+  An inline version (bold label + underlined tertiary buttons in horizontal containers) was tried and rejected:
+  the pill columns read better. A click sets `gene_q`, `lookup_match` (the Matches
+  selectbox, which got a key for this) and the page's GWAS / track method / mapping in the `on_change`
+  callback, i.e. before the widgets exist, then clears the pill so the same gene can be clicked again.
+- Under the gene's coordinates a badge says whether it is in the reference list (green, with the weight when the
+  list has a numeric `weight` column; grey when not). Same list as the suggestions (`_reference`); no badge
+  without a list.
+- Categories, from the scores only (no SNP files), significance = the sidebar rule, baseline methods left out
+  (they re-sum the same SNP p-values): **gained by eQTL / Hi-C / TOM** (one category per source:
+  significant in a mapping with it, not in the same mapping without it, i.e. same positional window and other
+  extension settings, so TOM is judged against eQTL+Hi-C of that tissue; by Z gain; asked for instead of one
+  "gained by an extension"), **tissue-specific** (all significant
+  mappings share one tissue of a source that was also run with another tissue; tokens are the eQTL / Hi-C / TOM
+  setting values, not `tissue_group`, so "eQTL Brain Cortex" and "Hi-C DLPFC" count as different tissues),
+  **methods disagree** (same mapping, significant with one method, not with another; by Z difference). With a
+  reference list: reference gene gained / lost / missed (never significant, closest first) and new candidate
+  (not in the list, significant in ≥ half the runs). Rejected on request: "borrowed signal" (gain from far
+  SNPs) and "robust everywhere".
+- Each gene appears once per GWAS (reference categories are filled first); within a category one gene per
+  mapping before a second, otherwise TOM Liver fills every slot for PGC.
+- The reference categories are shown for every GWAS whenever a list is loaded (the user's choice; an earlier
+  per-GWAS switch, on only for the GWAS the list fits best, was removed). The list is the Reference page's one,
+  else the first `--reference` preset.
+- One GWAS selectbox next to the search (`lookup_gwas`) drives suggestions, Z bars, track plot, heatmap and
+  tables; Gene scores, Compare's Z scatter and Reference pass their GWAS when they open a gene.
+- Cached with `st.cache_data` on root, number of score rows (coding-only), rule, list and `suggest.py` mtime;
+  ~4 s per computation for 105 runs.
+
 ## Compare view
 
 - Filters default to "all", then **Confirm selection** draws the plots (the live count turns from orange to green at
