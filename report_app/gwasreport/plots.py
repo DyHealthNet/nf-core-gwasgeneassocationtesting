@@ -290,11 +290,32 @@ def manhattan(df: pd.DataFrame, threshold=None, label_top=10, highlight=(), titl
     return fig
 
 
+def _qq_band(n, level=0.95, points=200, draws=4000):
+    """Pointwise band of the k-th smallest of n null p-values, which is Beta(k, n-k+1) distributed.
+
+    Sampled with numpy at log-spaced ranks; returns expected, lower, upper
+    as -log10 p, ordered by expected.
+    """
+    k = np.unique(np.geomspace(1, n, min(points, n)).round().astype(int))
+    rng = np.random.default_rng(0)
+    q = np.sort(rng.beta(k[:, None], n - k[:, None] + 1, size=(k.size, draws)), axis=1)
+    lo, hi = q[:, int(draws * (1 - level) / 2)], q[:, int(draws * (1 + level) / 2) - 1]
+    exp = -np.log10((k - 0.5) / n)
+    return exp, -np.log10(hi), -np.log10(lo)
+
+
 def qq(pvals: dict, lambdas: dict, title="QQ plot"):
-    """Gene-level QQ plot; up to MAX_SCATTER_SERIES runs overlaid, in the first (all-pairs safe) slots."""
+    """Gene-level QQ plot with the null diagonal and its 95 % band; runs overlaid if several are given."""
     pal = palette()
     colors = {name: pal.categorical[i] for i, name in enumerate(pvals)}
     fig = go.Figure()
+    n_max = max((p.dropna().size for p in pvals.values()), default=0)
+    if n_max:
+        exp, lo, hi = _qq_band(n_max)
+        fig.add_trace(go.Scatter(x=exp, y=lo, mode="lines", hoverinfo="skip", showlegend=False,
+                                 line=dict(color=pal.muted, dash="dot", width=1)))
+        fig.add_trace(go.Scatter(x=exp, y=hi, mode="lines", hoverinfo="skip", name="95 % null band",
+                                 line=dict(color=pal.muted, dash="dot", width=1)))
     top = 0
     for name, p in pvals.items():
         obs = np.sort(_neglog(p.dropna()))[::-1]

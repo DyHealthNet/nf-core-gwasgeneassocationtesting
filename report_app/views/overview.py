@@ -306,8 +306,8 @@ for ti, (tab, gwas) in enumerate(zip(st.tabs(gwas_list), gwas_list)):
                                   f'{{ background: {shade} !important; color: {_text_on(shade)} !important; }}')
                     if col.button(f"{int(v)}", key=f"ovnum_{ti}_{i}_{j}", type="tertiary", width="stretch",
                                   help=f"Open the {method} run in Gene scores"):
-                        st.session_state["gs_runs"] = sub.loc[(sub["mapping_id"] == m)
-                                                              & (sub["method_label"] == method), "run_id"].tolist()
+                        st.session_state["gs_run"] = sub.loc[(sub["mapping_id"] == m)
+                                                             & (sub["method_label"] == method), "run_id"].iloc[0]
                         st.switch_page("views/gene_scores.py")
         # Fit this tab's grid exactly, so the row hover does not stick out past the last column.
         tab_w = DOTS_W + NAME_W + METHOD_W * len(mat.columns) + 2 * ACT_W + 0.1 * (len(mat.columns) + 3)

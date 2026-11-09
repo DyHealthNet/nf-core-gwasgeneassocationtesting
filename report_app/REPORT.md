@@ -61,6 +61,22 @@ rank genes identically.
   headers wrap instead), lets the name column shrink to `NAME_MIN`, and scrolls sideways (`overflow-x: auto`)
   when even that does not fit.
 
+## Gene scores view
+
+- Shows **one run** (`gs_run`, a run id; the Overview's method-count buttons set it). Multi-run comparison belongs
+  in Compare; the old multi-select only gave tabs plus an overlaid QQ plot, and the locus section silently used the
+  first pick.
+- The QQ plot draws the null diagonal and its pointwise 95 % band: the k-th smallest of n null p-values is
+  Beta(k, n−k+1). The report env has **no scipy**, so `plots._qq_band` samples it with numpy at ~200 log-spaced ranks
+  (fixed seed). There is no overlaid QQ plot in Compare (decided against).
+- No locus plots here. "Loci of the top genes" (the old `locus_section` plot of the N lowest-p genes, in
+  expanders) was removed: it duplicated Gene lookup's track plot one click away, but kept only the gene's
+  chromosome and at most 12 panels (so TOM/Hi-C SNPs elsewhere were missing, cf. HAPLN4), repeated one LD region
+  for neighbouring top genes, and read N genes' SNPs on every rerun (expander bodies run while collapsed;
+  `Bundle.gene_snps` keeps only the last gene). `plots.locus` and `locus.limit_blocks` went with it.
+- AppTest: set the run with `at.selectbox[0].set_value(run_id)`, not `select_index` (that passes the formatted
+  label back through `format_func` and raises KeyError).
+
 ## Compare view
 
 - Filters default to "all", then **Confirm selection** draws the plots (the live count turns from orange to green at
