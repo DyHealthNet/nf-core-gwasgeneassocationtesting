@@ -92,6 +92,13 @@ rank genes identically.
   plot (grid label + legend + full-name tooltips, `naming()` in `views/mappings.py`; colours are fixed over all
   filtered mappings, grid columns and legend only list what a plot uses). With colours off: the coloured full names.
   The Jaccard heatmaps are square up to 40 mappings, capped at 760 px plot side (`heatmap(max_side=)`).
+- The SNP overlap heatmap can exclude mapped gene bodies when `gene_snps.parquet` is available. It retains a SNP
+  if it lies outside at least one gene it maps to (including a gene on another chromosome), then compares unique
+  SNPs per mapping. Pairs with missing coordinates are excluded and counted. It streams the potentially large
+  parquet file and caches the matrix per bundle and mapping selection; the first calculation can take time.
+- A separate gene–SNP pair Jaccard heatmap compares assignments, with the same optional exclusion of gene bodies.
+  It also requires `gene_snps.parquet`. Overlap tabs rerun on selection and only calculate the active heatmap, so
+  a large pair file is not scanned just by visiting Mappings.
 - Tabs use `key="cmp_tab", on_change="rerun"` so a click on a Similarity cell can switch to the Z scatter tab
   (`_cmp_goto`, set before the tabs and axis selectors exist).
 

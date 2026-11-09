@@ -9,6 +9,7 @@ from gwasreport.data import _fmt
 from gwasreport.filters import cascade, multicheck
 from gwasreport.labels import (mapping_grid, order_key, style_mapping, variant_colours,
                                visualisation_toggles)
+from gwasreport.mapping_overlap import mapping_pair_jaccard
 from gwasreport.stats import intersections
 from gwasreport.theme import MAX_CATEGORICAL
 
@@ -102,9 +103,46 @@ titles = {
                      "Genes two mappings share ÷ genes in either of them. 1 = same genes, 0 = none in common."),
     "snp_jaccard": ("SNP overlap (Jaccard)",
                     "SNPs two mappings share ÷ SNPs in either of them. 1 = same SNPs, 0 = none in common."),
+    "pair_jaccard": ("Gene–SNP pair overlap (Jaccard)",
+                     "Gene–SNP pairs two mappings share ÷ pairs in either of them. "
+                     "The same SNP mapped to different genes counts as different pairs."),
 }
-for col, (metric, (title, blurb)) in zip(st.tabs([t for t, _ in titles.values()]), titles.items()):
-    mat = ov.pivot(index="mapping_a", columns="mapping_b", values=metric).reindex(index=ids, columns=ids)
+
+
+@st.cache_data(show_spinner="Calculating SNP overlap outside gene bodies…", max_entries=4)
+def pair_overlap(_bundle, bundle_path, mapping_ids, snp_mtime, gene_mtime, exclude_body, pairs):
+    return mapping_pair_jaccard(_bundle.root / "gene_snps.parquet", _bundle.genes, mapping_ids,
+                                exclude_body=exclude_body, pairs=pairs)
+
+
+for col, (metric, (title, blurb)) in zip(
+        st.tabs([t for t, _ in titles.values()], key="map_overlap_tab", on_change="rerun"), titles.items()):
+    if not col.open:
+        continue
+    exclude_body = False
+    if metric in ("snp_jaccard", "pair_jaccard"):
+        exclude_body = col.toggle("Exclude mapped gene bodies", key=f"map_{metric}_exclude_body",
+                                  disabled=not bundle.has_snp_lists,
+                                  help="Exclude pairs where the SNP lies inside its mapped gene.")
+        if not bundle.has_snp_lists:
+            col.caption("This calculation requires a report built with --report_snp_lists.")
+            if metric == "pair_jaccard":
+                continue
+    if exclude_body or metric == "pair_jaccard":
+        snp_path = bundle.root / "gene_snps.parquet"
+        gene_path = bundle.root / "genes.parquet"
+        mat, unknown = pair_overlap(bundle, str(bundle.root), tuple(ids), snp_path.stat().st_mtime,
+                                    gene_path.stat().st_mtime if gene_path.exists() else None,
+                                    exclude_body, metric == "pair_jaccard")
+        if exclude_body:
+            title = ("Gene–SNP pair" if metric == "pair_jaccard" else "SNP") + " overlap outside mapped gene bodies (Jaccard)"
+            blurb = (("Gene–SNP pairs where the SNP is outside its mapped gene body." if metric == "pair_jaccard"
+                      else "Unique SNPs outside the body of at least one gene they map to.")
+                     + " Pairs without usable SNP or gene coordinates are excluded.")
+        if unknown:
+            col.caption(f"{unknown:,} gene–SNP pairs had missing or invalid coordinates and were excluded.")
+    else:
+        mat = ov.pivot(index="mapping_a", columns="mapping_b", values=metric).reindex(index=ids, columns=ids)
     mat.index = [names_of[i] for i in mat.index]
     mat.columns = [names_of[i] for i in mat.columns]
     col.caption(blurb)
