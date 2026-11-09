@@ -149,9 +149,9 @@ goto = st.session_state.pop("_cmp_goto", None)
 if goto:
     st.session_state["cmp_zx"], st.session_state["cmp_zy"] = goto
     st.session_state["cmp_tab"] = "Z scatter"
-tab_upset, tab_sim, tab_zdist, tab_scatter, tab_topk, tab_cov, tab_table = st.tabs(
-    ["Overlap (UpSet)", "Similarity", "Z distributions", "Z scatter", "Top-k agreement",
-     "Coverage", "Gene table (p-values)"], key="cmp_tab", on_change="rerun")
+tab_table, tab_upset, tab_sim, tab_zdist, tab_scatter, tab_topk, tab_cov = st.tabs(
+    ["Gene table (p-values)", "Overlap (UpSet)", "Similarity", "Z distributions", "Z scatter",
+     "Top-k agreement", "Coverage"], key="cmp_tab", on_change="rerun")
 
 
 SOURCE_SHORT = {"EQTL": "eQTL", "HIC": "Hi-C", "TOM": "TOM"}
@@ -225,8 +225,21 @@ def gene_table(table, key):
                          selection_mode="single-cell", column_config=p_columns(flat))
     for row, col in event.selection.cells:
         if col in ("symbol", "gene"):
-            st.session_state["gene_q"] = flat.iloc[row]["gene"]
-            st.switch_page("views/gene_lookup.py")
+            open_gene(flat.iloc[row]["gene"])
+
+
+def open_gene(gene):
+    """Gene lookup on `gene` in the first run of the table (column order) that scored it."""
+    st.session_state["gene_q"] = gene
+    st.session_state["lookup_match"] = gene
+    for run in runs["run_id"]:
+        if pd.notna(bundle.run_scores(run)["p"].get(gene)):
+            r = runs.loc[runs["run_id"] == run].iloc[0]
+            st.session_state["lookup_gwas"] = r["gwas"]
+            st.session_state["lookup_track_method"] = r["method_label"]
+            st.session_state["lookup_track_mapping"] = str(r["mapping_id"])
+            break
+    st.switch_page("views/gene_lookup.py")
 
 
 def gene_frame(genes):
@@ -279,6 +292,7 @@ def z_scatter_section(a, b, key):
     points = event.selection.points if event and event.selection else []
     if points and points[0].get("customdata") is not None:
         st.session_state["gene_q"] = points[0]["customdata"][1]
+        st.session_state["lookup_gwas"] = bundle.runs.loc[bundle.runs["run_id"] == run_a, "gwas"].iloc[0]
         st.switch_page("views/gene_lookup.py")
 
 

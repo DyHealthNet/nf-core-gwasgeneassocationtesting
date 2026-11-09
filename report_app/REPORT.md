@@ -222,6 +222,9 @@ page opens a gene (it sets `gene_q`), only the merge distance is restored and th
   a large pair file is not scanned just by visiting Mappings.
 - Tabs use `key="cmp_tab", on_change="rerun"` so a click on a Similarity cell can switch to the Z scatter tab
   (`_cmp_goto`, set before the tabs and axis selectors exist).
+- The gene table is the first tab (opened by default). A click on a gene opens Gene lookup in the table's first run
+  (column order) that scored the gene (`open_gene`: `lookup_gwas`, `lookup_track_method`, `lookup_track_mapping`),
+  so filtering to MAGMA does not open the gene under PascalX.
 
 ## Reference comparison view
 
