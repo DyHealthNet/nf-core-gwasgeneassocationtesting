@@ -43,6 +43,7 @@ atrial_fibrillation,/data/afib.tbl,1030836,10000,10000,/data/Brain.signif_varian
 | `eqtl_pval_thresh` / `eqtl_tss_thresh` | no | Optional eQTL filters (p-value, distance to TSS). |
 | `hic_path` | no | Enables **Hi-C** mapping: `.bedpe` of chromatin interactions. |
 | `hic_max_interaction_distance`, `min_hic_score`, `hic_promoter_upstream`, `hic_promoter_downstream`, `hic_resolution` | no | Optional Hi-C parameters. |
+| `hic_anchor` | no | Gene regions the other Hi-C anchor must overlap to link a SNP to a gene: `promoter` (default, 2 kb upstream of each TSS), `exon`, or `both` (as in H-MAGMA). Empty rows use `--hic_anchor` (default `promoter`), so the column is only needed to mix anchor types: rows that differ only here are separate mappings, so one run can compare them; see `assets/samplesheet_hic_anchor.csv`. Names tag the anchor (`Liver+exon`, `Liver exon-only`) only when it differs between runs. |
 | `tom_expression_file` | no | Enables the **TOM / nMAGMA co-expression** mapping: a genes × samples expression matrix of the tissue, with all genes (the pipeline keeps the top 20% most variable genes itself). Requires `eqtl_tissue_file` on the same row. |
 | `tom_pairs_file` | no | Ready-made co-expression network instead of `tom_expression_file`: a gene-pair list (`gene1_name`, `gene2_name`, `tom_val`), e.g. nMAGMA's published `*_signifgenepairs.txt`. The TOM calculation is skipped and the pairs are used as given. |
 | `tom_threshold` | no | Minimum topological overlap for a co-expressed pair (default `--tom_threshold`, 0.15). |

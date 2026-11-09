@@ -37,6 +37,7 @@ def parse_args():
     p.add_argument("--max-interaction-distance", default=None)
     p.add_argument("--promoter-upstream", default=None)
     p.add_argument("--promoter-downstream", default=None)
+    p.add_argument("--anchor", default=None, help="promoter (default), exon or both")
     p.add_argument("--hic-resolution", default=None)
     return p.parse_args()
 
@@ -69,6 +70,8 @@ def build_hic_mapping_cmd(args, chunk_file: str, chunk_pkl: str) -> list:
         cmd += ["--promoter-downstream", args.promoter_downstream]
     if args.hic_resolution:
         cmd += ["--hic-resolution", args.hic_resolution]
+    if args.anchor:
+        cmd += ["--anchor", args.anchor]
     return cmd
 
 

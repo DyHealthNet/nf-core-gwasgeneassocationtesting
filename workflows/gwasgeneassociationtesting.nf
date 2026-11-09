@@ -111,7 +111,7 @@ workflow GWASGENEASSOCIATIONTESTING {
         def hic_id   = "SKIP_HIC"
         def hic_file = []
         def hic_base = "SKIP_HIC"
-        def h_dist = ""; def h_score = ""; def h_up = ""; def h_down = ""; def h_res = ""
+        def h_dist = ""; def h_score = ""; def h_up = ""; def h_down = ""; def h_res = ""; def h_anchor = ""
         if (has_hic_file) {
             hic_file = file(row.hic_path, checkIfExists: true)
             hic_base = hic_file.baseName
@@ -120,7 +120,10 @@ workflow GWASGENEASSOCIATIONTESTING {
             h_up    = row.hic_promoter_upstream?.toString()?.trim()        ?: ""
             h_down  = row.hic_promoter_downstream?.toString()?.trim()      ?: ""
             h_res   = row.hic_resolution?.toString()?.trim()               ?: ""
-            def hic_sig = [hic_file.baseName, h_dist, h_score, h_up, h_down, h_res].findAll { it }.join('_')
+            h_anchor = row.hic_anchor?.toString()?.trim()?.toLowerCase()    ?:
+                       params.hic_anchor?.toString()?.trim()?.toLowerCase() ?: ""
+            if (h_anchor == "promoter") h_anchor = ""
+            def hic_sig = [hic_file.baseName, h_dist, h_score, h_up, h_down, h_res, h_anchor].findAll { it }.join('_')
             hic_id = "hic_${hic_sig.md5().substring(0, 6)}"
         }
 
@@ -175,7 +178,8 @@ workflow GWASGENEASSOCIATIONTESTING {
             gwas_keys:      gwas_keys,
             meta_pos:       [ id: pos_id, up: has_pos ? pos_window_up : '0', down: has_pos ? pos_window_down : '0' ],
             meta_eqtl:      [ id: eqtl_id, tissue: eqtl_base, pval: pval, tss: tss ],
-            meta_hic:       [ id: hic_id, hic: hic_base, dist: h_dist, score: h_score, up: h_up, down: h_down, res: h_res ],
+            meta_hic:       [ id: hic_id, hic: hic_base, dist: h_dist, score: h_score, up: h_up, down: h_down, res: h_res ] +
+                            (h_anchor ? [ anchor: h_anchor ] : [:]),
             meta_tom:       [ id: tom_id, expr: tom_base, threshold: tom_thresh, beta: tom_beta, given: tom_given ],
             meta_tom_map:   (tommap_id == "SKIP_TOM"
                               ? [ id: "SKIP_TOM", tom_id: "SKIP_TOM", eqtl_id: "SKIP_TOM" ]
@@ -188,7 +192,8 @@ workflow GWASGENEASSOCIATIONTESTING {
                               eqtl_id: eqtl_id, eqtl_tissue: eqtl_base, eqtl_pval: pval, eqtl_tss: tss,
                               hic_id: hic_id, hic_file: hic_base, hic_dist: h_dist, hic_score: h_score,
                               hic_up: h_up, hic_down: h_down, hic_res: h_res,
-                              tom_id: tommap_id, tom_expr: tom_base, tom_threshold: tom_thresh, tom_beta: tom_beta ],
+                              tom_id: tommap_id, tom_expr: tom_base, tom_threshold: tom_thresh, tom_beta: tom_beta ] +
+                            (h_anchor ? [ hic_anchor: h_anchor ] : [:]),
             gwas_files: gwas_files,
             gwas_name: gwas_name,
             eqtl_file: eqtl_file,
@@ -235,10 +240,10 @@ workflow GWASGENEASSOCIATIONTESTING {
 
     ch_hic_mapping_params
         .filter { meta, f -> meta.id != "SKIP_HIC" }
-        .map { meta, f -> "${meta.id},${meta.hic},${meta.dist},${meta.score},${meta.up},${meta.down},${meta.res},${f.name}" }
+        .map { meta, f -> "${meta.id},${meta.hic},${meta.dist},${meta.score},${meta.up},${meta.down},${meta.res},${meta.anchor ?: 'promoter'},${f.name}" }
         .collectFile(name: 'hic_mapping_manifest.csv', storeDir: "${params.outdir}/hic",
                      newLine: true, sort: true,
-                     seed: "id,hic_file,hic_max_interaction_distance,min_hic_score,hic_promoter_upstream,hic_promoter_downstream,hic_resolution,original_hic_file")
+                     seed: "id,hic_file,hic_max_interaction_distance,min_hic_score,hic_promoter_upstream,hic_promoter_downstream,hic_resolution,hic_anchor,original_hic_file")
 
     ch_tom_params
         .filter { meta, f -> meta.id != "SKIP_TOM" }
@@ -722,7 +727,7 @@ def buildMagmaManifest(rows) {
     def headers = ["id", "trait_id", "gwas", "num_samples", "mapping_id",
                    "pos_up", "pos_down",
                    "eqtl_tissue", "eqtl_pval", "eqtl_tss",
-                   "hic_file", "hic_dist", "hic_score", "hic_up", "hic_down", "hic_res",
+                   "hic_file", "hic_dist", "hic_score", "hic_up", "hic_down", "hic_res", "hic_anchor",
                    "tom_expr", "tom_threshold", "tom_beta"]
     def active = headers.findAll { h -> rows.any { r -> isValidManifestValue(r[h]) } }
     // Rows arrive in channel-emission order, which varies between runs. Sorting

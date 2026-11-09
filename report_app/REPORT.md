@@ -29,6 +29,10 @@ Mappings, Gene scores, Compare, Reference genes, Gene lookup, About. Data comes 
   more: eQTL tissue and Hi-C tissue are separate because they change together per set, never one at a time.
 - `n/a` is not offered as a filter choice: runs without that source pass every filter of it, and a filter with no
   value left is hidden (`filters.cascade_multi`).
+- The Hi-C anchor type is tagged in the names (`HIC U0D0 Liver+exon` = promoter + exon, `... exon-only`) only when it
+  differs between runs: `build_report_data.py` builds the labels without it otherwise (`drop_uniform_hic_anchor`), the
+  `hic_anchor` column stays for the filters. Mixing anchors with many tissues runs past the 8 categorical colours of
+  the grid labels' Hi-C tag (colours repeat), so filter to ≤ 8 Hi-C settings or switch the part colours off.
 - Mapping labels are tidied on load: the Hi-C flank (`HIC U0D0 `) is dropped unless it varies between runs, and
   nMAGMA's `nMAGMA ... signifgenepairs` is cut to the tissue.
 

@@ -3,6 +3,7 @@ from .utils import (
     write_yaml,
     map_gene_symbols,
     merge_manifest_metadata,
+    hic_anchor_tag,
 )
 
 
@@ -11,4 +12,5 @@ __all__ = [
     "write_yaml",
     "map_gene_symbols",
     "merge_manifest_metadata",
+    "hic_anchor_tag",
 ]

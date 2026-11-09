@@ -297,21 +297,9 @@ def _parse_attribute(attr_field: str, key: str) -> str | None:
     return m.group(1) if m else None
 
 
-def gtf_to_promoters(
-    gtf_path: Path,
-    promoter_upstream: int = 2000,
-    promoter_downstream: int = 0,
-    include_pseudogenes: bool = False,
-) -> pd.DataFrame:
+def read_coding_gtf(gtf_path: Path, include_pseudogenes: bool = False) -> pd.DataFrame:
     """
-    Parse a GTF and return transcript-level promoters.
-
-    Output columns:
-        ["Chromosome", "Start", "End", "gene_id"]
-
-    Coordinates:
-        Start = 0-based
-        End   = 1-based inclusive (BED compatible)
+    Parse a GTF and keep the rows of genes with an allowed biotype.
 
     Biotypes:
         - protein_coding (always included)
@@ -353,13 +341,33 @@ def gtf_to_promoters(
     if genes.empty:
         raise ValueError("No genes found with requested biotypes")
 
-    valid_gene_ids = set(genes["gene_id"])
+    return gtf[gtf["gene_id"].isin(set(genes["gene_id"]))]
+
+
+def gtf_to_promoters(
+    gtf_path: Path,
+    promoter_upstream: int = 2000,
+    promoter_downstream: int = 0,
+    include_pseudogenes: bool = False,
+    gtf: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """
+    Parse a GTF and return transcript-level promoters.
+
+    Output columns:
+        ["Chromosome", "Start", "End", "gene_id"]
+
+    Coordinates:
+        Start = 0-based
+        End   = 1-based inclusive (BED compatible)
+
+    `gtf`: an already parsed read_coding_gtf() result.
+    """
+    if gtf is None:
+        gtf = read_coding_gtf(gtf_path, include_pseudogenes)
 
     # Select transcripts belonging to those genes
-    transcripts = gtf[
-        (gtf["feature"] == "transcript") &
-        (gtf["gene_id"].isin(valid_gene_ids))
-    ].copy()
+    transcripts = gtf[gtf["feature"] == "transcript"].copy()
 
     if transcripts.empty:
         raise ValueError("No transcript features found after filtering")
@@ -408,6 +416,57 @@ def gtf_to_promoters(
     promoters_df = remove_mhc(promoters_df)"""
 
     return promoters_df
+
+
+def gtf_to_exons(
+    gtf_path: Path,
+    include_pseudogenes: bool = False,
+    gtf: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """
+    Parse a GTF and return the exons of the same genes gtf_to_promoters uses.
+
+    H-MAGMA links a SNP to a gene when the other Hi-C anchor overlaps the
+    gene's promoter or one of its exons (Sey et al. 2020, Methods).
+
+    Output columns and coordinates as in gtf_to_promoters.
+    """
+    if gtf is None:
+        gtf = read_coding_gtf(gtf_path, include_pseudogenes)
+
+    exons = gtf[gtf["feature"] == "exon"]
+    if exons.empty:
+        raise ValueError("No exon features found after filtering")
+
+    exons_df = pd.DataFrame({
+        "Chromosome": exons["chr"].map(ensure_chr),
+        "Start": exons["start"].astype(int) - 1,
+        "End": exons["end"].astype(int),
+        "gene_id": exons["gene_id"],
+    })
+    return exons_df.drop_duplicates().reset_index(drop=True)
+
+
+HIC_ANCHORS = ("promoter", "exon", "both")
+
+
+def gtf_to_anchors(
+    gtf_path: Path,
+    anchor: str = "promoter",
+    promoter_upstream: int = 2000,
+    promoter_downstream: int = 0,
+    include_pseudogenes: bool = False,
+) -> pd.DataFrame:
+    """Gene regions a Hi-C anchor must overlap: promoters, exons, or both."""
+    if anchor not in HIC_ANCHORS:
+        raise ValueError(f"anchor must be one of {HIC_ANCHORS}, got '{anchor}'")
+    gtf = read_coding_gtf(gtf_path, include_pseudogenes)
+    parts = []
+    if anchor in ("promoter", "both"):
+        parts.append(gtf_to_promoters(gtf_path, promoter_upstream, promoter_downstream, gtf=gtf))
+    if anchor in ("exon", "both"):
+        parts.append(gtf_to_exons(gtf_path, gtf=gtf))
+    return pd.concat(parts, ignore_index=True).drop_duplicates().reset_index(drop=True)
 
 
 

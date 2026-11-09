@@ -39,6 +39,7 @@ PARAM_DIMS = {
     "hic_up": "Hi-C promoter upstream",
     "hic_down": "Hi-C promoter downstream",
     "hic_res": "Hi-C resolution",
+    "hic_anchor": "Hi-C anchor",
     "tom_expr": "TOM data",
     "tom_threshold": "TOM threshold",
     "tom_beta": "TOM beta",

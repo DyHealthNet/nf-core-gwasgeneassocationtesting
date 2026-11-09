@@ -239,6 +239,13 @@
                     "fa_icon": "fas fa-list-ol",
                     "hidden": true
                 },
+                "hic_anchor": {
+                    "type": "string",
+                    "default": "promoter",
+                    "enum": ["promoter", "exon", "both"],
+                    "description": "Gene regions the other Hi-C anchor must overlap to link a SNP to a gene: promoter (2 kb upstream of each TSS), exon, or both (as in H-MAGMA). A samplesheet row's 'hic_anchor' column overrides this.",
+                    "fa_icon": "fas fa-anchor"
+                },
                 "tom_threshold": {
                     "type": "number",
                     "default": 0.15,

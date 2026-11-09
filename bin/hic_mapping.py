@@ -17,8 +17,8 @@ Note: This script uses `pandas` and `pyranges` for interval arithmetic.
 #from __future__ import annotations
 import argparse
 from pathlib import Path
-from hic_utils import (from_coding_genes_txt_get_genes_and_promoters, read_SNP_bim, gtf_to_promoters, generate_annotation, read_hic,
-                        map_hic_to_genes_and_snps, build_snp_points, build_promoter_trees)
+from hic_utils import (from_coding_genes_txt_get_genes_and_promoters, read_SNP_bim, gtf_to_anchors, generate_annotation, read_hic,
+                        map_hic_to_genes_and_snps, build_snp_points, build_promoter_trees, HIC_ANCHORS)
 
 
 def main(coding_genes_path: str = None, 
@@ -31,19 +31,22 @@ def main(coding_genes_path: str = None,
      hic_resolution: int = None, 
      output_path: str = None, 
      max_interaction_distance: int = None, 
-     min_hic_score: int = None):
+     min_hic_score: int = None,
+     anchor: str = "promoter"):
     
     print("Starting H-MAGMA annotation generation...", flush=True)
     
-    # 1) Read promoters
+    # 1) Read anchor regions (promoters, exons or both)
     if str(coding_genes_path).endswith(".gtf"):
-        promoter_df = gtf_to_promoters(coding_genes_path, promoter_upstream, promoter_downstream, include_pseudogenes=False)
+        promoter_df = gtf_to_anchors(coding_genes_path, anchor, promoter_upstream, promoter_downstream, include_pseudogenes=False)
     else:
+        if anchor != "promoter":
+            raise ValueError("Exon anchors need a GTF (--coding-genes-path *.gtf); a coding genes TXT has no exons")
         promoter_df = from_coding_genes_txt_get_genes_and_promoters(coding_genes_path, 
                                                                     coding_genes_column_indexes,
                                                                     promoter_upstream,
                                                                     promoter_downstream)
-    print(f"Read {len(promoter_df)} promoters", flush=True)
+    print(f"Read {len(promoter_df)} {anchor} anchor regions", flush=True)
     promoter_trees = build_promoter_trees(promoter_df)
     print("Built promoter interval trees", flush=True)
     
@@ -127,6 +130,12 @@ def parse_args():
         type=int,
         default=0,
         help="Bases downstream of TSS to define promoter"
+    )
+    parser.add_argument(
+        "--anchor",
+        choices=HIC_ANCHORS,
+        default="promoter",
+        help="Gene regions the Hi-C anchor must overlap: promoter, exon or both (H-MAGMA uses both)"
     )
 
     # ------------------------
@@ -238,4 +247,5 @@ if __name__ == "__main__":
         max_interaction_distance=args.max_interaction_distance,
         min_hic_score=args.min_hic_score,
         hic_resolution=args.hic_resolution,
+        anchor=args.anchor,
     )

@@ -20,13 +20,13 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import yaml
 
-from utils.utils import build_strategy_name, split_tool_id, tool_label
+from utils.utils import build_strategy_name, drop_uniform_hic_anchor, split_tool_id, tool_label
 
 SCHEMA_VERSION = 1
 MAPPING_PARAM_COLS = [
     "pos_up", "pos_down",
     "eqtl_tissue", "eqtl_pval", "eqtl_tss",
-    "hic_file", "hic_dist", "hic_score", "hic_up", "hic_down", "hic_res",
+    "hic_file", "hic_dist", "hic_score", "hic_up", "hic_down", "hic_res", "hic_anchor",
     "tom_expr", "tom_threshold", "tom_beta",
 ]
 
@@ -137,6 +137,7 @@ def load_manifest(path, samplesheet, tissue_map):
     for col in MAPPING_PARAM_COLS:
         if col not in man:
             man[col] = np.nan
+    man["hic_anchor"] = man["hic_anchor"].where(man["hic_file"].isna() | man["hic_anchor"].notna(), "promoter")
     man["analysis_hash"] = man["id"].str.split("_", n=1).str[1]
 
     if "gwas" not in man:
@@ -147,7 +148,7 @@ def load_manifest(path, samplesheet, tissue_map):
             man["gwas"] = man["trait_id"]
 
     man["mapping_type"] = man.apply(mapping_type, axis=1)
-    man["mapping_label"] = man.apply(lambda r: build_strategy_name(r.to_dict()), axis=1)
+    man["mapping_label"] = drop_uniform_hic_anchor(man).apply(lambda r: build_strategy_name(r.to_dict()), axis=1)
     man["tissue"] = man.apply(tissue_of, axis=1)
     # eQTL + Hi-C rows name one tissue twice (Brain_Cortex / Dorsolateral_Prefrontal_Cortex);
     # dedupe the groups so they compare with single-source rows of the same group.

@@ -90,6 +90,12 @@
                 "minimum": 1,
                 "errorMessage": "hic_resolution must be a positive integer"
             },
+            "hic_anchor": {
+                "type": "string",
+                "enum": ["promoter", "exon", "both"],
+                "errorMessage": "hic_anchor must be one of: promoter, exon, both",
+                "description": "Gene regions the other Hi-C anchor must overlap to link a SNP to a gene: promoter (default, 2 kb upstream of each TSS), exon, or both (as in H-MAGMA)."
+            },
             "tom_expression_file": {
                 "type": "string",
                 "errorMessage": "tom_expression_file must be a string (path to a genes x samples expression matrix)"

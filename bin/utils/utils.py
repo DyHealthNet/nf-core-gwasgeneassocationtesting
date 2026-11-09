@@ -47,6 +47,24 @@ def split_tool_id(name: str):
     return None, name
 
 
+def hic_anchor_tag(metadata: Dict) -> str:
+    """Name suffix for the Hi-C anchor type: '' for promoter (the default), '+exon' or ' exon-only'."""
+    anchor = metadata.get('hic_anchor')
+    if pd.isna(anchor) or str(anchor) in ('', 'promoter'):
+        return ''
+    return '+exon' if str(anchor) == 'both' else f' {anchor}-only'
+
+
+def drop_uniform_hic_anchor(manifest_df: pd.DataFrame) -> pd.DataFrame:
+    """Without the 'hic_anchor' column when every Hi-C run uses the same anchor type."""
+    if 'hic_anchor' not in manifest_df or 'hic_file' not in manifest_df:
+        return manifest_df
+    hic = manifest_df['hic_file'].notna()
+    if manifest_df.loc[hic, 'hic_anchor'].fillna('promoter').nunique() <= 1:
+        return manifest_df.drop(columns='hic_anchor')
+    return manifest_df
+
+
 def build_strategy_name(metadata: Dict) -> str:
     """Build a human-readable mapping-strategy label from manifest metadata.
 
@@ -67,7 +85,7 @@ def build_strategy_name(metadata: Dict) -> str:
         hic_up = int(hic_up / 1000) if pd.notna(hic_up) else 0
         hic_down = int(hic_down / 1000) if pd.notna(hic_down) else 0
         clean = str(hic_file).replace('_hic', '').replace('hic_', '')
-        parts.append(f"HIC_U{hic_up}D{hic_down}_{clean}")
+        parts.append(f"HIC_U{hic_up}D{hic_down}_{clean}{hic_anchor_tag(metadata)}")
     tom_expr = metadata.get('tom_expr')
     if pd.notna(tom_expr):
         parts.append(f"TOM_{tom_expr}")
@@ -142,7 +160,7 @@ def merge_manifest_metadata(data: Dict[str, pd.DataFrame], manifest_path: Path, 
     label: for ``'by_mapping'`` reports (mapping fixed, tools compared) the label
     is the tool name; otherwise it is the mapping-strategy label.
     """
-    manifest_df = pd.read_csv(manifest_path)
+    manifest_df = drop_uniform_hic_anchor(pd.read_csv(manifest_path))
     manifest_df['__hash'] = manifest_df['id'].astype(str).apply(lambda v: split_tool_id(v)[1]) \
         if 'id' in manifest_df.columns else None
 

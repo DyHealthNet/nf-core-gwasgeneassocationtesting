@@ -24,9 +24,9 @@ import os
 import glob
 
 try:
-    from .utils import string_replace_multiple, write_yaml, map_gene_symbols, merge_manifest_metadata
+    from .utils import string_replace_multiple, write_yaml, map_gene_symbols, merge_manifest_metadata, hic_anchor_tag
 except ImportError:
-    from utils import string_replace_multiple, write_yaml, map_gene_symbols, merge_manifest_metadata
+    from utils import string_replace_multiple, write_yaml, map_gene_symbols, merge_manifest_metadata, hic_anchor_tag
 
 
 # Report context, set once from CLI args in __main__. Each report is a single
@@ -451,7 +451,7 @@ def create_zstat_comparison_scatterplot_tabs(samples_data: Dict[str, Dict], orde
         if pd.notna(metadata.get('hic_file')):
             h_up = int(metadata.get('hic_up', 0)/1000) if pd.notna(metadata.get('hic_up')) else 0
             h_down = int(metadata.get('hic_down', 0)/1000) if pd.notna(metadata.get('hic_down')) else 0
-            hic_name = metadata['hic_file'].replace('_hic', '')
+            hic_name = metadata['hic_file'].replace('_hic', '') + hic_anchor_tag(metadata)
             strategy_parts.append(f"HIC U{h_up}D{h_down} {hic_name}")
             
         base_name = " + ".join(strategy_parts) if strategy_parts else "Positional Mapping"
@@ -594,7 +594,7 @@ def create_pvalue_scatterplot_max_selected(samples_data: Dict[str, Dict], order:
         if pd.notna(metadata.get('hic_file')):
             h_up = int(metadata.get('hic_up', 0)/1000) if pd.notna(metadata.get('hic_up')) else 0
             h_down = int(metadata.get('hic_down', 0)/1000) if pd.notna(metadata.get('hic_down')) else 0
-            hic_name = metadata['hic_file'].replace('_hic', '')
+            hic_name = metadata['hic_file'].replace('_hic', '') + hic_anchor_tag(metadata)
             strategy_parts.append(f"HIC U{h_up}D{h_down} {hic_name}")
 
         base_name = " + ".join(strategy_parts) if strategy_parts else "Positional Mapping"

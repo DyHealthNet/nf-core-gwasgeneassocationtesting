@@ -103,6 +103,7 @@ atrial_fibrillation,/data/afib.tbl,1030836,10000,10000,/data/Brain.signif_varian
 | `eqtl_pval_thresh` / `eqtl_tss_thresh` | no | | Optional eQTL filters (p-value, distance to TSS) |
 | `hic_path` | no | **Hi-C** | `.bedpe` of chromatin interactions (H-MAGMA style) |
 | `hic_max_interaction_distance`, `min_hic_score`, `hic_promoter_upstream`, `hic_promoter_downstream`, `hic_resolution` | no | | Optional Hi-C parameters |
+| `hic_anchor` | no | `--hic_anchor` (`promoter`) | Gene regions the other Hi-C anchor must overlap: `promoter`, `exon` or `both` (H-MAGMA uses `both`). Set it for all rows with `--hic_anchor`; the column overrides it per row. `assets/samplesheet_hic_anchor.csv` compares all three. |
 | `tom_expression_file` | no | **TOM / co-expression** | Genes × samples expression matrix. **Requires `eqtl_tissue_file` on the same row** |
 | `tom_threshold` | no | | Minimum topological overlap for a co-expressed pair (default 0.15) |
 | `tom_beta` | no | | WGCNA soft-thresholding power; chosen automatically when empty |

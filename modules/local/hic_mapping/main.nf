@@ -21,6 +21,7 @@ process HIC_MAPPING {
     def promoter_upstream_arg    = meta.up                  ? "--promoter-upstream ${meta.up}"                         : ""
     def promoter_downstream_arg  = meta.down                ? "--promoter-downstream ${meta.down}"                     : ""
     def resolution_arg           = meta.res                 ? "--hic-resolution ${meta.res}"                           : ""
+    def anchor_arg               = meta.anchor              ? "--anchor ${meta.anchor}"                                : ""
     """
     hic_chunk_runner.py \\
         --hic-path "${hic_path}" \\
@@ -38,7 +39,8 @@ process HIC_MAPPING {
         ${max_interaction_dist_arg} \\
         ${promoter_upstream_arg} \\
         ${promoter_downstream_arg} \\
-        ${resolution_arg}
+        ${resolution_arg} \\
+        ${anchor_arg}
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":
