@@ -225,6 +225,10 @@ page opens a gene (it sets `gene_q`), only the merge distance is restored and th
 - The gene table is the first tab (opened by default). A click on a gene opens Gene lookup in the table's first run
   (column order) that scored the gene (`open_gene`: `lookup_gwas`, `lookup_track_method`, `lookup_track_mapping`),
   so filtering to MAGMA does not open the gene under PascalX.
+- With exactly **two** confirmed runs the gene tables get a `ΔZ` column (Z of the second run minus the first, in
+  column order; empty when one did not score the gene) and the main table is sorted by |ΔZ|. On Z, not p: p near 0
+  has no usable scale. The main table still lists only genes significant in at least one run (or the search hits).
+  Baseline methods floor p at 1e-300 (Z ≈ 37), so their top ΔZ values are saturation, not effect size.
 
 ## Reference comparison view
 

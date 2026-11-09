@@ -209,6 +209,11 @@ def p_columns(table):
     for c in table.columns:
         if c in full:
             config[c] = st.column_config.NumberColumn(format="%.2e", width=_px(len(c)), help=full[c])
+        elif c == DIFF:
+            config[c] = st.column_config.NumberColumn(
+                format="%+.2f", width=_px(8),
+                help=f"Z in {clean[diff_pair[1]]} minus Z in {clean[diff_pair[0]]}: positive = stronger in "
+                     "the second run. Empty when a run did not score the gene.")
         else:
             cells = table[c].astype(str).str.len().max() if len(table) else 0
             config[c] = st.column_config.Column(width=_px(max(len(c), cells)))
@@ -242,6 +247,12 @@ def open_gene(gene):
     st.switch_page("views/gene_lookup.py")
 
 
+# With exactly two runs the tables get their Z difference (second − first, in column order), to find the genes the
+# change between the two runs moves most. On Z, not p: p near 0 has no usable scale (see REPORT.md, Z vs p).
+DIFF = "ΔZ"
+diff_pair = list(runs["set_plain"]) if len(runs) == 2 else None
+
+
 def gene_frame(genes):
     cols = {}
     for _, row in runs.iterrows():
@@ -249,6 +260,9 @@ def gene_frame(genes):
         cols[headers[row["set_plain"]]] = sc["p"].reindex(genes)
     df = pd.DataFrame(cols, index=pd.Index(genes, name="gene"))
     df.insert(0, "symbol", bundle.symbol.reindex(genes).fillna(pd.Series(genes, index=genes)).to_numpy())
+    if diff_pair:
+        z = [bundle.run_scores(r)["zstat"].reindex(genes) for r in runs["run_id"]]
+        df[DIFF] = (z[1] - z[0]).to_numpy()
     return df
 
 
@@ -431,6 +445,10 @@ with tab_table:
         table = gene_frame(shown)
         member = pd.DataFrame({k: [g in v for g in shown] for k, v in sets.items()}, index=shown)
         table.insert(1, "significant in", member.sum(axis=1).to_numpy())
-        table = table.sort_values("significant in", ascending=False)
+        if diff_pair:  # two runs: the largest changes first, in either direction
+            table = table.sort_values(DIFF, key=lambda d: d.abs(), ascending=False, na_position="last")
+            st.caption(f"{DIFF} = Z in the second run minus Z in the first; sorted by its size, either sign.")
+        else:
+            table = table.sort_values("significant in", ascending=False)
         gene_table(table, "cmp_tbl_all")
         st.download_button("Download CSV", table.to_csv().encode(), "compared_genes.csv", "text/csv")
