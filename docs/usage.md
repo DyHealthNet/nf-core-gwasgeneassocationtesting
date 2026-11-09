@@ -107,7 +107,7 @@ repository.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `--skip_report` | `false` | Do not build `report_data/`. |
+| `--skip_streamlit_report` | `false` | Do not build `report_data/`. |
 | `--report_snp_lists` | `false` | Also store every gene–SNP pair, which shows SNP lists in the gene lookup. Adds several hundred MB. |
 | `--report_tissue_map` | `assets/report_tissue_map.yml` | YAML that groups tissue names from eQTL and Hi-C sources (e.g. `Brain_Cortex` and `Dorsolateral_Prefrontal_Cortex` → `Cortex`). |
 

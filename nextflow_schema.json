@@ -517,7 +517,7 @@
             "fa_icon": "fas fa-chart-bar",
             "description": "Options for the report_data/ bundle read by the Streamlit report in report_app/.",
             "properties": {
-                "skip_report": {
+                "skip_streamlit_report": {
                     "type": "boolean",
                     "default": false,
                     "description": "Skip building the report_data/ bundle for the interactive report.",

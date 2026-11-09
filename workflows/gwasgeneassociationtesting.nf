@@ -416,7 +416,7 @@ workflow GWASGENEASSOCIATIONTESTING {
         .flatMap { row -> [ row.gwas_keys, row.gwas_files ].transpose() }
         .unique()
 
-    if (params.run_pascalx || params.run_mbat_combo || !params.skip_report) {
+    if (params.run_pascalx || params.run_mbat_combo || !params.skip_streamlit_report) {
         PREPARE_GENE_ANNOTATION(gtf_file)
         ch_versions        = ch_versions.mix(PREPARE_GENE_ANNOTATION.out.versions)
         // .first() turns the single-item queue into a value channel so it
@@ -500,7 +500,7 @@ workflow GWASGENEASSOCIATIONTESTING {
         .mix(GENE_META.out.genes_out)
 
     // Data bundle for the interactive report (report_app/): every run, every mapping.
-    if (!params.skip_report) {
+    if (!params.skip_streamlit_report) {
         def report_tissue_map = params.report_tissue_map
             ? file(params.report_tissue_map, checkIfExists: true)
             : file("${projectDir}/assets/report_tissue_map.yml", checkIfExists: true)
