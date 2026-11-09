@@ -24,7 +24,7 @@ def _top_margin(fig):
     run into the data.
     """
     names = [_plain(t.name) for t in fig.data if t.name and t.showlegend is not False]
-    if fig.layout.legend.orientation == "v":  # a legend beside the plot takes no room above it
+    if fig.layout.legend.orientation == "v" or fig.layout.legend.yanchor == "top":
         names = []
     rows = -(-sum(len(n) + 10 for n in names) * 7 // 880) if len(names) > 1 else 0
     return max(40, (fig.layout.margin.t or 90) - 54) + 22 * max(0, rows - 1)

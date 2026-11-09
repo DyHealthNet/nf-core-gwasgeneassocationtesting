@@ -7,7 +7,8 @@ import pandas as pd
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
-from .locus import GENOME_WIDE_P, lanes, promoter, tss
+from .locus import GENOME_WIDE_P, SOURCES, chrom_key, lanes, tss, tss_ticks
+from .labels import _mix
 from .theme import base_layout, color_map, div_scale, palette, seq_scale
 
 CHROM_ORDER = [str(i) for i in range(1, 23)] + ["X", "Y", "MT"]
@@ -507,141 +508,380 @@ def coverage_scatter(df: pd.DataFrame, title, colour_legend=None, shape_legend=N
     return fig
 
 
-def locus(gene: dict, exons: pd.DataFrame, snps: pd.DataFrame, neighbours: pd.DataFrame,
-          spans, anchor_idx: int, title="", max_neighbours=8):
-    """Locus plot of the SNPs a mapping assigns to one gene.
+def _rects(intervals, y, half):
+    """x, y of filled boxes (one polygon per interval, None-separated) for a fill="toself" trace."""
+    xs, ys = [], []
+    for s, e in intervals:
+        xs += [s, e, e, s, s, None]
+        ys += [y - half, y - half, y + half, y + half, y - half, None]
+    return xs, ys
 
-    An overview line spans every linked site, then each block (the gene's own and every
-    far-away group of SNPs) gets a zoomed panel with the SNPs as −log10 p and a gene
-    track with exons, strand, TSS and the promoter. Gaps between blocks are cut out.
 
-    gene: symbol, start, end, strand; exons: start, end; snps: snp, pos, p (NaN if unknown);
-    neighbours: symbol, start, end of the other genes on the chromosome;
-    spans: (start, end) per block, in position order.
+def locus_tracks(gene: dict, exons: pd.DataFrame, snps: pd.DataFrame,
+                 neighbours: pd.DataFrame, spans, anchor_idx: int, sources, window=None, title="",
+                 max_gene_lanes=3, plot_px=1100, p_cap=None, map_spans=(), map_snps=None):
+    """Track plot of one gene under one mapping: zoomed panels above a minimap of the whole stretch.
+
+    Each panel is one block (the gene's own and every far-away group of linked sites, on any chromosome;
+    the gaps between blocks are cut out). Top: the linked SNPs as −log10 p, coloured by the extension that
+    linked them (grey: the positional window only). Below: one lane per mapping source with a tick
+    per SNP it linked, then the gene with its exons and
+    positional window, other genes in grey. x is kb from the TSS on the gene's chromosome, Mb on others. The
+    minimap has one part per chromosome, under that chromosome's panels, and marks where each panel comes from.
+
+    spans: (chr, start, end) per panel, sorted by chromosome and position; gene["chr"] without "chr";
+    snps: snp, chr, pos, p (NaN if not in the GWAS), source (bits of SOURCES; 0 or missing = not known);
+    neighbours: symbol, chr, start, end of the other genes, optionally their p and z in the shown run (NaN: not
+    scored); scored genes are filled grey to `pal.score` by −log10 p, fully from `p_cap` on;
+    sources: the source bits to draw, bottom-up
+    ([0] when the bundle does not say); window: (left, right) of the positional window or None;
+    plot_px: about how wide the panels are drawn, to fit tick and gene labels to narrow panels;
+    map_spans / map_snps: (chr, start, end) and SNPs of chromosomes drawn in the minimap only (no panel), as narrow
+    parts beside the others; their SNPs are left out of the lanes.
     """
     pal = palette()
     n = len(spans)
-    widths = np.array([max(e - s, 1) for s, e in spans], dtype=float)
-    widths = np.maximum(widths / widths.sum(), 0.12)
-    widths[anchor_idx] = max(widths[anchor_idx], 0.3)  # the gene panel must stay readable
+    gchr = str(gene["chr"])
+    widths = np.array([max(e - s, 1) for _, s, e in spans], dtype=float)
+    cis = np.array([c == gchr for c, _, _ in spans])
+    if cis.any() and (~cis).any():
+        widths[~cis] = widths[cis].mean()
+    widths = np.maximum(widths / widths.sum(), min(0.12, 0.6 / n))
+    widths[anchor_idx] = max(widths[anchor_idx], 0.3 if n < 12 else 0.18)  # the gene panel must stay readable
     widths /= widths.sum()
-    specs = [[{"colspan": n}] + [None] * (n - 1), [{} for _ in range(n)], [{} for _ in range(n)]]
-    fig = make_subplots(rows=3, cols=n, specs=specs, column_widths=list(widths),
-                        row_heights=[0.16, 0.54, 0.30], horizontal_spacing=0.012, vertical_spacing=0.05)
-    have_p = bool(snps["p"].notna().any())
-    snps = snps.assign(y=_neglog(snps["p"].fillna(1.0)) if have_p else 0.0)
-    prom = promoter(gene["start"], gene["end"], gene["strand"])
+    spacing = min(0.012, 0.2 / max(n - 1, 1))
     tss_pos = tss(gene["start"], gene["end"], gene["strand"])
-    shade = pal.sequential[4]
+    groups = []  # [chr, first panel, number of panels]: one minimap part each
+    for i, (c, _, _) in enumerate(spans):
+        if groups and groups[-1][0] == c:
+            groups[-1][2] += 1
+        else:
+            groups.append([c, i, 1])
+    src_col = {0: pal.muted, 1: pal.muted, 2: pal.categorical[0], 4: pal.categorical[1], 8: pal.categorical[2]}
+    several_col, gene_col = pal.categorical[6], pal.ink_secondary
 
-    # Overview: one continuous line over everything linked, blocks as thick segments.
-    lo, hi = spans[0][0], spans[-1][1]
-    fig.add_trace(go.Scatter(x=[lo / 1e6, hi / 1e6], y=[0, 0], mode="lines", hoverinfo="skip",
-                             line=dict(color=pal.axis, width=2), showlegend=False), row=1, col=1)
-    for i, (s, e) in enumerate(spans):
-        col = pal.categorical[1] if i == anchor_idx else shade
-        fig.add_trace(go.Scatter(
-            x=[s / 1e6, e / 1e6], y=[0, 0], mode="lines+text", line=dict(color=col, width=10),
-            text=[str(i + 1), ""], textposition="top center", textfont=dict(color=pal.ink_secondary),
-            hovertemplate=f"block {i + 1}: {s:,}–{e:,} ({(e - s) / 1e3:,.1f} kb)<extra></extra>",
-            showlegend=False), row=1, col=1)
-    fig.add_trace(go.Scattergl(x=snps["pos"] / 1e6, y=[0] * len(snps), mode="markers", hoverinfo="skip",
-                               marker=dict(symbol="line-ns-open", size=12, color=pal.muted),
-                               showlegend=False), row=1, col=1)
-    fig.update_yaxes(visible=False, range=[-1, 1.6], row=1, col=1)
-    fig.update_xaxes(ticksuffix=" Mb", row=1, col=1)
+    map_snps = map_snps if map_snps is not None and len(map_spans) else snps.iloc[:0]
+    snps = pd.concat([snps.assign(_map=False), map_snps.assign(_map=True)], ignore_index=True)
+    snps = snps.assign(source=snps["source"].fillna(0).astype(int) if "source" in snps else 0,
+                       chr=snps["chr"].astype(str))
+    same = (snps["chr"] == gchr).to_numpy()
+    snps = snps.assign(where=np.where(same, ((snps["pos"] - tss_pos) / 1e3).map(lambda v: f"{v:+,.1f} kb from TSS"),
+                                      "chr" + snps["chr"] + ":" + snps["pos"].map(lambda v: f"{v:,}")))
+    ext = snps["source"] & 14
+    # Dot class: the one extension that linked a SNP, 16 for several, 0 for the positional window only
+    snps = snps.assign(cls=np.where((ext & (ext - 1)) > 0, 16, ext))
+    every, snps = snps, snps[~snps["_map"]]  # every: all SNPs, for the minimap
+    cls_col = {**src_col, 16: several_col}
+    cls_name = {0: "positional only" if 0 not in sources else "mapped SNP", 2: "eQTL", 4: "Hi-C", 8: "TOM",
+                16: "several extensions"}
+    have_p = bool(snps["p"].notna().any())
 
-    ymax = float(snps.loc[snps["p"].notna(), "y"].max()) if have_p else 1.0
-    show_gw = have_p and ymax >= 5
-    for i, (s, e) in enumerate(spans):
+    lane_y = {bit: 1.0 + i for i, bit in enumerate(sources)}
+    counts = {bit: int(len(snps) if bit == 0 else ((snps["source"] & bit) > 0).sum()) for bit in sources}
+    lane_text = {bit: f'<span style="color:{src_col[bit]}"><b>{SOURCES.get(bit, "Mapped SNPs")}</b></span>'
+                      f" · {counts[bit]:,}" for bit in sources}
+
+    near_by_panel = []
+    for c, s, e in spans:
+        near = neighbours[(neighbours["chr"].astype(str) == c) & (neighbours["end"] >= s) & (neighbours["start"] <= e)
+                          & (neighbours["symbol"] != gene["symbol"])].sort_values("start")
+        near = near.assign(lane=lanes(list(zip(near["start"], near["end"])), pad=(e - s) * 0.04))
+        near_by_panel.append(near[near["lane"] < max_gene_lanes])
+    n_gene_lanes = max([int(nb["lane"].max()) + 1 if len(nb) else 0 for nb in near_by_panel] + [0])
+    y_lo = -0.75 - 0.6 * n_gene_lanes
+    y_hi = max(lane_y.values()) + 0.5
+
+    # Rows: p-values (when known), lanes + genes, minimap
+    heights = ([200] if have_p else []) + [36 * (y_hi - y_lo) + 16, 46]
+    gaps = ([10] if have_p else []) + [64]
+    plot_h = sum(heights) + sum(gaps)
+    R = len(heights)
+    m = len(map_spans)
+    mini_spec = []
+    for _, first, k in groups:
+        mini_spec += [{"colspan": k}] + [None] * (k - 1)
+    specs = [[{} for _ in range(n)] + [None] * m for _ in range(R - 1)] + [mini_spec + [{}] * m]
+    fig = make_subplots(rows=R, cols=n + m, specs=specs, column_widths=list(widths) + [0.01] * m,
+                        horizontal_spacing=spacing, vertical_spacing=0.01)
+    top = 1.0
+    for r, h in enumerate(heights):
+        dom = [top - h / plot_h, top]
+        cols = range(1, n + 1) if r < R - 1 else [first + 1 for _, first, _ in groups] + list(range(n + 1, n + m + 1))
+        for c in cols:
+            fig.layout[fig.get_subplot(r + 1, c).yaxis.plotly_name].domain = [max(dom[0], 0), dom[1]]
+        top = dom[0] - (gaps[r] / plot_h if r < len(gaps) else 0)
+    p_row, lane_row = (1, 2) if have_p else (None, 1)
+    ax = lambda r, c: "" if (r - 1) * n + c == 1 else str((r - 1) * n + c)  # axis suffix of subplot (r, c)
+    # Minimap parts: (chr, first panel or None, number of panels, column), in chromosome order
+    parts = sorted([(c, first, k, first + 1) for c, first, k in groups]
+                   + [(c, None, 0, n + 1 + j) for j, (c, _, _) in enumerate(map_spans)], key=lambda t: chrom_key(t[0]))
+    if m:
+        total = 1 - spacing * (n - 1)
+        x0 = 0.0
+        for i in range(n):
+            for r in range(1, R):
+                fig.layout[fig.get_subplot(r, i + 1).xaxis.plotly_name].domain = [x0, x0 + widths[i] * total]
+            x0 += widths[i] * total + spacing
+        gap = 0.012
+        narrow = min(0.06, 0.3 / m)
+        room = 1 - narrow * m - gap * (len(parts) - 1)
+        x0 = 0.0
+        for c, first, k, col in parts:
+            w = narrow if first is None else room * widths[first:first + k].sum()
+            fig.layout[fig.get_subplot(R, col).xaxis.plotly_name].domain = [x0, min(x0 + w, 1)]
+            x0 += w + gap
+
+    def hover(df):
+        ptxt = np.where(df["p"].notna(), df["p"].map(lambda v: f"p = {v:.2e}"), "not in the GWAS")
+        via = df["source"].map(lambda m: ", ".join(v for b, v in SOURCES.items() if m & b) or "n/a")
+        return (np.c_[df["snp"], ptxt, df["where"], via],
+                "%{customdata[0]}<br>%{customdata[1]}<br>%{customdata[2]}"
+                "<br>linked by %{customdata[3]}<extra></extra>")
+
+    ymax = float(_neglog(snps["p"].dropna()).max()) if have_p else 1.0
+    for i, (pc, s, e) in enumerate(spans):
         c = i + 1
-        part = snps[(snps["pos"] >= s) & (snps["pos"] <= e)]
-        scored = part[part["p"].notna()] if have_p else part.iloc[0:0]
-        unscored = part.drop(scored.index)
-        if len(unscored):
+        part = snps[(snps["chr"] == pc) & (snps["pos"] >= s) & (snps["pos"] <= e)]
+        rows = [lane_row] + ([p_row] if have_p else [])
+        if i == anchor_idx:
+            for r in rows:
+                fig.add_vrect(x0=gene["start"], x1=gene["end"], fillcolor=gene_col, opacity=0.06, line_width=0,
+                              row=r, col=c)
+
+        # −log10 p
+        if have_p:
+            scored = part[part["p"].notna()]
+            for k in (0, 2, 4, 8, 16):
+                sub = scored[scored["cls"] == k]
+                if not len(sub):
+                    continue
+                cd, ht = hover(sub)
+                fig.add_trace(go.Scatter(
+                    x=sub["pos"], y=_neglog(sub["p"]), mode="markers", showlegend=False, customdata=cd,
+                    hovertemplate=ht,
+                    marker=dict(size=5 if k == 0 else 8, color=cls_col[k], opacity=0.55 if k == 0 else 1,
+                                line=dict(width=0 if k == 0 else 0.6, color=pal.surface))), row=p_row, col=c)
+            if ymax >= -np.log10(GENOME_WIDE_P) * 0.6:
+                fig.add_hline(y=-np.log10(GENOME_WIDE_P), line=dict(color=pal.muted, width=1, dash="dash"),
+                              row=p_row, col=c)
+            fig.update_xaxes(range=[s, e], showticklabels=False, showline=True, mirror=True, linecolor=pal.axis,
+                             fixedrange=True, row=p_row, col=c)
+            fig.update_yaxes(range=[0, max(ymax * 1.08, 2)], showticklabels=c == 1, zeroline=False, showline=True,
+                             fixedrange=True,
+                             mirror=True, linecolor=pal.axis, title_text="−log10 p" if c == 1 else None,
+                             row=p_row, col=c)
+
+        # Lanes: one tick per linked SNP
+        for bit, y in lane_y.items():
+            sub = part if bit == 0 else part[(part["source"] & bit) > 0]
+            if not len(sub):
+                continue
+            cd, ht = hover(sub)
             fig.add_trace(go.Scatter(
-                x=unscored["pos"], y=[0] * len(unscored), mode="markers", showlegend=False,
-                marker=dict(symbol="line-ns-open", size=9, color=pal.muted),
-                customdata=unscored["snp"],
-                hovertemplate="%{customdata}<br>not in the GWAS<extra></extra>" if have_p
-                else "%{customdata}<extra></extra>"), row=2, col=c)
-        if len(scored):
-            fig.add_trace(go.Scatter(
-                x=scored["pos"], y=scored["y"], mode="markers", showlegend=False,
-                marker=dict(size=7, color=scored["y"], coloraxis="coloraxis",
-                            line=dict(width=0.4, color=pal.surface)),
-                customdata=np.c_[scored["snp"], scored["p"]],
-                hovertemplate="%{customdata[0]}<br>p = %{customdata[1]:.2e}<extra></extra>"), row=2, col=c)
-        if show_gw:
-            fig.add_hline(y=-np.log10(GENOME_WIDE_P), line=dict(color=pal.muted, width=1, dash="dash"),
-                          row=2, col=c)
-        fig.update_xaxes(range=[s, e], showticklabels=False, row=2, col=c)
-        fig.update_yaxes(range=[-0.4, max(ymax * 1.1, 1.5)] if have_p else [-1, 1],
-                         visible=(c == 1 and have_p), title_text="−log10 p" if c == 1 and have_p else None,
-                         row=2, col=c)
+                x=sub["pos"], y=[y] * len(sub), mode="markers", showlegend=False, customdata=cd, hovertemplate=ht,
+                marker=dict(symbol="line-ns", size=13, line=dict(width=1.2, color=src_col[bit]))),
+                row=lane_row, col=c)
 
         # Gene track
-        lane_y = {}
-        near = neighbours[(neighbours["end"] >= s) & (neighbours["start"] <= e)
-                          & (neighbours["symbol"] != gene["symbol"])].sort_values("start").head(max_neighbours)
-        ln = lanes(list(zip(near["start"], near["end"])), pad=(e - s) * 0.03)
-        top = 0
-        for (_, g), lane in zip(near.iterrows(), ln):
-            y = -(lane + 1)
-            top = max(top, lane + 1)
-            fig.add_trace(go.Scatter(
-                x=[g["start"], g["end"], g["end"], g["start"], g["start"]],
-                y=[y - .1, y - .1, y + .1, y + .1, y - .1], mode="lines", fill="toself",
-                line=dict(color=pal.muted, width=1), fillcolor=pal.absent,
-                hovertemplate=f"{g['symbol']}<extra></extra>", showlegend=False), row=3, col=c)
-            shown = min(g["end"], e) - max(g["start"], s)
-            if shown >= 0.08 * (e - s):  # a label on a sliver would only collide with its neighbours
-                fig.add_annotation(x=(max(g["start"], s) + min(g["end"], e)) / 2, y=y - .35, text=g["symbol"],
-                                   showarrow=False, font=dict(size=10, color=pal.ink_secondary),
-                                   xref=f"x{_axis(n, 3, c)}", yref=f"y{_axis(n, 3, c)}")
-        if gene["start"] <= e and gene["end"] >= s:
+        on_gene_chr = pc == gchr
+        if on_gene_chr and window is not None and window[0] <= e and window[1] >= s \
+                and window != (gene["start"], gene["end"]):
+            xs, ys = _rects([window], 0, 0.12)
+            fig.add_trace(go.Scatter(x=xs, y=ys, mode="lines", fill="toself", fillcolor=gene_col, opacity=0.18,
+                                     line=dict(width=0), showlegend=False,
+                                     hovertemplate=f"positional window {window[0]:,}–{window[1]:,}<extra></extra>"),
+                          row=lane_row, col=c)
+        if on_gene_chr and gene["start"] <= e and gene["end"] >= s:
             gs, ge = gene["start"], gene["end"]
             fig.add_trace(go.Scatter(x=[gs, ge], y=[0, 0], mode="lines", hoverinfo="skip",
-                                     line=dict(color=pal.categorical[1], width=2), showlegend=False),
-                          row=3, col=c)
+                                     line=dict(color=gene_col, width=2), showlegend=False), row=lane_row, col=c)
             ex = exons if len(exons) else pd.DataFrame({"start": [gs], "end": [ge]})
-            xs, ys = [], []
-            for _, r in ex.iterrows():
-                xs += [r["start"], r["end"], r["end"], r["start"], r["start"], None]
-                ys += [-.3, -.3, .3, .3, -.3, None]
-            fig.add_trace(go.Scatter(x=xs, y=ys, mode="lines", fill="toself", hoverinfo="skip",
-                                     line=dict(color=pal.categorical[1], width=1),
-                                     fillcolor=pal.categorical[1], showlegend=False), row=3, col=c)
+            xs, ys = _rects(zip(ex["start"], ex["end"]), 0, 0.24)
+            fig.add_trace(go.Scatter(x=xs, y=ys, mode="lines", fill="toself", fillcolor=gene_col,
+                                     line=dict(color=gene_col, width=1), showlegend=False,
+                                     hovertemplate=f"{gene['symbol']} {gs:,}–{ge:,} ({gene['strand']})"
+                                                   "<extra></extra>"), row=lane_row, col=c)
             arrows = np.linspace(gs, ge, 7)[1:-1]
             fig.add_trace(go.Scatter(
                 x=arrows, y=[0] * len(arrows), mode="markers", hoverinfo="skip", showlegend=False,
                 marker=dict(symbol="arrow-right" if gene["strand"] != "-" else "arrow-left", size=7,
-                            color=pal.surface, line=dict(width=0.8, color=pal.categorical[1]))),
-                row=3, col=c)
+                            color=pal.surface, line=dict(width=0.8, color=gene_col))), row=lane_row, col=c)
             fig.add_trace(go.Scatter(
-                x=[tss_pos], y=[.6], mode="markers+text", text=["TSS"], textposition="top center",
-                marker=dict(symbol="triangle-down", size=9, color=pal.ink),
-                textfont=dict(size=10, color=pal.ink_secondary),
+                x=[tss_pos], y=[0.45], mode="markers", marker=dict(symbol="triangle-down", size=8, color=pal.ink),
                 hovertemplate=f"{gene['symbol']} TSS: {tss_pos:,}<extra></extra>", showlegend=False),
-                row=3, col=c)
-            fig.add_annotation(x=(max(gs, s) + min(ge, e)) / 2, y=-.55, text=f"<b>{gene['symbol']}</b>",
-                               showarrow=False, font=dict(size=11, color=pal.ink),
-                               xref=f"x{_axis(n, 3, c)}", yref=f"y{_axis(n, 3, c)}")
-        if i == anchor_idx:
-            for r in (2, 3):
-                fig.add_vrect(x0=prom[0], x1=prom[1], fillcolor=pal.categorical[3], opacity=0.25,
-                              line_width=0, row=r, col=c)
-        fig.update_xaxes(range=[s, e], title_text=f"{i + 1}", tickformat=".4~s", nticks=2, tickangle=0,
-                         row=3, col=c)
-        fig.update_yaxes(visible=False, range=[-(top + 1) - .2, 1.6], row=3, col=c)
+                row=lane_row, col=c)
+        near = near_by_panel[i]
+        if len(near):
+            boxes = {}  # fill colour -> rectangles
+            for _, g in near.iterrows():
+                y = -0.75 - 0.6 * g["lane"]
+                boxes.setdefault(_score_fill(g.get("p"), p_cap, pal), []).append((g["start"], g["end"], y))
+                shown_px = (min(g["end"], e) - max(g["start"], s)) / (e - s) * widths[i] * plot_px
+                if shown_px >= 6.5 * len(str(g["symbol"])):
+                    fig.add_annotation(x=(max(g["start"], s) + min(g["end"], e)) / 2, y=y - 0.27,
+                                       text=g["symbol"], showarrow=False,
+                                       font=dict(size=10, color=pal.ink_secondary),
+                                       xref=f"x{ax(lane_row, c)}", yref=f"y{ax(lane_row, c)}")
+            for fill, rects in boxes.items():
+                xs, ys = [], []
+                for g0, g1, y in rects:
+                    bx, by = _rects([(g0, g1)], y, 0.09)
+                    xs += bx
+                    ys += by
+                fig.add_trace(go.Scatter(x=xs, y=ys, mode="lines", fill="toself", fillcolor=fill,
+                                         line=dict(color=pal.muted, width=0.6), hoverinfo="skip", showlegend=False),
+                              row=lane_row, col=c)
+            fig.add_trace(go.Scatter(
+                x=(near["start"].clip(lower=s) + near["end"].clip(upper=e)) / 2,
+                y=-0.75 - 0.6 * near["lane"], mode="markers", marker=dict(size=1, opacity=0),
+                text=[_score_hover(g) for _, g in near.iterrows()], hovertemplate="%{text}<extra></extra>",
+                showlegend=False), row=lane_row, col=c)
 
-    base_layout(fig, height=620, title=f"{title} · chr{gene['chr']}")
-    fig.update_layout(coloraxis=dict(colorscale=seq_scale(), cmin=0,
-                                     colorbar=dict(title="−log10 p", thickness=10, len=0.5, y=0.55)),
-                      showlegend=False)
+        n_ticks = max(1, min(4, int(widths[i] * plot_px / 70)))
+        if on_gene_chr:
+            vals, text = tss_ticks(s, e, tss_pos, n=n_ticks)
+        else:
+            vals, _ = tss_ticks(s, e, 0, n=n_ticks)
+            text = [f"{v / 1e6:,.{2 if e - s > 50_000 else 3}f}" for v in vals]
+        if widths[i] * plot_px < 55 and i != anchor_idx:
+            vals, text = [], []
+        fig.update_xaxes(range=[s, e], tickvals=vals, ticktext=text, tickangle=0, showline=True, mirror=True,
+                         linecolor=pal.axis, fixedrange=True, row=lane_row, col=c)
+        order = sorted(lane_y, key=lane_y.get)
+        fig.update_yaxes(range=[y_lo, y_hi], tickvals=[0, *[lane_y[b] for b in order]],
+                         ticktext=[f"<b>{gene['symbol']}</b>", *[lane_text[b] for b in order]],
+                         showticklabels=c == 1, showgrid=False, zeroline=False, showline=True, mirror=True,
+                         linecolor=pal.axis, fixedrange=True, row=lane_row, col=c)
+        for y in lane_y.values():
+            fig.add_hline(y=y, line=dict(color=pal.grid, width=1), layer="below", row=lane_row, col=c)
+
+    fig.add_annotation(text="kb from TSS" if len(groups) == 1 else "kb from TSS<br>other chr.: Mb", xref="paper", yref=f"y{ax(lane_row, 1)} domain", x=0, y=0, xshift=-8,
+                       yshift=-6, xanchor="right", yanchor="top", showarrow=False, font=dict(size=11, color=pal.muted))
+
+    # Minimap
+    panel_bottom = fig.layout[f"yaxis{ax(lane_row, 1)}"].domain[0] - 26 / plot_h  # below the tick labels
+    for c, first, k, col in parts:
+        mine = spans[first:first + k] if first is not None else [next(t for t in map_spans if t[0] == c)]
+        sub_ax = fig.get_subplot(R, col)
+        lo, hi = mine[0][1], mine[-1][2]
+        pad = max((hi - lo) * 0.01, 1)
+
+        def add(trace, col=col):
+            fig.add_trace(trace, row=R, col=col)
+
+        add(go.Scatter(x=[lo, hi], y=[0, 0], mode="lines", line=dict(color=pal.axis, width=2), hoverinfo="skip",
+                       showlegend=False))
+        if first is not None:
+            xs, ys = _rects([(s0, e0) for _, s0, e0 in mine], 0, 0.75)
+            add(go.Scatter(x=xs, y=ys, mode="lines", fill="toself", fillcolor=pal.sequential[0],
+                           line=dict(color=pal.sequential[3], width=1), hoverinfo="skip", showlegend=False))
+        add(go.Scatter(x=[(s0 + e0) / 2 for _, s0, e0 in mine], y=[0] * len(mine), mode="markers",
+                       marker=dict(size=1, opacity=0), customdata=[[c, s0, e0, (e0 - s0) / 1e3] for _, s0, e0 in mine],
+                       hovertemplate="chr%{customdata[0]}:%{customdata[1]:,}–%{customdata[2]:,}"
+                                     " (%{customdata[3]:,.1f} kb)<extra></extra>", showlegend=False))
+        if c == gchr:
+            xs, ys = _rects([(gene["start"], gene["end"])], 0, 0.45)
+            add(go.Scatter(x=xs, y=ys, mode="lines", fill="toself", fillcolor=gene_col,
+                           line=dict(color=gene_col, width=2), hoverinfo="skip", showlegend=False))
+        on_c = every[every["chr"] == c]
+        for kk in (0, 2, 4, 8, 16):
+            sub = on_c[on_c["cls"] == kk]
+            if len(sub):
+                add(go.Scatter(x=sub["pos"], y=[0] * len(sub), mode="markers", hoverinfo="skip", showlegend=False,
+                               marker=dict(symbol="line-ns", size=11, line=dict(width=1, color=cls_col[kk]))))
+        mini = fig.layout[sub_ax.xaxis.plotly_name].domain
+        part_px = (mini[1] - mini[0]) * plot_px
+        if part_px > 160:
+            mb = np.linspace(lo, hi, 7 if part_px > 400 else 5)[1:-1]
+            mb_text = [f"{v / 1e6:,.2f} Mb" for v in mb]
+        else:
+            mb = [(lo + hi) / 2]
+            mb_text = [f"{mb[0] / 1e6:,.{0 if hi - lo > 5e6 or part_px < 60 else 1}f}" + (" Mb" if part_px >= 60 else "")]
+        fig.update_xaxes(range=[lo - pad, hi + pad], tickvals=mb, ticktext=mb_text, showgrid=False, fixedrange=True,
+                         row=R, col=col)
+        fig.add_annotation(text=f"<b>{'chr' if part_px >= 45 else ''}{c}</b>", x=0.5, y=0, xref=f"{sub_ax.xaxis.plotly_name.replace('axis', '')} domain",
+                           yref=f"{sub_ax.yaxis.plotly_name.replace('axis', '')} domain", yshift=-24, yanchor="top",
+                           showarrow=False, font=dict(size=12, color=pal.ink_secondary))
+        fig.update_yaxes(visible=False, range=[-1, 1], fixedrange=True, row=R, col=col)
+        mini_top = fig.layout[sub_ax.yaxis.plotly_name].domain[1]
+        span_bp = (hi + pad) - (lo - pad)
+        for j, (_, s0, e0) in enumerate(mine if first is not None else []):
+            dom = fig.layout[f"xaxis{ax(lane_row, first + j + 1)}"].domain
+            for x_mini, x_panel in ((s0, dom[0]), (e0, dom[1])):
+                fig.add_shape(type="line", xref="paper", yref="paper",
+                              x0=mini[0] + (x_mini - (lo - pad)) / span_bp * (mini[1] - mini[0]), y0=mini_top,
+                              x1=x_panel, y1=panel_bottom, line=dict(color=pal.axis, width=1, dash="dot"))
+
+    # Legend
+    for k in (0, 2, 4, 8, 16):
+        if (every["cls"] == k).any():
+            fig.add_trace(go.Scatter(x=[None], y=[None], mode="markers", name=cls_name[k],
+                                     marker=dict(size=9, color=cls_col[k])), row=1, col=1)
+    if have_p and ymax >= -np.log10(GENOME_WIDE_P) * 0.6:
+        fig.add_trace(go.Scatter(x=[None], y=[None], mode="lines", name="p = 5e-8",
+                                 line=dict(color=pal.muted, width=1, dash="dash")), row=1, col=1)
+    if window is not None:
+        fig.add_trace(go.Scatter(x=[None], y=[None], mode="markers", name="positional window",
+                                 marker=dict(size=11, symbol="square", color=gene_col, opacity=0.25)), row=1, col=1)
+    if p_cap and any(len(nb) for nb in near_by_panel):
+        mid = 10 ** -(p_cap / 2)
+        for name, p in (("gene not scored / p ≈ 1", None), (f"gene p = {mid:.0e}", mid),
+                        (f"gene p ≤ {10 ** -p_cap:.1e} (significant)", 10 ** -p_cap)):
+            fig.add_trace(go.Scatter(x=[None], y=[None], mode="markers", name=name,
+                                     marker=dict(size=11, symbol="square", color=_score_fill(p, p_cap, pal),
+                                                 line=dict(width=0.6, color=pal.muted))), row=1, col=1)
+
+    names = [t.name for t in fig.data if t.name]
+    rows, line = 1, 0
+    for name in names:
+        w = 40 + 7 * len(name)
+        rows, line = (rows + 1, w) if line and line + w > 700 else (rows, line + w)
+    legend_px = 22 * rows + 12
+    base_layout(fig, height=int(plot_h + 140 + legend_px), title=title)
+    fig.update_layout(legend=dict(orientation="h", y=1 + (legend_px + 6) / plot_h, yanchor="top", xanchor="left", x=0,
+                                  font=dict(size=11)),
+                      margin=dict(l=130, t=(90 if title else 50) + legend_px))
     return fig
 
 
-def _axis(ncols, row, col):
-    """Plotly axis number of subplot (row, col) in a grid whose first row is one merged cell."""
-    return (row - 1) * ncols + col - (ncols - 1) if row > 1 else 1
+SCORE_SHADES = 6  # grey plus five steps toward violet
+
+
+def _score_fill(p, cap, pal):
+    """Fill of a neighbouring gene: grey when unscored, else grey to violet by −log10 p (violet from `cap`)."""
+    if p is None or pd.isna(p) or not cap:
+        return pal.absent
+    share = min(max(-np.log10(max(p, 1e-300)) / cap, 0.0), 1.0)
+    return _mix(pal.score, pal.absent, round(share * (SCORE_SHADES - 1)) / (SCORE_SHADES - 1))
+
+
+def _score_hover(g):
+    if "p" not in g or pd.isna(g["p"]):
+        return f"{g['symbol']}<br>not scored in this run"
+    return f"{g['symbol']}<br>Z = {g['z']:.2f} · p = {g['p']:.2e}"
+
+
+def gene_z_bars(df: pd.DataFrame, selected=None, title=""):
+    """Z of one gene in every mapping of one GWAS and method: one bar per mapping, top to bottom.
+
+    df: label, z, p, nsnps, significant, mapping_id; the selected mapping's bar is outlined.
+    """
+    pal = palette()
+    sig_col, other_col = pal.categorical[0], pal.sequential[1]
+    col = np.where(df["significant"], sig_col, other_col)
+    line_w = np.where(df["mapping_id"] == selected, 2.0, 0.0)
+    fig = go.Figure(go.Bar(
+        x=df["z"], y=df["label"], orientation="h", showlegend=False,
+        marker=dict(color=col, line=dict(width=line_w, color=pal.ink)),
+        meta={"hover": "keep"},
+        customdata=np.c_[df["mapping_id"], df["p"], df["nsnps"]],
+        hovertemplate="%{y}<br>Z = %{x:.2f} · p = %{customdata[1]:.2e}<br>%{customdata[2]} SNPs<extra></extra>"))
+    fig.add_vline(x=0, line=dict(color=pal.axis, width=1))
+    base_layout(fig, height=max(240, 60 + 30 * len(df)), title=title)
+    fig.update_yaxes(autorange="reversed", showgrid=False, tickfont=dict(family="monospace"))
+    fig.update_xaxes(title_text="Gene Z", zeroline=False)
+    for name, c in (("significant", sig_col), ("not significant", other_col)):
+        fig.add_trace(go.Bar(x=[None], y=[None], orientation="h", name=name, marker=dict(color=c)))
+    fig.update_layout(bargap=0.3, showlegend=True,
+                      legend=dict(orientation="h", x=0.5, xanchor="center", y=1, yanchor="bottom", font=dict(size=12)))
+    return fig

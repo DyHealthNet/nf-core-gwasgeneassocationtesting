@@ -23,12 +23,11 @@ Runs that share the GWAS and mapping share an analysis id, e.g. `magma_006332`,
 gene can be missing from a run simply because its mapping never reached it. With this on,
 comparisons are limited to genes every compared run scored.
 
-**Locus plots** (Gene lookup, and the top genes on Gene scores) need a bundle built with
-`--report_snp_lists`. The first panel zooms on the gene: exons, strand, TSS and a fixed promoter
-(TSS −2 kb to +0.5 kb, independent of any mapping's own window). Every cluster of linked SNPs
-farther away gets its own panel and the stretches in between are cut out; the line on top shows
-where they sit on the chromosome. SNPs are coloured by their GWAS p-value; grey ticks are mapped
-SNPs the GWAS does not contain.
+**Track plot** (Gene lookup) needs a bundle built with `--report_snp_lists`. One panel zooms
+on the gene: exons, strand, TSS and the positional window. Every cluster of linked SNPs farther
+away gets its own panel and the stretches in between are cut out; the minimap below shows where
+they sit. Above the gene, one lane per mapping source marks the SNPs it linked, and (when the
+GWAS has SNP p-values) the SNPs are plotted as −log10 p, coloured by the extension that linked them.
 
 **Links.** Each page writes its settings to the address bar. Bookmark or share the URL to
 come back to the same view.

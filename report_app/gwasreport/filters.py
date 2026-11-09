@@ -33,6 +33,21 @@ def publish(*keys):
         st.query_params[key] = ",".join(map(str, val)) if isinstance(val, (list, tuple)) else str(val)
 
 
+def restore(*keys):
+    """Widget values kept by `keep` on an earlier visit of the page, for widgets whose key Streamlit dropped
+    when another page was shown. Call before the widgets; a value another page set on purpose stays."""
+    for key in keys:
+        if key not in st.session_state and f"_kept_{key}" in st.session_state:
+            st.session_state[key] = st.session_state[f"_kept_{key}"]
+
+
+def keep(*keys):
+    """Copy widget values to plain session keys, which survive a page switch (widget keys do not)."""
+    for key in keys:
+        if key in st.session_state:
+            st.session_state[f"_kept_{key}"] = st.session_state[key]
+
+
 def _bool(v):
     return str(v).lower() in ("1", "true", "yes")
 

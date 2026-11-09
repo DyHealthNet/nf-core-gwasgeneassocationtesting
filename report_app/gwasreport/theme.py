@@ -17,6 +17,7 @@ class Palette:
     sequential: tuple
     diverging: tuple
     absent: str
+    score: str  # neighbouring genes' score in the track plot
 
 
 LIGHT = Palette(
@@ -27,6 +28,7 @@ LIGHT = Palette(
     sequential=("#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#184f95", "#0d366b"),
     diverging=("#184f95", "#6da7ec", "#f0efec", "#ef8f8f", "#b32d2d"),
     absent="#e1e0d9",
+    score="#b0307c",
 )
 
 DARK = Palette(
@@ -37,6 +39,7 @@ DARK = Palette(
     sequential=("#104281", "#184f95", "#1c5cab", "#256abf", "#3987e5", "#6da7ec", "#b7d3f6"),
     diverging=("#3987e5", "#1c5cab", "#383835", "#a33a3a", "#e66767"),
     absent="#383835",
+    score="#e26aa8",
 )
 
 # Scatter-like marks (dots overlapping in 2-D) stay CVD-safe for 3 series only.

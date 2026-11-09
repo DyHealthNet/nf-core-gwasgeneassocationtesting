@@ -67,6 +67,7 @@ class Bundle:
     mapping_overlap: pd.DataFrame
     _q_cache: dict = field(default_factory=dict, repr=False)
     _cov_cache: dict = field(default_factory=dict, repr=False)
+    _snps_cache: dict = field(default_factory=dict, repr=False)
 
     @cached_property
     def run_index(self):
@@ -113,8 +114,13 @@ class Bundle:
         return self._cov_cache[run_id]
 
     def gene_snps(self, gene):
-        table = pq.read_table(self.root / "gene_snps.parquet", filters=[("gene", "=", gene)])
-        return table.to_pandas()
+        """Every (mapping, SNP) of one gene; the last gene is cached."""
+        last = self._snps_cache.get("last")
+        if last is None or last[0] != gene:
+            table = pq.read_table(self.root / "gene_snps.parquet", filters=[("gene", "=", gene)])
+            last = (gene, table.to_pandas())
+            self._snps_cache["last"] = last
+        return last[1].copy()
 
     @property
     def has_exons(self):

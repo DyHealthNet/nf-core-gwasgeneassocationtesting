@@ -138,6 +138,22 @@ def variant_legend(colours, width=110):
     return "<br>".join(lines)
 
 
+def legend_blocks(labels, colours=None):
+    """HTML legend for a column beside a plot: per source (eQTL, Hi-C, TOM) a block with its name centred
+    above one line per setting. labels: the mapping labels the plot shows; colours as in mapping_grid."""
+    colours = colours or variant_colours(labels)
+    used = {(k, d) for lbl in labels for k, d in source_parts(lbl).items()}
+    blocks = []
+    for key, tag in SOURCE_TAG.items():
+        items = [f'<span style="color:{c}">\u25a0</span>{NBSP}{d}' for (k, d), c in colours.items()
+                 if k == key and (k, d) in used]
+        if items:
+            blocks.append('<div style="margin-bottom:0.6rem">'
+                          f'<div style="text-align:center"><b>{tag}</b></div>{"<br>".join(items)}</div>')
+    return ('<div style="text-align:center"><div style="display:inline-block; text-align:left">'
+            + "".join(blocks) + "</div></div>") if blocks else ""
+
+
 def mapping_grid(labels, focus=None, colours=None, legend_width=110, positional_ink=False):
     """Mapping names for plots, as on the Mappings and Compare pages: the positional part plus coloured
     source tags in a monospace grid. Returns (names {id: plot label}, legend html, tooltips {plot label:

@@ -77,6 +77,94 @@ rank genes identically.
 - AppTest: set the run with `at.selectbox[0].set_value(run_id)`, not `select_index` (that passes the formatted
   label back through `format_func` and raises KeyError).
 
+## Gene lookup: track plot
+
+- Top of the page (`locus_ui.track_section`): the gene's Z in every mapping of one GWAS for one method
+  (`plots.gene_z_bars`), below it the full-width **track plot** of one mapping (`plots.locus_tracks`).
+  A click on a bar shows that mapping in the track plot: it is parked in `<key>_goto` and set before the selectbox exists
+  (a widget's state cannot change after it is drawn), and the bar chart's key contains the shown mapping, so a
+  stale selection never resets the selectbox. The older locus plot (`locus_section`, −log10 p on y) was removed
+  from this page: the track plot shows the same p plot, and its own "GWAS · mapping"
+  selector defaulted to the first mapped run, not the one shown above, so it was read as the same configuration
+  (e.g. "Hi-C · 67" in the lanes, no Hi-C dot below: the plot below was a T2D eQTL mapping).
+- `gene_snps.parquet` is sorted by gene within each mapping, with a plain-string gene column and 500k-row groups:
+  a gene filter then reads ~1 row group per mapping (0.2–0.7 s instead of 13 s for 470 M rows). Older bundles
+  scan the whole file; `Bundle.gene_snps` keeps the last gene so one page run reads it once.
+- Layout, top to bottom: **−log10 p** of every linked SNP (only when the GWAS has SNP p-values), the **lanes**
+  (one per mapping source, bottom-up Positional, Hi-C, eQTL, TOM, a vertical tick per SNP the source linked, the
+  lane label with its SNP count), the gene (exons, strand, TSS, positional window as a grey box) with
+  protein-coding neighbours, and the minimap. x is kb from the TSS in genomic orientation.
+- Goal: see which SNPs each extension adds. Dots in the p plot are coloured by the **extension** that linked
+  them (eQTL blue, Hi-C orange, TOM green, purple for several, grey for the positional window only), the
+  colours of `labels.style_mapping`'s source parts; positional is grey here, not black, so the extensions stand
+  out of the cloud of window SNPs. Extension dots are drawn last and larger. Hi-C is ticks like every other source
+  (the orange region boxes, their legend entry and their minimap marks were removed on request). Ticks instead of dots in the
+  lanes: dots of hundreds of SNPs merged into one smear (first version, p classes as colours).
+- The Z-bar labels next to it keep the Compare/Mappings convention (tag colour = which tissue, not which source).
+  Their colour legend is a markdown column left of the plot (`st.columns([1, 5], vertical_alignment="center")`,
+  `labels.legend_blocks`: per source a block, its name centred above one setting per line, all blocks in one shared inline-block box so they have the same width and the squares line up; the plain
+  `variant_legend` with one setting per line put the source name on the first line only, which looked odd), so it is not in the PNG / fullscreen view; the
+  significant / not significant keys are a Plotly legend centred above the plot (dummy bar traces).
+- No SNP p-values (meta-analyses): the p plot is left out and the lanes carry everything.
+- The track plot shows **every** panel (no cap). With a cap of 8 and no SNP p-values
+  (meta-analyses) the left-most panels won, so SNAP91's only Hi-C panel (2 Mb away) was dropped while the lane
+  said "Hi-C · 67"; the lane counts are always over all SNPs. So the Z bars sit **above** it and the plot takes the
+  full width (`TRACK_PX`). Many panels: the minimum share shrinks to 0.6/n, the gene panel to ≥ 0.18, the spacing to
+  0.2/(n−1); panels under ~55 px get no tick labels (the minimap and hover remain). Over 20 panels the caption
+  points to the merge slider. `locus.tss_ticks` skips the outer 10 % of a panel, where the
+  labels of neighbouring panels collided.
+- Neighbouring protein-coding genes are shaded by their score in the **shown run** (GWAS x mapping x the method
+  of the Z bars): grey (`pal.absent`, also for unscored genes) to magenta (`pal.score`) in 6 steps
+  (`plots.SCORE_SHADES`, one fill trace per shade, since a filled trace has one colour) by −log10 p, fully
+  from the significance threshold of the sidebar rule (`locus_ui._score_cap`: the largest significant p of the run,
+  else Bonferroni 0.05). The hover gives Z and p, or "not scored in this run".
+  `pal.score` is no categorical hue on purpose: violet (`categorical[6]`) already means "several extensions" in the
+  p plot. Three legend squares (not scored / halfway / threshold, with their p) sit in the legend row, so the PNG
+  explains itself; a colorbar would take width from the panels.
+- The track plot's legend hangs from a fixed height above the p plot (`yanchor="top"`, `y = 1 + room / plot_h`) into a
+  top margin sized for its rows, estimated for a 700 px wide plot (40 px + 7 px per character per entry). Anchored
+  at its bottom on the plot edge (the `base_layout` default) it wrapped on narrower screens and ran into the dots.
+  On a wide screen a spare row stays empty. `chart._top_margin` adds no rows for a legend anchored at its top.
+- Under the track plot a CSV download of the plotted SNPs (`locus_ui.snp_table`: snp, chr, pos, kb_from_tss,
+  sources, gwas_p) of the shown mapping, from the frame the plot already loaded. It replaced the "SNPs assigned to
+  …" table (mapping x SNP id over all mappings, 15k+ rows for SNAP91, no source or p): too long to read, and the
+  counts are in the Mappings table. It holds every linked SNP, on all chromosomes, whatever the toggle below shows.
+- **Other chromosomes**: TOM (and Hi-C) link SNPs from anywhere. They were dropped (`mapped_snps` filtered to the
+  gene's chromosome), so HAPLN4 under TOM Cortex showed "TOM · 0" while TOM added 195 SNPs on chr4/11/16/20/22
+  and MAGMA's p went from 7e-9 to 0.025. Now `mapped_snps(chrom=None)` returns all, spans are (chr, start, end)
+  sorted by `locus.chrom_key`. The gene's chromosome is split into blocks as before; **each other chromosome is
+  one panel** (its sites ± FLANK; panel width = mean width of the gene chromosome's panels; only genes holding a
+  linked SNP are drawn there): clusters per chromosome gave ~260 panels for SNAP91 under TOM Cortex (15k SNPs on
+  23 chromosomes) and the render hung. The minimap is one subplot per chromosome (`colspan` over its panels), with
+  the chromosome as an annotation at a fixed −24 px (an axis title moved up when a part had no tick labels) and
+  at least one Mb label, inset from the ends (the end labels ran into the neighbours); parts under 60 / 45 px drop
+  the unit / the "chr". x ticks: kb from TSS on the gene's chromosome, Mb elsewhere. Toggle "Show all
+  chromosomes" (`<key>_allchr`, default off) under the plot. Its last choice is kept in the plain session key
+  `track_allchr` (page switches) and in a cookie of the same name, set by a script (`st.html(...,
+  unsafe_allow_javascript=True)`) and read with `st.context.cookies` when a new session starts (reload, new tab):
+  Streamlit itself cannot write browser storage. Off, only the zoomed panels of other chromosomes go
+  (the gene's chromosome gets the full width); the minimap still shows every chromosome, the hidden ones as narrow
+  parts without a panel (`locus_tracks(map_spans=, map_snps=)`: extra minimap-only columns whose panel-row cells are
+  empty, so the panel axis numbers stay; panel and minimap x domains are then set by hand). A caption counts their
+  SNPs per source.
+- Panels have no numbers and cannot be zoomed (`fixedrange` on their axes); both were asked to be removed.
+- Panels: the gene's block plus one per cluster of far-away linked SNPs (`locus.blocks`); the **minimap** below spans everything, and dotted lines join each block to its panel.
+  The connectors are paper-coordinate shapes computed from the subplot domains; their lower end sits a fixed
+  26 px under the panels (the tick labels), so it is only exact at the figure's own height.
+- Data: `gene_snps.parquet` has a `source` bitmask (1 positional, 2 eQTL, 4 Hi-C, 8 TOM), worked out by the
+  builder from the per-source pickles and `merged_mappings_manifest.csv`; `hic_regions.parquet` (hic_id, gene,
+  chr, start, end) comes from the `HIC_REGIONS` process, and `mapping_stats.hic_id` links a mapping to it (the
+  track plot no longer draws it). Both only with `--report_snp_lists`. Older bundles draw a single "Mapped SNPs" lane.
+- SNP p-values: the normalised GWAS is `<gwas_key>.tsv`, so the manifest has a `gwas_key` column. Before it,
+  the builder looked for `<trait_id>.tsv` and found nothing. Meta-analysis rows have no key and no SNP p-values.
+
+## Gene lookup: kept over page switches
+
+Streamlit drops a widget's key when another page is shown, so the open gene was lost on return.
+`filters.keep` copies the keys in `gene_lookup.KEPT` (query, match, GWAS, track method / mapping / merge distance) to
+`_kept_<key>` at the start and end of every run; `filters.restore` puts them back when `gene_q` is missing. When another
+page opens a gene (it sets `gene_q`), only the merge distance is restored and the rest follows the new gene.
+
 ## Compare view
 
 - Filters default to "all", then **Confirm selection** draws the plots (the live count turns from orange to green at

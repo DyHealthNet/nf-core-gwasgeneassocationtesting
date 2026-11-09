@@ -97,6 +97,9 @@ def main():
         at = fresh("views/gene_lookup.py")
         at.text_input[0].input("HLA-C").run()
         ok &= check(at, "gene lookup with locus plot")
+        # simulate a click on a Z bar
+        at.session_state["lookup_track_goto"] = at.session_state["bundle"].runs["mapping_id"].astype(str).iloc[-1]
+        ok &= check(at.run(), "gene lookup, track plot of a clicked mapping")
     else:
         print("[skip] locus plots (bundle has no SNP lists)")
 
