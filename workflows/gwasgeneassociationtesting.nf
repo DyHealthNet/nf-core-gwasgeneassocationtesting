@@ -18,7 +18,6 @@ include { PREPARE_GENE_ANNOTATION     } from '../modules/local/prepare_gene_anno
 include { BUILD_PASCALX_REFPANEL      } from '../modules/local/build_pascalx_refpanel/main'
 include { PASCALX                     } from '../modules/local/pascalx/main'
 include { MBAT_COMBO                  } from '../modules/local/mbat_combo/main'
-include { SUMMARIZE_GENE_SCORES       } from '../modules/local/summarize_gene_scores/main'
 include { BUILD_REPORT_DATA           } from '../modules/local/build_report_data/main'
 include { GENERATE_MAPPING_MULTIQC    } from '../modules/local/generate_mapping_multiqc/main'
 include { GENERATE_GENE_SCORE_MULTIQC } from '../modules/local/generate_gene_score_multiqc/main'
@@ -499,10 +498,6 @@ workflow GWASGENEASSOCIATIONTESTING {
     ch_gene_scores = ch_gene_scores
         .filter { m, _f -> !m.meta_part }
         .mix(GENE_META.out.genes_out)
-
-    // Per-method summary file (top genes + headline statistics) for every result.
-    SUMMARIZE_GENE_SCORES(ch_gene_scores)
-    ch_versions = ch_versions.mix(SUMMARIZE_GENE_SCORES.out.versions.first())
 
     // Data bundle for the interactive report (report_app/): every run, every mapping.
     if (!params.skip_report) {

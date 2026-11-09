@@ -79,7 +79,7 @@ flowchart TD
     GENES --> MB3 & MB4
 
     %% ── Shared output ────────────────────────────────────────────────────────
-    MG_OUT & BL_OUT & PX_OUT & MB_OUT --> SUM["SUMMARIZE_GENE_SCORES\ngene · ZSTAT · P"]
+    MG_OUT & BL_OUT & PX_OUT & MB_OUT --> SCORES["ch_gene_scores\ngene · ZSTAT · P"]
 ```
 
 | | MAGMA | Baseline | PascalX | mBAT-combo |

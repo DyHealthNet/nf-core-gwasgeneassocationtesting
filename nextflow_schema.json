@@ -396,14 +396,6 @@
                     "description": "1-based standard error column in the raw GWAS, for the mBAT-combo .ma input.",
                     "fa_icon": "fas fa-list-ol",
                     "hidden": true
-                },
-                "summary_top_n": {
-                    "type": "integer",
-                    "default": 50,
-                    "minimum": 1,
-                    "description": "Number of top genes listed in each per-method gene-score summary file.",
-                    "fa_icon": "fas fa-sort-amount-down",
-                    "hidden": true
                 }
             }
         },

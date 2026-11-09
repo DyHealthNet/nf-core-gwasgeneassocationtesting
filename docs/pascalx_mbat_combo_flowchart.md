@@ -132,8 +132,6 @@ flowchart TD
     %% ── Shared output ────────────────────────────────────────────────────────
     subgraph OUTPUT["Shared output"]
         SCORES["ch_gene_scores"]
-        SUMMARIZE["SUMMARIZE_GENE_SCORES"]
-        SCORES --> SUMMARIZE
     end
 
     PX_OUT --> SCORES
@@ -145,4 +143,4 @@ flowchart TD
 - **PascalX** consumes the *normalized* GWAS (SNP id + P only); **mBAT-combo** always reads the *raw* GWAS because P_mBAT requires beta and SE.
 - `BUILD_PASCALX_REFPANEL` runs at most once per pipeline invocation; its output directory can be cached via `params.pascalx_refpanel_dir`.
 - The fastBAT chunking in mapping mode is purely a memory-management step — each chunk is an independent GCTA call, results are concatenated before the R script runs.
-- Both processes emit the shared `GENE CHR START STOP NSNPS NPARAM N ZSTAT P` column format so `SUMMARIZE_GENE_SCORES` and all downstream tools are agnostic to which scorer produced the file.
+- Both processes emit the shared `GENE CHR START STOP NSNPS NPARAM N ZSTAT P` column format so downstream tools are agnostic to which scorer produced the file.

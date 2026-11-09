@@ -11,10 +11,10 @@ Four gene-scoring methods now exist: MAGMA, mean-SNP-pvalue (baseline), **Pascal
 New/changed files:
 
 - `bin/`: `gene_annotation_from_gtf.py`, `pascalx_build_refpanel.py`, `pascalx_score.py`,
-  `prepare_ma.py`, `mbat_to_genesout.py`, `summarize_gene_scores.py`,
+  `prepare_ma.py`, `mbat_to_genesout.py`,
   `annot_to_gcta_setlist.py`, `mbat_combo_fork.R`.
 - `modules/local/`: `prepare_gene_annotation/`, `build_pascalx_refpanel/`, `pascalx/`,
-  `mbat_combo/`, `summarize_gene_scores/`.
+  `mbat_combo/`.
 - Modified: `workflows/gwasgeneassociationtesting.nf`, `conf/modules.config`, `conf/test.config`,
   `custom_nextflow.config`, `nextflow.config`, `nextflow_schema.json`.
 - `docs/pascalx_env_setup.sh` (conda recipe for the hand-built PascalX env — to be superseded by the container).
