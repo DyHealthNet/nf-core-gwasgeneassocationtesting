@@ -30,7 +30,9 @@ The pipeline is built using [Nextflow](https://www.nextflow.io/) and processes d
   - `genes.parquet`: gene symbols and positions.
   - `mapping_stats.parquet`, `mapping_genes.parquet`: genes, SNPs and SNPs per gene for each mapping.
   - `mapping_overlap.parquet`: pairwise gene and SNP Jaccard overlap between mappings.
-  - `gene_snps.parquet`: every gene–SNP pair; only with `--report_snp_lists`.
+  - `gene_snps.parquet`: every gene–SNP pair, with the mapping source(s) that linked it (positional, eQTL, Hi-C, TOM); only with `--report_snp_lists`.
+  - `snp_pvalues.parquet`: the GWAS p-value of every mapped SNP, per trait; only with `--report_snp_lists`.
+  - `hic_regions.parquet`: the Hi-C regions each gene is linked to, per Hi-C mapping (the regulatory elements in the gene lookup's track plot); only with `--report_snp_lists`.
   - `meta.json`: bundle schema version, pipeline version and creation date.
 
 </details>

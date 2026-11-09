@@ -8,6 +8,7 @@ include { NORMALIZE                   } from '../modules/local/normalize/main'
 include { POSITIONAL_MAPPING          } from '../modules/local/positional_mapping/main'
 include { EQTL_MAPPING                } from '../modules/local/eqtl_mapping/main'
 include { HIC_MAPPING                 } from '../modules/local/hic_mapping/main'
+include { HIC_REGIONS                 } from '../modules/local/hic_regions/main'
 include { CALCULATE_TOM               } from '../modules/local/calculate_tom/main'
 include { TOM_MAPPING                 } from '../modules/local/tom_mapping/main'
 include { MERGE                       } from '../modules/local/merge/main'
@@ -252,7 +253,7 @@ workflow GWASGENEASSOCIATIONTESTING {
         .collectFile(name: 'tom_manifest.csv', storeDir: "${params.outdir}/tom",
                      newLine: true, sort: true, seed: "id,expression_matrix,tom_threshold,tom_beta,original_expression_file")
 
-    ch_merge_params
+    ch_merge_manifest = ch_merge_params
         .map { meta -> "${meta.mapping_id},${meta.pos_id},${meta.eqtl_id},${meta.hic_id},${meta.tommap_id}" }
         .collectFile(name: 'merged_mappings_manifest.csv', storeDir: "${params.outdir}/merge",
                      newLine: true, sort: true,
@@ -512,14 +513,28 @@ workflow GWASGENEASSOCIATIONTESTING {
         def report_tissue_map = params.report_tissue_map
             ? file(params.report_tissue_map, checkIfExists: true)
             : file("${projectDir}/assets/report_tissue_map.yml", checkIfExists: true)
+        def ch_source_pkls = Channel.value([])
+        def ch_hic_regions = Channel.value([])
+        if (params.report_snp_lists) {
+            ch_source_pkls = ch_pos_active.mix(ch_eqtl_active, ch_hic_active, ch_tom_active)
+                .map { _meta, f -> f }
+                .collect(sort: true)
+                .ifEmpty([])
+            HIC_REGIONS(hic_branches.run, gtf_file)
+            ch_versions    = ch_versions.mix(HIC_REGIONS.out.versions.first())
+            ch_hic_regions = HIC_REGIONS.out.regions.map { _meta, f -> f }.collect(sort: true).ifEmpty([])
+        }
         BUILD_REPORT_DATA(
             ch_gene_scores.map { _meta, f -> f }.collect(sort: true),
             MERGE.out.final_mapping_output.map { _meta, f -> f }.collect(sort: true),
             ch_magma_manifest,
+            ch_merge_manifest,
             ch_gene_annotation,
             PREPARE_GENE_ANNOTATION.out.gene_types,
             PREPARE_GENE_ANNOTATION.out.gene_exons,
             NORMALIZE.out.norm_output.map { _meta, f -> f }.collect(sort: true),
+            ch_source_pkls,
+            ch_hic_regions,
             report_tissue_map
         )
         ch_versions = ch_versions.mix(BUILD_REPORT_DATA.out.versions)
@@ -727,7 +742,7 @@ def linkMetaParts(rows) {
 // Build the dynamic MAGMA manifest CSV, keeping only columns that have at least
 // one non-empty, non-SKIP value across all rows.
 def buildMagmaManifest(rows) {
-    def headers = ["id", "trait_id", "gwas", "num_samples", "mapping_id",
+    def headers = ["id", "trait_id", "gwas", "gwas_key", "num_samples", "mapping_id",
                    "pos_up", "pos_down",
                    "eqtl_tissue", "eqtl_pval", "eqtl_tss",
                    "hic_file", "hic_dist", "hic_score", "hic_up", "hic_down", "hic_res", "hic_anchor",

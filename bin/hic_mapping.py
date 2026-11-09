@@ -18,7 +18,8 @@ Note: This script uses `pandas` and `pyranges` for interval arithmetic.
 import argparse
 from pathlib import Path
 from hic_utils import (from_coding_genes_txt_get_genes_and_promoters, read_SNP_bim, gtf_to_anchors, generate_annotation, read_hic,
-                        map_hic_to_genes_and_snps, build_snp_points, build_promoter_trees, HIC_ANCHORS)
+                        map_hic_to_genes_and_snps, map_hic_to_gene_regions, merge_gene_regions,
+                        build_snp_points, build_promoter_trees, HIC_ANCHORS)
 
 
 def main(coding_genes_path: str = None, 
@@ -32,7 +33,8 @@ def main(coding_genes_path: str = None,
      output_path: str = None, 
      max_interaction_distance: int = None, 
      min_hic_score: int = None,
-     anchor: str = "promoter"):
+     anchor: str = "promoter",
+     regions_output: str = None):
     
     print("Starting H-MAGMA annotation generation...", flush=True)
     
@@ -50,18 +52,26 @@ def main(coding_genes_path: str = None,
     promoter_trees = build_promoter_trees(promoter_df)
     print("Built promoter interval trees", flush=True)
     
-    # 2) Read SNPs
-    snp_df = read_SNP_bim(bim_path)
-    print(f"Read {len(snp_df)} SNPs from BIM file", flush=True)
-    snp_points = build_snp_points(snp_df)
-    print("Built SNP points", flush=True)
-    
-    # 3) Read Hi-C
+    # 2) Read Hi-C
     hic_df = read_hic(Path(hic_path), resolution=hic_resolution, bedpe_column_indexes=hic_column_indexes,
                       max_interaction_distance=max_interaction_distance, min_hic_score=min_hic_score)
     print(f"Read {len(hic_df)} Hi-C interactions", flush=True)
     print(hic_df.head(), flush=True)
-    
+
+    # Regions each gene is linked to
+    if regions_output:
+        regions = merge_gene_regions(map_hic_to_gene_regions(hic_df, promoter_trees))
+        regions.to_csv(regions_output, sep="\t", index=False)
+        print(f"Wrote {len(regions)} linked regions", flush=True)
+    if not output_path:
+        return
+
+    # 3) Read SNPs
+    snp_df = read_SNP_bim(bim_path)
+    print(f"Read {len(snp_df)} SNPs from BIM file", flush=True)
+    snp_points = build_snp_points(snp_df)
+    print("Built SNP points", flush=True)
+
     snp_gene_df = map_hic_to_genes_and_snps(
         hic_df,
         promoter_trees,
@@ -195,6 +205,13 @@ def parse_args():
         default=None,
         help="Output PKL file"
     )
+    parser.add_argument(
+        "--regions-output",
+        type=Path,
+        default=None,
+        help="Also write the Hi-C regions each gene is linked to (TSV: gene_id, chrom, start, end); "
+             "without --output-path only these are computed"
+    )
 
     return parser.parse_args()
 
@@ -248,4 +265,5 @@ if __name__ == "__main__":
         min_hic_score=args.min_hic_score,
         hic_resolution=args.hic_resolution,
         anchor=args.anchor,
+        regions_output=args.regions_output,
     )

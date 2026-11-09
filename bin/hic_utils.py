@@ -252,6 +252,47 @@ def map_hic_to_genes_and_snps(
     )
 
 
+def map_hic_to_gene_regions(hic_df, promoter_trees):
+    """
+    The far anchors of the Hi-C interactions that touch a gene's anchor region.
+    Returns a DataFrame with columns: gene_id, chrom, start, end
+    """
+    results = []
+    for row in hic_df.itertuples(index=False):
+        anchors = [
+            (row.chrom1, row.start1, row.end1, row.chrom2, row.start2, row.end2),
+            (row.chrom2, row.start2, row.end2, row.chrom1, row.start1, row.end1),
+        ]
+        for p_chr, p_start, p_end, s_chr, s_start, s_end in anchors:
+            prom_tree = promoter_trees.get(p_chr)
+            if not prom_tree:
+                continue
+            for prom in prom_tree.overlap(p_start, p_end):
+                results.append((prom.data, s_chr, s_start, s_end))
+    return pd.DataFrame(results, columns=["gene_id", "chrom", "start", "end"])
+
+
+def merge_gene_regions(regions: pd.DataFrame) -> pd.DataFrame:
+    """Unversioned gene ids, overlapping or touching regions of a gene merged into one."""
+    if regions.empty:
+        return pd.DataFrame(columns=["gene_id", "chrom", "start", "end"])
+    df = regions.assign(gene_id=regions["gene_id"].astype(str).str.split(".", n=1).str[0],
+                        chrom=regions["chrom"].astype(str).str.replace("^chr", "", regex=True))
+    df = df.sort_values(["gene_id", "chrom", "start"])
+    out = []
+    for (gene, chrom), sub in df.groupby(["gene_id", "chrom"], sort=False):
+        cur_s = cur_e = None
+        for s, e in zip(sub["start"].astype(int), sub["end"].astype(int)):
+            if cur_e is not None and s <= cur_e:
+                cur_e = max(cur_e, e)
+                continue
+            if cur_e is not None:
+                out.append((gene, chrom, cur_s, cur_e))
+            cur_s, cur_e = s, e
+        out.append((gene, chrom, cur_s, cur_e))
+    return pd.DataFrame(out, columns=["gene_id", "chrom", "start", "end"])
+
+
 def read_hic_bedpe(
     bedpe_path: Path,
     col_index_mapping,

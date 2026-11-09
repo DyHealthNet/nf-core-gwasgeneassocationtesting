@@ -10,10 +10,13 @@ process BUILD_REPORT_DATA {
     path(genes_out, stageAs: 'scores/*')
     path(annots,    stageAs: 'annots/*')
     path(manifest)
+    path(merge_manifest)
     path(gene_annotation)
     path(gene_types)
     path(gene_exons)
     path(norm_gwas, stageAs: 'gwas/*')
+    path(source_pkls, stageAs: 'sources/*')
+    path(hic_regions, stageAs: 'hic_regions/*')
     path(tissue_map)
 
     output:
@@ -25,6 +28,9 @@ process BUILD_REPORT_DATA {
     """
     build_report_data.py \\
         --manifest "${manifest}" \\
+        --merge-manifest "${merge_manifest}" \\
+        --sources-dir sources \\
+        --hic-regions-dir hic_regions \\
         --scores-dir scores \\
         --annots-dir annots \\
         --gene-annotation "${gene_annotation}" \\

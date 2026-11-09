@@ -10,6 +10,7 @@ methods scored on the same (trait x mapping) combination.
 import argparse
 import datetime as dt
 import json
+import pickle
 import re
 import sys
 from pathlib import Path
@@ -29,11 +30,21 @@ MAPPING_PARAM_COLS = [
     "hic_file", "hic_dist", "hic_score", "hic_up", "hic_down", "hic_res", "hic_anchor",
     "tom_expr", "tom_threshold", "tom_beta",
 ]
+GENE_SNPS_ROW_GROUP = 500_000
+# Bit per mapping source in gene_snps.parquet's `source`
+SOURCE_BITS = {"positional_mapping_id": 1, "eqtl_mapping_id": 2, "hic_mapping_id": 4, "tom_mapping_id": 8}
 
 
 def parse_args():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--manifest", required=True, type=Path, help="magma_analyses_manifest.csv")
+    p.add_argument("--merge-manifest", type=Path,
+                   help="merged_mappings_manifest.csv: the pos / eQTL / Hi-C / TOM mapping of each mapping_id")
+    p.add_argument("--sources-dir", type=Path,
+                   help="Per-source mapping pickles (<source_id>.pkl). With --snp-lists, gene_snps.parquet "
+                        "records which source linked each SNP")
+    p.add_argument("--hic-regions-dir", type=Path,
+                   help="<hic_id>.regions.tsv files (HIC_REGIONS): written to hic_regions.parquet")
     p.add_argument("--scores-dir", required=True, type=Path, action="append",
                    help="Directory with *.genes.out files (repeatable)")
     p.add_argument("--annots-dir", required=True, type=Path, help="Directory with <mapping_id>.annot files")
@@ -139,6 +150,8 @@ def load_manifest(path, samplesheet, tissue_map):
             man[col] = np.nan
     man["hic_anchor"] = man["hic_anchor"].where(man["hic_file"].isna() | man["hic_anchor"].notna(), "promoter")
     man["analysis_hash"] = man["id"].str.split("_", n=1).str[1]
+    if "gwas_key" not in man:
+        man["gwas_key"] = man["trait_id"]
 
     if "gwas" not in man:
         if samplesheet:
@@ -253,17 +266,60 @@ def iter_annot(path):
             yield parts[0], snps
 
 
-def collect_mappings(annot_files, snp_lists_path=None):
+def pair_keys(genes, snps):
+    """One uint64 hash per (gene, SNP) pair."""
+    g = pd.util.hash_array(np.asarray(genes, dtype=object))
+    s = pd.util.hash_array(np.asarray(snps, dtype=object))
+    return g ^ (s * np.uint64(0x9E3779B97F4A7C15))
+
+
+class SourcePairs:
+    """Sorted pair keys of each per-source pickle (gene -> SNPs), loaded once per source."""
+
+    def __init__(self, sources_dir):
+        self.files = {f.stem: f for f in sources_dir.glob("*.pkl")} if sources_dir and sources_dir.is_dir() else {}
+        self.cache = {}
+
+    def __contains__(self, source_id):
+        return source_id in self.files
+
+    def keys(self, source_id):
+        if source_id not in self.cache:
+            with open(self.files[source_id], "rb") as fh:
+                data = pickle.load(fh)
+            genes = [str(g) for g, snps in data.items() for _ in snps]
+            snps = [s for v in data.values() for s in v]
+            self.cache[source_id] = np.unique(pair_keys(genes, snps))
+        return self.cache[source_id]
+
+
+def source_mask(keys, sources, pairs):
+    """SOURCE_BITS of each pair: which of the mapping's sources contain it."""
+    mask = np.zeros(len(keys), dtype=np.uint8)
+    for col, bit in SOURCE_BITS.items():
+        sid = sources.get(col)
+        ref = pairs.keys(sid) if sid in pairs else np.empty(0, dtype=np.uint64)
+        if len(ref):
+            idx = np.minimum(np.searchsorted(ref, keys), len(ref) - 1)
+            mask[ref[idx] == keys] |= bit
+    return mask
+
+
+def collect_mappings(annot_files, snp_lists_path=None, sources_of=None, pairs=None):
+    """sources_of: mapping_id -> {merge-manifest column: source id}; with `pairs` (SourcePairs)
+    gene_snps.parquet gets a `source` bitmask (SOURCE_BITS) per pair."""
     gene_rows, stats, snp_sets, gene_sets = [], [], {}, {}
     writer = None
-    schema = pa.schema([("mapping_id", pa.dictionary(pa.int32(), pa.string())),
-                        ("gene", pa.dictionary(pa.int32(), pa.string())),
-                        ("snp", pa.string())])
+    with_source = bool(sources_of) and pairs is not None and bool(pairs.files)
+    fields = [("mapping_id", pa.dictionary(pa.int32(), pa.string())),
+              ("gene", pa.string()),
+              ("snp", pa.string())]
+    schema = pa.schema(fields + ([("source", pa.uint8())] if with_source else []))
     for path in sorted(annot_files):
         mapping_id = path.name.removesuffix(".annot")
         genes, counts, all_snps = [], [], []
         pair_genes = []
-        for gene, snps in iter_annot(path):
+        for gene, snps in sorted(iter_annot(path), key=lambda r: r[0]):
             genes.append(gene)
             counts.append(len(snps))
             all_snps.extend(snps)
@@ -285,12 +341,19 @@ def collect_mappings(annot_files, snp_lists_path=None):
             "snps_per_gene_max": int(counts.max()) if counts.size else 0,
         })
         if snp_lists_path is not None and all_snps:
-            table = pa.table({"mapping_id": pa.array([mapping_id] * len(all_snps)).dictionary_encode(),
-                              "gene": pa.array(pair_genes).dictionary_encode(),
-                              "snp": pa.array(all_snps)}, schema=schema)
+            cols = {"mapping_id": pa.array([mapping_id] * len(all_snps)).dictionary_encode(),
+                    "gene": pa.array(pair_genes),
+                    "snp": pa.array(all_snps)}
+            if with_source:
+                mask = source_mask(pair_keys(pair_genes, all_snps), sources_of.get(mapping_id, {}), pairs)
+                if (mask == 0).any():
+                    print(f"[mapping] {mapping_id}: {int((mask == 0).sum())} pairs in no source pickle",
+                          file=sys.stderr)
+                cols["source"] = pa.array(mask)
+            table = pa.table(cols, schema=schema)
             if writer is None:
                 writer = pq.ParquetWriter(snp_lists_path, schema, compression="zstd")
-            writer.write_table(table)
+            writer.write_table(table, row_group_size=GENE_SNPS_ROW_GROUP)
         print(f"[mapping] {mapping_id}: {len(genes)} genes, {hashes.size} SNPs", flush=True)
     if writer is not None:
         writer.close()
@@ -325,30 +388,57 @@ def build_exons(path, genes):
     return ex[["gene", "start", "end"]].reset_index(drop=True)
 
 
-def write_snp_pvalues(snp_lists_path, gwas_dir, manifest, out_path):
-    """p-value of every SNP a trait's mappings assign to a gene, one row per (trait, SNP)."""
-    pairs = pq.read_table(snp_lists_path, columns=["mapping_id", "snp"]).to_pandas()
-    pairs["mapping_id"] = pairs["mapping_id"].astype(str)
-    snps_of = {m: g["snp"].unique() for m, g in pairs.groupby("mapping_id")}
-    del pairs
-    schema = pa.schema([("trait_id", pa.dictionary(pa.int32(), pa.string())),
+def read_merge_manifest(path):
+    """mapping_id -> {source column: source id}, SKIP_* left out."""
+    if not path or not path.exists():
+        return {}
+    man = pd.read_csv(path, dtype=str)
+    cols = [c for c in SOURCE_BITS if c in man]
+    return {r["mapping_id"]: {c: r[c] for c in cols if isinstance(r[c], str) and not r[c].startswith("SKIP")}
+            for _, r in man.iterrows()}
+
+
+def build_hic_regions(regions_dir, genes):
+    """Hi-C regions per (Hi-C mapping, gene) from the HIC_REGIONS tables, or None without any."""
+    files = sorted(regions_dir.glob("*.regions.tsv")) if regions_dir and regions_dir.is_dir() else []
+    parts = []
+    for f in files:
+        df = pd.read_csv(f, sep="\t", dtype={"gene_id": str, "chrom": str})
+        df = df[df["gene_id"].isin(set(genes["gene"]))]
+        parts.append(pd.DataFrame({"hic_id": f.name.removesuffix(".regions.tsv"), "gene": df["gene_id"],
+                                   "chr": df["chrom"].str.replace("^chr", "", regex=True),
+                                   "start": df["start"].astype("int64"), "end": df["end"].astype("int64")}))
+    if not parts:
+        return None
+    out = pd.concat(parts, ignore_index=True)
+    out["hic_id"] = out["hic_id"].astype("category")
+    out["gene"] = out["gene"].astype("category")
+    return out
+
+
+def write_snp_pvalues(snp_lists_path, gwas_dir, gwas_keys, out_path):
+    """GWAS p-value of every mapped SNP, one row per (GWAS, SNP)."""
+    mapped = []
+    for batch in pq.ParquetFile(snp_lists_path).iter_batches(columns=["snp"], batch_size=5_000_000):
+        mapped.append(np.unique(pd.util.hash_array(batch.column(0).to_numpy(zero_copy_only=False))))
+    mapped = np.unique(np.concatenate(mapped)) if mapped else np.empty(0, dtype=np.uint64)
+    schema = pa.schema([("gwas_key", pa.dictionary(pa.int32(), pa.string())),
                         ("snp", pa.string()), ("p", pa.float64())])
     writer, n = None, 0
-    for trait, mappings in manifest.groupby("trait_id")["mapping_id"].unique().items():
-        path = gwas_dir / f"{trait}.tsv"
+    for key in sorted(set(gwas_keys)):
+        path = gwas_dir / f"{key}.tsv"
         if not path.exists():
-            print(f"[snp-pvalues] {trait}: no normalised GWAS file, skipped", file=sys.stderr)
+            print(f"[snp-pvalues] {key}: no normalised GWAS file, skipped", file=sys.stderr)
             continue
-        wanted = np.unique(np.concatenate([snps_of[m] for m in mappings if m in snps_of] or [[]]))
         gwas = pd.read_csv(path, sep="\t", dtype={"SNP": str})
-        gwas = gwas[gwas["SNP"].isin(wanted)].drop_duplicates("SNP")
-        table = pa.table({"trait_id": pa.array([trait] * len(gwas)).dictionary_encode(),
+        gwas = gwas[np.isin(pd.util.hash_array(gwas["SNP"].to_numpy(dtype=object)), mapped)].drop_duplicates("SNP")
+        table = pa.table({"gwas_key": pa.array([key] * len(gwas)).dictionary_encode(),
                           "snp": pa.array(gwas["SNP"]), "p": pa.array(gwas["P"].astype(float))},
                          schema=schema)
         writer = writer or pq.ParquetWriter(out_path, schema, compression="zstd")
         writer.write_table(table)
         n += len(gwas)
-        print(f"[snp-pvalues] {trait}: {len(gwas)} SNPs", flush=True)
+        print(f"[snp-pvalues] {key}: {len(gwas)} SNPs", flush=True)
     if writer is not None:
         writer.close()
     return n > 0
@@ -370,7 +460,7 @@ def main():
         sys.exit("ERROR: no *.genes.out files found")
     runs, scores, coords = collect_scores(score_files, manifest)
 
-    run_cols = ["id", "trait_id", "gwas", "num_samples", "mapping_id", "mapping_label",
+    run_cols = ["id", "trait_id", "gwas", "gwas_key", "num_samples", "mapping_id", "mapping_label",
                 "mapping_type", "tissue", "tissue_group", "pos_window", *MAPPING_PARAM_COLS]
     runs = runs.merge(manifest[run_cols].rename(columns={"id": "analysis_id"}), on="analysis_id")
     missing = set(manifest["id"]) - set(runs["analysis_id"])
@@ -383,10 +473,14 @@ def main():
     annot_files = [f for f in args.annots_dir.glob("*.annot")
                    if f.name.removesuffix(".annot") in set(manifest["mapping_id"])]
     snp_path = args.outdir / "gene_snps.parquet" if args.snp_lists else None
-    mapping_genes, mapping_stats, mapping_overlap = collect_mappings(annot_files, snp_path)
+    sources_of = read_merge_manifest(args.merge_manifest)
+    pairs = SourcePairs(args.sources_dir) if args.snp_lists else None
+    mapping_genes, mapping_stats, mapping_overlap = collect_mappings(annot_files, snp_path, sources_of, pairs)
     mapping_meta = (manifest.drop_duplicates("mapping_id")
                     [["mapping_id", "mapping_label", "mapping_type", "tissue", "tissue_group",
                       "pos_window", *MAPPING_PARAM_COLS]])
+    mapping_meta = mapping_meta.assign(
+        hic_id=mapping_meta["mapping_id"].map(lambda m: sources_of.get(m, {}).get("hic_mapping_id")))
     mapping_stats = mapping_meta.merge(mapping_stats, on="mapping_id", how="right")
 
     outputs = {
@@ -399,12 +493,15 @@ def main():
     }
     if args.gene_exons:
         outputs["exons.parquet"] = build_exons(args.gene_exons, genes)
+    hic_regions = build_hic_regions(args.hic_regions_dir, genes)
+    if hic_regions is not None:
+        outputs["hic_regions.parquet"] = hic_regions
     for name, df in outputs.items():
         df.to_parquet(args.outdir / name, index=False, compression="zstd")
 
     extra = ["gene_snps.parquet"] if args.snp_lists else []
     if snp_path is not None and snp_path.exists() and args.gwas_dir:
-        if write_snp_pvalues(snp_path, args.gwas_dir, manifest.drop_duplicates(["trait_id", "mapping_id"]),
+        if write_snp_pvalues(snp_path, args.gwas_dir, manifest["gwas_key"].dropna(),
                              args.outdir / "snp_pvalues.parquet"):
             extra.append("snp_pvalues.parquet")
     files = sorted(list(outputs) + extra)

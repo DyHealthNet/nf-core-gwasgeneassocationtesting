@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """
 Chunks a large Hi-C BEDPE/mcool file and runs hic_mapping.py on each chunk,
-then merges the per-chunk PKL results into a single output PKL.
+then merges the per-chunk PKL results into a single output PKL. With
+--regions-output it also (or, without --output-path, only) collects the Hi-C
+regions each gene is linked to, for the report's locus plot.
 
 Extracted from the inline Python that was previously embedded in the
 HIC_MAPPING Nextflow process script.
@@ -16,13 +18,17 @@ from pathlib import Path
 
 import pandas as pd
 
+from hic_utils import merge_gene_regions
+
 
 def parse_args():
     p = argparse.ArgumentParser()
     p.add_argument("--hic-path", required=True)
-    p.add_argument("--bim-path", required=True)
+    p.add_argument("--bim-path", default=None, help="Needed with --output-path")
     p.add_argument("--gtf-path", required=True)
-    p.add_argument("--output-path", required=True)
+    p.add_argument("--output-path", default=None, help="Gene -> SNP pickle")
+    p.add_argument("--regions-output", default=None,
+                   help="TSV of the regions each gene is linked to (gene_id, chrom, start, end)")
     p.add_argument("--chunk-size", type=int, default=1_000_000)
     # Column indices for BEDPE
     p.add_argument("--hic-chrom1-col", required=True)
@@ -42,13 +48,12 @@ def parse_args():
     return p.parse_args()
 
 
-def build_hic_mapping_cmd(args, chunk_file: str, chunk_pkl: str) -> list:
+def build_hic_mapping_cmd(args, chunk_file: str, chunk_pkl: str | None, chunk_regions: str | None) -> list:
     hic_mapping_script = str(Path(__file__).resolve().parent / "hic_mapping.py")
     cmd = [
         sys.executable,
         hic_mapping_script,
         "--coding-genes-path", args.gtf_path,
-        "--bim-path", args.bim_path,
         "--hic-path", chunk_file,
         "--hic-chrom1-col", args.hic_chrom1_col,
         "--hic-start1-col", args.hic_start1_col,
@@ -56,8 +61,11 @@ def build_hic_mapping_cmd(args, chunk_file: str, chunk_pkl: str) -> list:
         "--hic-chrom2-col", args.hic_chrom2_col,
         "--hic-start2-col", args.hic_start2_col,
         "--hic-end2-col", args.hic_end2_col,
-        "--output-path", chunk_pkl,
     ]
+    if chunk_pkl:
+        cmd += ["--bim-path", args.bim_path, "--output-path", chunk_pkl]
+    if chunk_regions:
+        cmd += ["--regions-output", chunk_regions]
     if args.hic_score_col:
         cmd += ["--hic-score-col", args.hic_score_col]
     if args.min_hic_score:
@@ -77,8 +85,12 @@ def build_hic_mapping_cmd(args, chunk_file: str, chunk_pkl: str) -> list:
 
 def main():
     args = parse_args()
+    if not (args.output_path or args.regions_output):
+        sys.exit("ERROR: give --output-path, --regions-output or both")
+    if args.output_path and not args.bim_path:
+        sys.exit("ERROR: --output-path needs --bim-path")
     col_names = ["chrom1", "start1", "end1", "chrom2", "start2", "end2", "score"]
-    chunks_results = []
+    chunks_results, chunk_regions = [], []
 
     # Check if input file has a header
     with open(args.hic_path, "r") as f:
@@ -102,14 +114,24 @@ def main():
     ):
         print(f"Processing chunk {i}", flush=True)
         chunk_file = f"chunk_{i}.bedpe"
-        chunk_pkl = f"chunk_{i}.pkl"
+        chunk_pkl = f"chunk_{i}.pkl" if args.output_path else None
+        regions_tsv = f"chunk_{i}.regions.tsv" if args.regions_output else None
         chunk.to_csv(chunk_file, sep="\t", index=False, header=False)
 
-        cmd = build_hic_mapping_cmd(args, chunk_file, chunk_pkl)
+        cmd = build_hic_mapping_cmd(args, chunk_file, chunk_pkl, regions_tsv)
         subprocess.run(cmd, check=True)
 
-        with open(chunk_pkl, "rb") as f:
-            chunks_results.append(pickle.load(f))
+        if chunk_pkl:
+            with open(chunk_pkl, "rb") as f:
+                chunks_results.append(pickle.load(f))
+        if regions_tsv:
+            chunk_regions.append(pd.read_csv(regions_tsv, sep="\t", dtype={"chrom": str}))
+
+    if args.regions_output:
+        merge_gene_regions(pd.concat(chunk_regions, ignore_index=True)).to_csv(
+            args.regions_output, sep="\t", index=False)
+    if not args.output_path:
+        return
 
     merged = defaultdict(set)
     for chunk_res in chunks_results:

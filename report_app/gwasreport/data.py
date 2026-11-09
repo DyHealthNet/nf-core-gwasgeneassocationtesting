@@ -133,11 +133,36 @@ class Bundle:
 
     def snp_pvalues(self, trait_id, snps):
         """p-value of each SNP in one trait's GWAS (snp, p); empty when the bundle has none."""
+        empty = pd.DataFrame({"snp": [], "p": []})
         if not self.has_snp_pvalues:
-            return pd.DataFrame({"snp": [], "p": []})
-        table = pq.read_table(self.root / "snp_pvalues.parquet",
-                              filters=[("trait_id", "=", trait_id), ("snp", "in", list(snps))])
+            return empty
+        path = self.root / "snp_pvalues.parquet"
+        if "gwas_key" in pq.read_schema(path).names:
+            keys = self.runs.loc[self.runs["trait_id"] == trait_id, "gwas_key"].dropna()
+            if keys.empty:
+                return empty
+            flt = ("gwas_key", "=", keys.iloc[0])
+        else:
+            flt = ("trait_id", "=", trait_id)
+        table = pq.read_table(path, filters=[flt, ("snp", "in", list(snps))])
         return table.to_pandas()[["snp", "p"]]
+
+    @property
+    def has_snp_sources(self):
+        """gene_snps.parquet says which mapping source (SOURCE_BITS) linked each SNP."""
+        return self.has_snp_lists and "source" in pq.read_schema(self.root / "gene_snps.parquet").names
+
+    @property
+    def has_hic_regions(self):
+        return (self.root / "hic_regions.parquet").exists()
+
+    def hic_regions(self, hic_id, gene):
+        """Hi-C regions (chr, start, end) a Hi-C mapping links to one gene; empty when there are none."""
+        if not self.has_hic_regions or not isinstance(hic_id, str):
+            return pd.DataFrame({"chr": [], "start": [], "end": []})
+        table = pq.read_table(self.root / "hic_regions.parquet",
+                              filters=[("hic_id", "=", hic_id), ("gene", "=", gene)])
+        return table.to_pandas()[["chr", "start", "end"]].sort_values("start").reset_index(drop=True)
 
     @property
     def has_gene_types(self):

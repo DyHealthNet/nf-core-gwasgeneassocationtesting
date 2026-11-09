@@ -1,0 +1,9 @@
+---
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - pandas>=2.2
+  - numpy>=1.26,<2
+  - intervaltree
+  - bioconda::cooler
