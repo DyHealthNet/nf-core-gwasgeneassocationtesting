@@ -53,6 +53,14 @@ rank genes identically.
 - **Rank** (Spearman): the same on Z or p; the heatmap is titled "gene rankings".
 - Baseline methods derive p from the same SNP p-values, so their agreement with MAGMA is not independent evidence.
 
+## Overview view
+
+- The "Significant genes per run" grid is built from `st.columns`, whose `stHorizontalBlock` is `flex-wrap: wrap`:
+  with many methods the fixed-width method columns (plus the hidden hover-action columns) no longer fit and a
+  mapping's row broke onto two lines. The grid sets `flex-wrap: nowrap`, caps the method column width (long
+  headers wrap instead), lets the name column shrink to `NAME_MIN`, and scrolls sideways (`overflow-x: auto`)
+  when even that does not fit.
+
 ## Compare view
 
 - Filters default to "all", then **Confirm selection** draws the plots (the live count turns from orange to green at

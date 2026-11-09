@@ -135,10 +135,11 @@ BTN_W = 2.6
 DOTS_W = BTN_W * len(SOURCES)
 ACT_W = 1.9  # the two row actions (open in Mappings, compare), shown while hovering a row
 n_methods = runs["method_label"].nunique()
-METHOD_W = max(5.5, runs["method_label"].str.len().max() * 0.52 + 1.0)
+METHOD_W = min(6.5, max(4.0, runs["method_label"].str.len().max() * 0.52 + 1.0))
 # Measured, not guessed per character: the longest name at the button font size (0.9rem = 14.4px) plus padding.
 _font = ImageFont.load_default(size=15)
 NAME_W = max(_font.getlength(mapping_info(r)[1]) for r in runs.drop_duplicates("mapping_id").itertuples()) / 16 + 1.4
+NAME_MIN = min(NAME_W, 12.0)
 GRID_W = DOTS_W + NAME_W + METHOD_W * n_methods + 2 * ACT_W + 0.1 * (n_methods + 3)
 _COL = '[class*="st-key-ovgrid_"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]'
 st.html(f"""<style>
@@ -149,13 +150,16 @@ st.html(f"""<style>
               user-select: none; border: 1px solid rgba(128,128,128,.45); border-radius: 4px; }}
 .ov-hl span:hover {{ border-color: var(--c); }}
 .ov-hl input:checked + span {{ background: var(--c); color: var(--t); border-color: var(--c); }}
-[class*="st-key-ovgrid_"] {{ width: 100%; max-width: {GRID_W}rem; margin: 0 auto; }}
+[class*="st-key-ovgrid_"] {{ width: 100%; max-width: {GRID_W}rem; margin: 0 auto; overflow-x: auto; }}
+[class*="st-key-ovgrid_"] [data-testid="stHorizontalBlock"] {{ flex-wrap: nowrap !important; }}
 {_COL} {{ min-width: 0 !important; }}
+.ov-head div {{ white-space: normal !important; overflow-wrap: anywhere; line-height: 1.15 !important; }}
 [class*="st-key-ovgrid_"], [class*="st-key-ovrow-"] {{ gap: 0.1rem !important; row-gap: 0.1rem !important; }}
 [class*="st-key-ovgrid_"] [data-testid="stHorizontalBlock"] {{ gap: 0.1rem !important; }}
 [class*="st-key-ovgrid_"] [data-testid="stElementContainer"] {{ margin: 0 !important; padding: 0 !important; }}
 {_COL}:nth-child(1) {{ flex: 0 0 {DOTS_W}rem !important; width: {DOTS_W}rem !important; }}
-{_COL}:nth-child(2) {{ flex: 0 1 {NAME_W}rem !important; width: {NAME_W}rem !important; }}
+{_COL}:nth-child(2) {{ flex: 0 1 {NAME_W}rem !important; width: {NAME_W}rem !important;
+                       min-width: {NAME_MIN}rem !important; }}
 {_COL}:nth-child(n+3) {{ flex: 0 0 {METHOD_W}rem !important; width: {METHOD_W}rem !important; }}
 [class*="st-key-ovrow-"]:hover {{ background: rgba(128,128,128,.18); border-radius: 4px; }}
 [class*="st-key-ovrow-"] button {{ min-height: 1.6rem; padding: 0 0.25rem; width: 100%; justify-content: flex-start; }}
@@ -273,7 +277,7 @@ for ti, (tab, gwas) in enumerate(zip(st.tabs(gwas_list), gwas_list)):
         head[0].html(_head_filters())
         head[1].html(_cell("<b>Mapping</b>", align="left"))
         for col, name in zip(head[2:], mat.columns):
-            col.html(_cell(f"<b>{name}</b>"))
+            col.html(f'<div class="ov-head" title="{name}">{_cell(f"<b>{name}</b>")}</div>')
         for i, m in enumerate(order):
             has, name, _ = info[m]
             # The key's "-no<source>-" tokens are what the CSS above dims on.
@@ -310,6 +314,8 @@ for ti, (tab, gwas) in enumerate(zip(st.tabs(gwas_list), gwas_list)):
         first_act = 3 + len(mat.columns)
         grid_col = f'.st-key-ovgrid_{ti} [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]'
         shades.append(f".st-key-ovgrid_{ti} {{ max-width: {tab_w}rem !important; }}")
+        row_min = tab_w - NAME_W + NAME_MIN
+        shades.append(f'.st-key-ovgrid_{ti} > div, [class*="st-key-ovrow-{ti}-"] {{ min-width: {row_min}rem; }}')
         shades.append(f"{grid_col}:nth-child(n+{first_act}) {{ flex: 0 0 {ACT_W}rem !important; "
                       f"width: {ACT_W}rem !important; }}")
         shades.append(f'[class*="st-key-ovrow-{ti}-"]:not(:hover):not(:focus-within) [data-testid="stHorizontalBlock"]'
