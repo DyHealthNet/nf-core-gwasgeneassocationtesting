@@ -104,7 +104,8 @@ The sidebar switch *Protein-coding genes only* restricts every page to protein-c
 genes (as the nMAGMA paper does): gene p-values stay the same, while the Bonferroni
 threshold and all per-run statistics are recomputed over the coding genes.
 
-The app finds its data from `--data`, the `GWAS_REPORT_DATA` environment variable,
+The app finds its data from `--data <report_data folder>` or `--data-zip <data.zip>`,
+the `GWAS_REPORT_DATA` environment variable,
 `st.secrets["data_dir"]`, or a `report_data/` folder in the working directory. It also
 accepts an uploaded `.zip` of `report_data/`, so you can host it (e.g. on Streamlit
 Community Cloud with `report_app/app.py` as the entry point) without putting data in the
