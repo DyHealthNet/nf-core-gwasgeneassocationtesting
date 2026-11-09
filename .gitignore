@@ -10,6 +10,7 @@ null/
 .lineage/
 .claude/
 CLAUDE.md
+AGENTS.md
 
 # Local manual-test outputs and scratch artifacts (not part of the pipeline)
 results_manual_test/
