@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Meta-analyse gene-level results of several GWAS, exactly like `magma --meta genes=`.
+"""
+
+!!CURRENTLY UNUSED!!
+
+Meta-analyse gene-level results of several GWAS, exactly like `magma --meta genes=`.
 
 Works for every scoring method of the pipeline, because they all write MAGMA's
 .genes.out format (GENE CHR START STOP NSNPS NPARAM N ZSTAT P).

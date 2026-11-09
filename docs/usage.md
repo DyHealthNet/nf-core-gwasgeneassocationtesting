@@ -65,9 +65,13 @@ PGC_meta_Positional,PGC1+PGC2,"[/data/pgc1.txt.gz,/data/pgc2.gz]","[32143,82315]
 
 The brackets need quotes in a CSV; `/data/pgc1.txt.gz;/data/pgc2.gz` and `32143;82315`
 work without them. Each GWAS is scored on the row's mapping by every enabled method, and
-the results are combined per method like `magma --meta genes=`: per gene, a
+the results are combined per method with `magma --meta genes=`: per gene, a
 sample-size-weighted Z (`sum sqrt(N_i) Z_i / sqrt(sum N_i)`, with `Z_i` from the gene's
-p-value). For MAGMA the result is identical to MAGMA's own meta-analysis. The row appears
+p-value). MAGMA must be available even when another scoring method is selected.
+MAGMA requires positive `NSNPS` and `NPARAM`; zero placeholders in the input are
+replaced by 1 in temporary copies, so these counts in the meta-analysis output
+can include placeholder values and must not be interpreted as measured counts.
+The source results are unchanged. The row appears
 in all reports as one GWAS (`gwas_label`, by default the file names joined with `+`).
 When a single-GWAS row already scores the same file with the same sample size and
 mapping, its result is reused.
