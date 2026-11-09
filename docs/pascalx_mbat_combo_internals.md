@@ -71,7 +71,7 @@ PascalX needs its own binary reference panel format — it cannot read PLINK `.b
 
 5. **Score all genes** — `score_all()` computes the chi-squared mixture p-value for every gene that has at least one matching SNP in the reference panel, respecting the MAF cutoff (`params.pascalx_maf`, default 0.05) and LD approximation variance cutoff (`params.pascalx_varcutoff`, default 0.99).
 
-6. **Write output** — `save_scores()` writes a raw `gene P` file; the script then joins gene positions from the annotation TSV, converts P to ZSTAT via the inverse normal CDF, and writes the shared `*.genes.out` format. NSNPS and NPARAM are set to 0 because PascalX does not expose SNP counts in its scoring output.
+6. **Write output** — `save_scores()` writes a raw `gene P` file; the script joins the SNP count returned by `score_all()` and gene positions from the annotation TSV, converts P to ZSTAT via the inverse normal CDF, and writes the shared `*.genes.out` format. NSNPS is the number of SNPs used by PascalX; NPARAM is set to 0 because no equivalent value is provided.
 
 **Channel routing:**
 

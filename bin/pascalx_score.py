@@ -9,8 +9,8 @@ MultiQC / summary steps, the output is rewritten to the MAGMA column layout:
 
     GENE  CHR  START  STOP  NSNPS  NPARAM  N  ZSTAT  P
 
-PascalX's ``save_scores`` only reports gene + p-value, so NSNPS / NPARAM are
-written as 0 (not available from this method) and ZSTAT is derived from P.
+NSNPS comes from PascalX's scoring result; NPARAM is unavailable and is written
+as 0. ZSTAT is derived from P.
 """
 import argparse
 import multiprocessing
@@ -112,7 +112,8 @@ def main():
     else:
         print(f"No external mapping loaded — using PascalX's own window=±{args.window} bp.")
 
-    scorer.score_all(parallel=args.parallel, nobar=True)
+    result = scorer.score_all(parallel=args.parallel, nobar=True)
+    snp_counts = {gene: count for gene, _p, count in result[0]}
 
     with tempfile.NamedTemporaryFile(mode="r", suffix=".txt", delete=False) as tmp:
         tmp_path = tmp.name
@@ -134,7 +135,7 @@ def main():
         zstat = float(-norm.ppf(p_clamped))
         rows.append({
             "GENE": gene, "CHR": chr_, "START": start, "STOP": stop,
-            "NSNPS": 0, "NPARAM": 0, "N": args.num_samples,
+            "NSNPS": snp_counts[gene], "NPARAM": 0, "N": args.num_samples,
             "ZSTAT": round(zstat, 5), "P": p,
         })
 
