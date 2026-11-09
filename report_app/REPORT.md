@@ -1,7 +1,7 @@
 # Streamlit report: working notes
 
 What was learned while building `report_app/`, so the next change does not re-discover it. Pages: Overview,
-Mappings, Gene scores, Compare, Reference genes, Gene lookup, About. Data comes from the pipeline's `report_data/` (parquet).
+Mappings, Gene scores, Compare, Gene lookup, Reference comparison, About. Data comes from the pipeline's `report_data/` (parquet).
 
 ## Running and testing
 
@@ -102,7 +102,7 @@ rank genes identically.
 - Tabs use `key="cmp_tab", on_change="rerun"` so a click on a Similarity cell can switch to the Z scatter tab
   (`_cmp_goto`, set before the tabs and axis selectors exist).
 
-## Reference genes view
+## Reference comparison view
 
 - Checks mappings against a gene list from the literature (upload or paste; symbols or Ensembl ids, matched
   against the bundle's GENCODE v19 annotation, so renamed symbols such as CARMIL1 / LRRC16A end up under "not
@@ -110,16 +110,62 @@ rank genes identically.
   Lists given at start (`--reference`, a file or a folder of .txt/.csv/.tsv) are offered in a select box and the
   first is loaded. Upload, paste and select box each replace the list through their `on_change`, so whichever was
   used last wins; "Clear" sets it to None (not absent), so the preset does not come back by itself.
+  A CSV / TSV with a numeric `weight` column also shows reference weights in Gene Gain/Loss; weights are matched
+  by the same symbol / Ensembl rules as the list, and duplicate entries keep the first numeric weight. Pasted and
+  unweighted lists do not show the column. Weights do not affect significance or the comparison statistics.
+- The cached summary takes the mtime of `reference.py` as an extra key (like the bundle cache with `data.py`):
+  `st.cache_data` hashes only the cached function's own code, so after a change to `summary` a running server
+  returned the old table (KeyError on a new column).
 - One GWAS and one method at a time (a list belongs to one trait; runs are only comparable within a method).
   Every mapping is compared with a **baseline** (default U10D10): *gained* = significant here and not in the
   baseline, *lost* = the reverse, both on the genes the two runs scored (significance still on each full run).
-- Gained reference genes are judged against chance: expected = gained × reference share of the shared genes;
+  The baseline selector and Gene gain/loss table are in the With baseline tab; the independent comparison and
+  coverage bars are in the Without baseline tab. Coverage labels use the same coloured mapping grid as Compare;
+  positional labels use the theme's primary ink rather than the default secondary grey. Colour and shape selectors
+  sit above the tabs because they apply to both scatter plots.
+- Gained reference genes are judged against chance: expected = gained × reference share of the *open* genes
+  (scored by both runs and not significant in the baseline: its hits can never be gained, and since they are
+  rich in reference genes, counting them made expected too high and the test too conservative);
   one-sided hypergeometric p (`reference.hypergeom_sf`, log-space, since there is no scipy), not corrected for
   the number of mappings. A mapping that calls more genes always gains a few reference genes, so the count alone
   says nothing.
-- Kept deliberately small: one balance plot (gained right, lost left, a tick for the expected), one table, one
-  gene list that opens Gene lookup. Top-k / AUROC curves were left out as less readable than gained vs lost.
-  The bar colours avoid blue / orange / green, which colour eQTL / Hi-C / TOM in the mapping names.
+- Two scatter plots with the same encoding (`plots.reference_scatter` takes generic columns n / k / expected /
+  p): **against a baseline** (x = genes gained, counted on the genes both runs scored) and **without a baseline**
+  (x = all significant genes of each mapping, baseline included, against all genes it scored). The second was
+  added because a free baseline choice changes the whole picture and mixes the window with the extension (U0D0
+  extensions against U10D10). Each plot has a visible table: mapping, count, in reference, coverage,
+  expected and p, sorted by reference genes beyond chance. The baseline table: gained genes, lost genes, gained in reference, lost in
+  reference (separate numeric columns, side by side, so they sort), *Δ reference coverage* (first "reference coverage gain", renamed: it can be negative) = (gained − lost reference genes) / all matched reference genes, signed
+  (negative when more are lost; baseline coverage + gain ≈ the mapping's coverage), expected gain, enrichment
+  (gained in reference / expected gain) and p (all three for the gained genes). Enrichment was added because the
+  Δ coverage rewards sheer size (random genes add ~1 % reference genes each) and p rewards it too (3000
+  gained at 1.4× is "significant", 40 at 7× hardly): enrichment is the effect size, p the evidence. Both tables
+  have one caption line per column below them (`small_table` keeps label and text together). +17 / −15 and +17 / −0 are different results, hence lost next to gained. Tried and
+  dropped: gained reference genes over the whole list as a plain "reference coverage" (misread as "the mapping
+  finds x % of the reference"), over the reference genes the baseline misses ("missed reference recovered"),
+  a net column, "a / b" text columns (do not sort numerically) and a text "+x % / −y %" coverage (not liked). *Reference coverage* (Without baseline) divides by all matched
+  reference genes, including those a run did not score.
+  A separate horizontal bar chart shows the reference coverage for each mapping, including the baseline.
+- Kept deliberately small otherwise: one gene list (symbol, in reference, both p) that opens Gene lookup. Top-k / AUROC
+  curves were left out as less readable. A first version with mirrored bars (gained right, lost left) was
+  replaced: "lost" is nearly the same for every mapping (mostly U10D10 vs U0D0, not the extension) and the
+  expected value was only a tick. "Lost" is now only in the table.
+- The scatter: x = genes gained, y = reference genes among them; grey band = central 90 % of chance
+  (`reference.chance_band`, hypergeometric quantiles, so above the band = one-sided p < 0.05 as in the table),
+  dashed line = expected. One band for all points, from the medians of the shared genes: each mapping really has
+  its own shared set, the table's p uses the exact one. Colour and shape work as on Compare's coverage plot
+  and come from the same function (`labels.mapping_styles`, moved there from `views/compare.py`): "Colour by"
+  any setting that differs (default Mapping type), "Shape by" default Extension data (one shape per eQTL / Hi-C
+  / TOM setting). No tissue group: it only exists with a tissue map, so it does not generalise. Above chance =
+  larger (fill is taken: shapes 13–24 are the open variants, whose outline therefore has the point's colour).
+  All points have the same opacity.
+- The plot uses no ink / surface colours: `st.context.theme` can report dark on a light page (first load, theme
+  switch, streamlit#11920), which made labels white and invisible. Neutral parts are `pal.muted` (same in both
+  palettes) and annotation text takes Streamlit's Plotly theme colour. Other plots still use `base_layout`'s
+  theme-dependent grid / font colours. Legend entries are dummy traces, so colour and shape
+  are explained on their own. At most 5 labels, placed with a rough pixel-box overlap check (Plotly has no label
+  repel); the rest only in the tooltip. A click on a point selects that mapping in the gene list (a new click
+  only: the old selection comes back on every rerun).
 - Literature lists often come from earlier GWAS with positional mapping, which favours the baseline: the gained
   genes are the fairer test.
 

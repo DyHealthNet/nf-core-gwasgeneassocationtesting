@@ -1,6 +1,5 @@
 """Plotly figure builders. Colours come from gwasreport.theme only."""
 
-import math
 import re
 
 import numpy as np
@@ -128,35 +127,61 @@ def counts_bar(labels, counts, title, xlabel="Significant genes"):
     return fig
 
 
-def reference_balance(labels, gained, lost, expected, title):
-    """Reference genes each mapping gains (right) and loses (left) against a baseline; a tick marks
-    how many of the gained genes would be in the reference by chance."""
+def _clip(text, n=30):
+    """Shorten in the middle."""
+    return text if len(text) <= n else text[:n // 2 - 1] + "…" + text[-(n - n // 2):]
+
+
+def reference_scatter(df: pd.DataFrame, band, title, xlabel, what, colour_legend=None, shape_legend=None,
+                      colour_title="", shape_title=""):
+    """Each mapping one point: a number of genes (x; `what` names them in the tooltip, e.g. "gained") and how many
+    of them are reference genes (y). The grey band is where chance puts y, the dashed line its middle.
+
+    `df` needs run_id, name (hover and label), n, k (reference genes among the n), expected, enrichment, p, and
+    hex / symbol from `labels.mapping_styles`, whose legends ({name: hex}, {name: symbol}) are drawn as on
+    Compare's coverage plot. `band` is (n, lower, upper) from reference.chance_band.
+    """
     pal = palette()
-    gained, lost = [int(v) for v in gained], [int(v) for v in lost]
-    # Not blue / orange / green: those colour the eQTL / Hi-C / TOM parts of the mapping names.
+    neutral = pal.muted
+    sig = (df["p"] < 0.05).to_numpy()
     fig = go.Figure()
-    fig.add_trace(go.Bar(y=labels, x=gained, orientation="h", name="gained, in reference",
-                         marker=dict(color=pal.categorical[6], cornerradius=4),
-                         text=gained, textposition="outside", cliponaxis=False,
-                         textfont=dict(color=pal.ink_secondary),
-                         hovertemplate="%{y}<br>gained: %{x}<extra></extra>"))
-    fig.add_trace(go.Bar(y=labels, x=[-v for v in lost], orientation="h", name="lost, in reference",
-                         marker=dict(color=pal.muted, cornerradius=4),
-                         text=lost, textposition="outside", cliponaxis=False,
-                         textfont=dict(color=pal.ink_secondary), customdata=lost,
-                         hovertemplate="%{y}<br>lost: %{customdata}<extra></extra>"))
-    fig.add_trace(go.Scatter(y=labels, x=expected, mode="markers", name="gained, expected by chance",
-                             marker=dict(symbol="line-ns", size=18, line=dict(width=3, color=pal.ink)),
-                             hovertemplate="%{y}<br>expected by chance: %{x:.1f}<extra></extra>"))
-    base_layout(fig, height=150 + 30 * len(labels), title=title, barmode="overlay")
-    fig.update_yaxes(autorange="reversed")
-    top = max([*gained, *lost, *expected, 1])
-    mag = 10 ** math.floor(math.log10(max(top / 2, 1)))
-    step = max(1, int(next((m * mag for m in (5, 2, 1) if top / 2 >= m * mag), mag)))
-    ticks = [i * step for i in range(-int(top // step), int(top // step) + 1)]
-    # Lost genes are drawn to the left as negative values; the ticks show counts without the sign.
-    fig.update_xaxes(title_text="Reference genes (lost ← → gained)", zeroline=True, zerolinewidth=2,
-                     range=[-top * 1.15, top * 1.15], tickvals=ticks, ticktext=[str(abs(t)) for t in ticks])
+    ns, lower, upper = band
+    fig.add_trace(go.Scatter(x=ns, y=lower, mode="lines", line=dict(width=0, shape="hv"), hoverinfo="skip",
+                             showlegend=False))
+    fig.add_trace(go.Scatter(x=ns, y=upper, mode="lines", line=dict(width=1, shape="hv", color=neutral),
+                             fill="tonexty", fillcolor="rgba(137,135,129,0.18)", hoverinfo="skip",
+                             name="range of chance (90 %)"))
+    rate = df["expected"].sum() / max(df["n"].sum(), 1)
+    fig.add_trace(go.Scatter(x=[0, ns[-1]], y=[0, ns[-1] * rate], mode="lines", hoverinfo="skip",
+                             line=dict(color=neutral, dash="dash", width=1.5), name="expected by chance"))
+    hover = [f"<b>{n}</b><br>Genes {what}: {g:,.0f}<br>Reference genes: {k:,.0f}"
+             f"<br>Expected by chance: {e:.1f}<br>Enrichment: {(f'{x:.1f}×' if x == x else '–')}"
+             f"<br>p-value: {p:.2g}"
+             for n, g, k, e, x, p in zip(df["name"], df["n"], df["k"], df["expected"], df["enrichment"], df["p"])]
+    grouped_hover = {}
+    for coordinate, item in zip(zip(df["n"], df["k"]), hover):
+        grouped_hover.setdefault(coordinate, []).append(item)
+    hover = ["<br><br>".join(grouped_hover[coordinate]) for coordinate in zip(df["n"], df["k"])]
+    fig.add_trace(go.Scatter(
+        x=df["n"], y=df["k"], mode="markers", showlegend=False, opacity=1,
+        customdata=[[r] for r in df["run_id"]], hovertext=hover, hovertemplate="%{hovertext}<extra></extra>",
+        marker=dict(symbol=df["symbol"], color=df["hex"], size=np.where(sig, 15, 12), opacity=1,
+                    line=dict(width=1.5, color=df["hex"]))))
+    for group, title_text, entries, colour in (("colour", colour_title, colour_legend, True),
+                                               ("shape", shape_title, shape_legend, False)):
+        for n, (name, value) in enumerate((entries or {}).items()):
+            marker = dict(size=11, symbol="square", color=value) if colour else \
+                dict(size=11, symbol=value, color=neutral, line=dict(width=1, color=neutral))
+            fig.add_trace(go.Scatter(x=[None], y=[None], mode="markers", marker=marker, name=_clip(str(name), 40),
+                                     legendgroup=group, legendgrouptitle_text=title_text if n == 0 else None))
+    top = max(df["k"].max(), max(upper), 1)
+    base_layout(fig, height=560, title=title)
+    fig.update_layout(legend=dict(orientation="v", yanchor="top", y=1, xanchor="left", x=1.02,
+                                  groupclick="toggleitem", tracegroupgap=14))
+    fig.update_xaxes(title_text=xlabel,
+                     range=[0, ns[-1]], zeroline=False)
+    fig.update_yaxes(title_text="… of which reference genes", range=[-0.04 * top, top * 1.12], zeroline=False,
+                     tickformat=",d", dtick=1 if top <= 8 else None)
     return fig
 
 

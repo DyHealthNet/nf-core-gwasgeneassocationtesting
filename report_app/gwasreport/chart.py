@@ -38,7 +38,10 @@ def _hover_names(fig, full):
     for t in fig.data:
         if t.type == "bar" and t.orientation == "h" and t.y is not None and all(y in full for y in t.y):
             t.hovertext = [full[y] for y in t.y]
-            t.hovertemplate = "%{hovertext}<br><b>%{x}</b> genes<extra></extra>"
+            if (t.meta or {}).get("hover") == "keep":
+                t.hovertemplate = t.hovertemplate.replace("%{y}", "%{hovertext}")
+            else:
+                t.hovertemplate = "%{hovertext}<br><b>%{x}</b> genes<extra></extra>"
         elif t.type == "heatmap" and t.y is not None and all(v in full for v in [*t.x, *t.y]):
             t.text = [[f"{full[y]}<br>{full[x]}<br><b>{z:.2f}</b>" for x, z in zip(t.x, row)]
                       for y, row in zip(t.y, t.z)]
@@ -119,13 +122,14 @@ def _legend_room(fig, top):
         fig.update_layout(height=height + extra, margin=dict(b=bottom + extra))
 
 
-def chart(container, fig, filename=None, legend="", hover=None, **kwargs):
+def chart(container, fig, filename=None, legend="", hover=None, legend_right=False, **kwargs):
     """`container.plotly_chart(fig, **kwargs)` under a one-line header.
 
     The header holds the figure's title as real text (the in-plot title is removed) on the left and, on
     the right, a download button (PNG, rendered on click) and a fullscreen button (a large dialog).
     The PNG keeps the title and gets the theme's surface colour as background, so it reads on a white
-    page or a slide.
+    page or a slide. `legend` (colour keys) is centred over the plot area; with `legend_right` it ends at
+    the plot's right edge and grows left over the axis labels instead (a narrow plot with long labels).
     """
     title = _plain(fig.layout.title.text) if fig.layout.title else ""
     fig = go.Figure(fig)
@@ -136,8 +140,10 @@ def chart(container, fig, filename=None, legend="", hover=None, **kwargs):
     top = _top_margin(fig)
     if legend:  # the colour keys at the very top, above any trace legend; one line per row of text
         room = 18 * (legend.count("<br>") + 1) + 12
-        fig.add_annotation(text=legend, xref="paper", yref="paper", x=0.5, y=1, yshift=top + room - 6,
-                           xanchor="center", yanchor="top", showarrow=False, font=dict(size=12))
+        fig.add_annotation(text=legend, xref="paper", yref="paper", x=1 if legend_right else 0.5, y=1,
+                           yshift=top + room - 6, xanchor="right" if legend_right else "center",
+                           align="left" if legend_right else "center",
+                           yanchor="top", showarrow=False, font=dict(size=12))
         top += room
     _legend_room(fig, top)
     name = filename or re.sub(r"\W+", "_", title).strip("_").lower() or "plot"
