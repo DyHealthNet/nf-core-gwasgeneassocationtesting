@@ -105,15 +105,15 @@ The normalized GWAS file has only SNP id and p-value; it does not carry beta, SE
 SNP  A1  A2  freq  b  se  p  N
 ```
 
-- The SNP id is reconstructed as `CHR:POS:REF:ALT` (same format as the normalized file and the reference BIM) using the chromosome, position, REF, and ALT columns specified by the `chr_col`, `pos_col`, `ref_col`, `alt_col` params.
-- `A1` = effect allele (`ma_effect_allele_col`), `A2` = other allele (`ma_other_allele_col`).
-- `freq` = effect-allele frequency (`ma_freq_col`).
-- `b` = beta (`ma_beta_col`), `se` = standard error (`ma_se_col`).
-- `p` = p-value (`norm_pval_col` — same column as used by normalize).
+- Columns are found **by header name**, with the same aliases as `normalize` (shared in `bin/snp_matching.py`), so GWAS files with different layouts can be scored in one run. The `chr_col`, `pos_col`, `norm_pval_col` and `ma_*_col` params are only 1-based fallbacks for headers that are not recognised, and they apply to every GWAS of the run.
+- `SNP` is the reference panel's id, assigned by `match_to_reference` against the `.bim` exactly as in `normalize` (allele order and strand do not matter). Strand-flipped variants get complemented alleles, so GCTA and `mbat_combo_fork.R` align them to the panel.
+- `A1` = effect allele: the allele named by a tagged header (`Effect_A2`, `beta_a1`, `Freq_A2`, ...), else the `effect_allele` / `ea` / `a1` column. `A2` = the other allele.
+- `b` = beta; an odds-ratio column (`OR`) is converted to b = ln(OR). `se` = standard error, `p` = p-value.
+- `freq` = A1 frequency. Ricopili/PGC `FRQ_U_<n>` (controls) is preferred over `FRQ_A_<n>` (cases); a frequency of the other allele is turned into 1 - freq. Variants without a frequency (no column, or NA) get the **reference-panel** frequency (`gcta64 --freq`, then `prepare_ma.py fill-freq`): GCTA and the R driver both drop SNPs whose GWAS and panel frequencies differ by more than 0.2, so a missing value would drop them.
 - `N` = `meta.num_samples` from the samplesheet.
-- Rows with any missing value in freq/b/se/p are skipped.
+- Rows with a missing or invalid allele, effect, SE or p-value are skipped, and so are variants not in the panel. The step fails if no variant matches the panel. A fastBAT chunk whose SNP sets contain no GWAS SNP is skipped.
 
-The `.ma` file is streamed line-by-line, so it scales to multi-GB inputs without loading everything into memory.
+The file is read in chunks of 2M rows, so it scales to multi-GB inputs.
 
 ### Step 2 — GCTA fastBAT (mapping mode only)
 

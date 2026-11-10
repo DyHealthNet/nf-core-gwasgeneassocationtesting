@@ -7,7 +7,7 @@ allele columns only match where that source happens to list the alleles in the
 same order as the .bim, so variants are matched on chromosome, position and the
 *set* of their two alleles instead.
 
-Used by normalize_GWAS.py and eQTL-mapping.py.
+Used by normalize_GWAS.py, prepare_ma.py and eQTL-mapping.py.
 """
 import logging
 
@@ -17,6 +17,22 @@ logger = logging.getLogger(__name__)
 
 COMPLEMENT = str.maketrans("ACGT", "TGCA")
 KEYS = ["chr", "pos", "lo", "hi"]
+
+# Lower-case GWAS header names per field, in order of preference. Shared by
+# normalize_GWAS.py and prepare_ma.py so both read the same columns of a file.
+CHR_ALIASES = ["hg19chr", "chr", "chrom", "chromosome"]
+POS_ALIASES = ["bp", "pos", "position", "pos_grch37", "base_pair_location"]
+REF_ALIASES = ["a2", "ref", "reference", "allele2", "other_allele", "nea", "non_effect_allele"]
+ALT_ALIASES = ["a1", "alt", "alternate", "allele1", "effect_allele", "ea"]
+PVAL_ALIASES = ["pval", "p", "p-value", "pvalue", "p_value", "p.val", "p.value"]
+
+
+def find_column(headers, aliases):
+    """Index of the first alias found in ``headers`` (lower-cased names), else None."""
+    for alias in aliases:
+        if alias in headers:
+            return headers.index(alias)
+    return None
 
 
 def allele_key(a, b):
@@ -55,7 +71,8 @@ def match_to_reference(df, bim, label):
     when chromosome, position and the set of its two alleles agree, so allele
     order does not matter. SNVs that still do not match are retried on the other
     strand (both alleles complemented); A/T and C/G SNPs are never flipped because
-    their strand cannot be told apart. Logs how many matched in which way.
+    their strand cannot be told apart. Column ``strand_flipped`` marks the rows
+    matched on the other strand. Logs how many matched in which way.
     """
     df = df.copy()
     df["lo"], df["hi"] = allele_key(df["a1"], df["a2"])
@@ -88,4 +105,5 @@ def match_to_reference(df, bim, label):
     logger.info(f"  matched after strand flip:       {pct(int(flipped.sum()))}")
     logger.info(f"  unmatched, alleles differ:       {pct(len(on_ref_pos))}")
     logger.info(f"  unmatched, position not in ref:  {pct(int((~matched).sum()) - len(on_ref_pos))}")
+    merged["strand_flipped"] = flipped
     return merged.drop(columns=["lo", "hi"])

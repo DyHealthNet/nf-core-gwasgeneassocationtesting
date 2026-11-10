@@ -6,7 +6,8 @@ import pandas as pd
 from concurrent.futures import ProcessPoolExecutor, as_completed
 import logging
 
-from snp_matching import clean_chr, load_reference, match_to_reference
+from snp_matching import (ALT_ALIASES, CHR_ALIASES, POS_ALIASES, PVAL_ALIASES, REF_ALIASES,
+                          clean_chr, find_column, load_reference, match_to_reference)
 
 # Define missing values
 MISSING_VALUES = {'', '.', 'NA', 'N/A', 'nan', 'NaN', 'NULL', 'null', 'None'}
@@ -64,35 +65,18 @@ def process_and_normalize(file_path,
     headers = [h.strip().lower() for h in header]
 
     # Auto-detect column indices from headers if available
-    for alias in ['hg19chr', 'chr', 'chrom', 'chromosome']:
-        if alias in headers:
-            chr_idx = headers.index(alias)
-            logger.info(f"Auto-detected chromosome column '{alias}' at index {chr_idx}")
-            break
+    def detect(aliases, idx, what):
+        found = find_column(headers, aliases)
+        if found is None:
+            return idx
+        logger.info(f"Auto-detected {what} column '{headers[found]}' at index {found}")
+        return found
 
-    for alias in ['bp', 'pos', 'position', 'pos_grch37', 'base_pair_location']:
-        if alias in headers:
-            pos_idx = headers.index(alias)
-            logger.info(f"Auto-detected position column '{alias}' at index {pos_idx}")
-            break
-
-    for alias in ['a2', 'ref', 'reference', 'allele2', 'other_allele', 'nea', 'non_effect_allele']:
-        if alias in headers:
-            ref_idx = headers.index(alias)
-            logger.info(f"Auto-detected reference allele column '{alias}' at index {ref_idx}")
-            break
-
-    for alias in ['a1', 'alt', 'alternate', 'allele1', 'effect_allele', 'ea']:
-        if alias in headers:
-            alt_idx = headers.index(alias)
-            logger.info(f"Auto-detected alternate allele column '{alias}' at index {alt_idx}")
-            break
-
-    for alias in ['pval', 'p', 'p-value', 'pvalue', 'p_value', 'p.val', 'p.value']:
-        if alias in headers:
-            pval_idx = headers.index(alias)
-            logger.info(f"Auto-detected p-value column '{alias}' at index {pval_idx}")
-            break
+    chr_idx = detect(CHR_ALIASES, chr_idx, "chromosome")
+    pos_idx = detect(POS_ALIASES, pos_idx, "position")
+    ref_idx = detect(REF_ALIASES, ref_idx, "reference allele")
+    alt_idx = detect(ALT_ALIASES, alt_idx, "alternate allele")
+    pval_idx = detect(PVAL_ALIASES, pval_idx, "p-value")
 
     logger.info(f"Using column indices: CHR={chr_idx}, POS={pos_idx}, REF={ref_idx}, ALT={alt_idx}, PVAL={pval_idx}")
 

@@ -26,22 +26,43 @@ process MBAT_COMBO {
 
     script:
     def bfile_prefix = bfile.find { it.name.endsWith('.bed') }.getBaseName()
+    // Columns are found by header name; these 1-based indices are only fallbacks
+    // for headers prepare_ma.py does not recognise, so unset ones are left out.
+    def col_args = [
+        'chr-col'          : params.chr_col,
+        'pos-col'          : params.pos_col,
+        'pval-col'         : params.norm_pval_col,
+        'effect-allele-col': params.ma_effect_allele_col,
+        'other-allele-col' : params.ma_other_allele_col,
+        'freq-col'         : params.ma_freq_col,
+        'beta-col'         : params.ma_beta_col,
+        'se-col'           : params.ma_se_col,
+    ].findAll { _flag, col -> col != null }.collect { flag, col -> "--${flag} ${col}" }.join(' ')
     def make_ma = """
-    prepare_ma.py \\
+    prepare_ma.py build \\
         --input "${gwas_file}" \\
         --output "${meta.id}.ma" \\
-        --chr-col ${params.chr_col} \\
-        --pos-col ${params.pos_col} \\
-        --ref-col ${params.ref_col} \\
-        --alt-col ${params.alt_col} \\
-        --effect-allele-col ${params.ma_effect_allele_col} \\
-        --other-allele-col ${params.ma_other_allele_col} \\
-        --freq-col ${params.ma_freq_col} \\
-        --beta-col ${params.ma_beta_col} \\
-        --se-col ${params.ma_se_col} \\
-        --pval-col ${params.norm_pval_col} \\
+        --bim "${bfile_prefix}.bim" \\
         --num-samples ${meta.num_samples ?: 0} \\
-        --sep \$'${params.sep}'
+        --sep \$'${params.sep}' \\
+        ${col_args}
+
+    # GCTA and the R driver drop SNPs whose GWAS frequency is missing or far from
+    # the panel's; fill the missing ones from the panel instead.
+    awk -F'\\t' 'NR > 1 && \$4 == "NA" { print \$1 }' "${meta.id}.ma" > freq_missing.snps
+    if [ -s freq_missing.snps ]; then
+        gcta64 \\
+            --bfile "${bfile_prefix}" \\
+            --extract freq_missing.snps \\
+            --freq \\
+            --thread-num ${task.cpus} \\
+            --out panel_freq
+        prepare_ma.py fill-freq \\
+            --ma "${meta.id}.ma" \\
+            --frq panel_freq.frq \\
+            --output "${meta.id}.filled.ma"
+        mv "${meta.id}.filled.ma" "${meta.id}.ma"
+    fi
     """
 
     def max_entries = params.mbat_fastbat_max_entries ?: 80000
@@ -73,6 +94,11 @@ process MBAT_COMBO {
             # avoids the allocation entirely.
             awk 'NR==FNR{a[\$1]=1;next} FNR==1||(\$1 in a)' \\
                 "\${chunk%.txt}.extract" "${meta.id}.ma" > "\${chunk%.txt}.ma"
+            # No GWAS SNP in any set of this chunk: GCTA would fail on the empty .ma.
+            if [ "\$(wc -l < "\${chunk%.txt}.ma")" -le 1 ]; then
+                echo "\${chunk}: no GWAS SNP in its sets, skipped" >&2
+                continue
+            fi
             gcta64 \\
                 --bfile "${bfile_prefix}" \\
                 --fastBAT "\${chunk%.txt}.ma" \\
@@ -88,6 +114,10 @@ process MBAT_COMBO {
                 tail -n +2 "\${result}" >> "${meta.id}.fastbat"
             fi
         done
+        if [ "\${FIRST}" -eq 1 ]; then
+            echo "ERROR: no GWAS SNP of ${meta.id}.ma is in any SNP set of ${mapping_annot}" >&2
+            exit 1
+        fi
 
         # mBAT (truncated-eigen quadratic form) + ACAT combine, via the authors'
         # functions, using LD from the panel for exactly the SNPs in each set.
