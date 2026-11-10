@@ -1,11 +1,17 @@
 repository_type: pipeline
 
-nf_core_version: 4.0.2
+nf_core_version: 4.2.1
 
 lint:
   files_exist:
     - conf/igenomes.config
     - conf/igenomes_ignored.config
+  files_unchanged:
+    - .gitignore
+  template_strings:
+    - docs/pascalx_mbat_combo_flowchart.md
+    - docs/pascalx_mbat_combo_flowchart_simple.md
+    - report_app/gwasreport/plots.py
 
 template:
   org: nf-core
