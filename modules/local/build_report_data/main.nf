@@ -18,6 +18,7 @@ process BUILD_REPORT_DATA {
     path(source_pkls, stageAs: 'sources/*')
     path(hic_regions, stageAs: 'hic_regions/*')
     path(tissue_map)
+    path(report_order)
 
     output:
     path "report_data",  emit: report_data
@@ -38,6 +39,7 @@ process BUILD_REPORT_DATA {
         --gene-exons "${gene_exons}" \\
         --gwas-dir gwas \\
         --tissue-map "${tissue_map}" \\
+        --order "${report_order}" \\
         --pipeline-version "${workflow.manifest.version}" \\
         ${snp_lists} \\
         --outdir report_data

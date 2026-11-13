@@ -524,6 +524,14 @@ workflow GWASGENEASSOCIATIONTESTING {
             ch_versions    = ch_versions.mix(HIC_REGIONS.out.versions.first())
             ch_hic_regions = HIC_REGIONS.out.regions.map { _meta, f -> f }.collect(sort: true).ifEmpty([])
         }
+        // Samplesheet row of every analysis, for the report's "Samplesheet" order. A file of its own: a column
+        // in the MAGMA manifest would also change the MultiQC inputs and re-run those tasks.
+        def ch_report_order = ch_parsed_rows.toList()
+            .map { rows ->
+                (["analysis_id,sheet_row"] + rows.withIndex().collect { r, i -> "${r.meta_magma.id},${i + 1}".toString() })
+                    .join('\n')
+            }
+            .collectFile(name: 'report_order.csv', newLine: true, sort: true)
         BUILD_REPORT_DATA(
             ch_gene_scores.map { _meta, f -> f }.collect(sort: true),
             MERGE.out.final_mapping_output.map { _meta, f -> f }.collect(sort: true),
@@ -535,7 +543,8 @@ workflow GWASGENEASSOCIATIONTESTING {
             NORMALIZE.out.norm_output.map { _meta, f -> f }.collect(sort: true),
             ch_source_pkls,
             ch_hic_regions,
-            report_tissue_map
+            report_tissue_map,
+            ch_report_order
         )
         ch_versions = ch_versions.mix(BUILD_REPORT_DATA.out.versions)
     }

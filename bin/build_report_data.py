@@ -55,6 +55,9 @@ def parse_args():
     p.add_argument("--samplesheet", type=Path,
                    help="Used to derive the GWAS of each trait when the manifest has no 'gwas' column")
     p.add_argument("--tissue-map", type=Path, help="YAML mapping tissue name -> tissue group")
+    p.add_argument("--order", type=Path,
+                   help="report_order.csv (analysis_id, sheet_row): the samplesheet row of each analysis, for "
+                        "the report's samplesheet order. Without it the report falls back to its other orders")
     p.add_argument("--gene-exons", type=Path,
                    help="gene_exons.tsv: gene, chr, start, end, strand (merged exons; for the locus plot)")
     p.add_argument("--snp-lists", action="store_true",
@@ -173,6 +176,15 @@ def load_manifest(path, samplesheet, tissue_map):
         + man["pos_down"].map(lambda v: f"{v / 1000:g}", na_action="ignore").astype(str) + "kb down",
         None)
     return man
+
+
+def read_order(path):
+    """analysis_id -> first samplesheet row (1-based; a duplicated row keeps its first place). Empty without a
+    file, so `sheet_row` is then NaN everywhere."""
+    if not path:
+        return pd.Series(dtype=float)
+    order = pd.read_csv(path)
+    return order.groupby("analysis_id")["sheet_row"].min().astype(float)
 
 
 # --------------------------------------------------------------------------- #
@@ -468,6 +480,8 @@ def main():
         print(f"WARNING: {len(missing)} manifest analyses have no gene scores: {sorted(missing)}",
               file=sys.stderr)
 
+    runs["sheet_row"] = read_order(args.order).reindex(runs["analysis_id"]).to_numpy()
+
     genes = build_genes(args.gene_annotation, coords, args.gene_types)
 
     annot_files = [f for f in args.annots_dir.glob("*.annot")
@@ -482,6 +496,8 @@ def main():
     mapping_meta = mapping_meta.assign(
         hic_id=mapping_meta["mapping_id"].map(lambda m: sources_of.get(m, {}).get("hic_mapping_id")))
     mapping_stats = mapping_meta.merge(mapping_stats, on="mapping_id", how="right")
+    # A mapping stands where its first samplesheet row stands (several GWAS can share it).
+    mapping_stats["sheet_row"] = mapping_stats["mapping_id"].map(runs.groupby("mapping_id")["sheet_row"].min())
 
     outputs = {
         "runs.parquet": runs,

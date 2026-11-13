@@ -6,7 +6,8 @@ import streamlit as st
 
 from gwasreport import plots
 from gwasreport.chart import chart
-from gwasreport.labels import legend_blocks, mapping_grid, order_key
+from gwasreport import order as ordering
+from gwasreport.labels import legend_blocks, mapping_grid
 from gwasreport.locus import (SOURCES, blocks, chrom_key, flank, promoter,
                               snp_positions, tss)
 from gwasreport.stats import significant
@@ -49,11 +50,11 @@ def track_section(bundle, gene, gwas, sig, key="track"):
     if hits.empty:
         return
     c2, c3 = st.columns([1, 2])
-    methods = sorted(hits["method_label"].unique(), key=lambda m: (m != "MAGMA", m))
+    methods = ordering.methods(hits["method_label"])
     method = c2.selectbox("Method (bars)", methods, key=f"{key}_method")
     labels = (hits.assign(m=hits["mapping_id"].astype(str)).drop_duplicates("m")
               .set_index("m")["mapping_label"])
-    mappings = sorted(labels.index, key=lambda m: order_key(labels[m], True))
+    mappings = ordering.sort_ids(bundle, labels.index)
     mkey = f"{key}_mapping"
     if st.session_state.get(f"{key}_goto") in mappings:
         st.session_state[mkey] = st.session_state.pop(f"{key}_goto")
@@ -66,6 +67,8 @@ def track_section(bundle, gene, gwas, sig, key="track"):
     bars["significant"] = [bool(significant(bundle, r, sig).get(gene, False)) for r in bars["run_id"]]
     bars = bars.set_index("mapping_id", drop=False)
     bars = bars.loc[[m for m in mappings if m in bars.index]]
+    bars = bars.loc[ordering.plot_order(st, f"{key}_bar_order", list(bars.index),
+                                        metrics={"Z": bars["zstat"].to_dict()})]
     names, _, full = mapping_grid({m: labels[m] for m in bars.index}, focus=mapping)
     legend = legend_blocks([labels[m] for m in bars.index])
     bars = bars.assign(label=bars["mapping_id"].map(names), z=bars["zstat"])

@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-from gwasreport import plots
+from gwasreport import order as ordering, plots
 from gwasreport.chart import chart
 from gwasreport.filters import keep, publish, restore, seed
 from gwasreport.reference import configured_lists, match, match_weights, read_table, read_weights
@@ -89,7 +89,7 @@ keep(*KEPT)
 c1, c2 = st.columns([2, 1])
 query = c1.text_input("Gene symbol or Ensembl ID", key="gene_q", placeholder="e.g. DRD2 or ENSG00000149295")
 publish("gene_q")
-gwas = c2.selectbox("GWAS", sorted(bundle.runs["gwas"].unique()), key="lookup_gwas",
+gwas = c2.selectbox("GWAS", ordering.gwas(bundle, bundle.runs["gwas"]), key="lookup_gwas",
                     help="Suggestions, plots and tables of this page are for this GWAS.")
 if not query.strip():
     st.subheader("Genes worth a look", anchor=False)
@@ -133,6 +133,12 @@ else:
     st.markdown(f"Significant in **{int(hits['significant'].sum())} of {len(hits)}** runs of {gwas} "
                 f"({sig.describe()}).")
     mat = hits.pivot_table(index="mapping_label", columns="method_label", values="-log10 p", aggfunc="first")
+    mat = mat[ordering.methods(mat.columns)]
+    mean = "−log10 p (mean over methods)"
+    rows = ordering.plot_order(st, "lookup_heat_order", ordering.sort_labels(bundle, mat.index),
+                               metrics={mean: mat.mean(axis=1).to_dict(),
+                                        **{f"−log10 p · {m}": mat[m].to_dict() for m in mat.columns}})
+    mat = mat.loc[rows]
     chart(st, plots.gene_heatmap(mat, f"{g['symbol']} in {gwas}"), width="stretch")
     st.dataframe(hits[["mapping_label", "mapping_type", "eqtl_tissue", "hic_file", "method_label",
                        "nsnps", "zstat", "p", "significant"]].sort_values("p"),

@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from gwasreport.data import coding_only, configured_data_dir, extract_upload, load_bundle  # noqa: E402
 from gwasreport.filters import gene_universe_sidebar, significance_sidebar  # noqa: E402
+from gwasreport.labels import visualisation_sidebar  # noqa: E402
 
 st.set_page_config(page_title="GWAS gene association report", page_icon="🧬", layout="wide")
 st.html("""<style>
@@ -66,6 +67,7 @@ except (ValueError, OSError) as err:
 st.session_state["bundle"] = coding_only(bundle) if gene_universe_sidebar(bundle) else bundle
 
 st.session_state["significance"] = significance_sidebar()
+visualisation_sidebar(st.session_state["bundle"])  # colour switch and the global order, on every page
 
 pages = [
     st.Page("views/overview.py", title="Overview", icon=":material/dashboard:", default=True),

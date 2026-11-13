@@ -2,7 +2,7 @@
 
 import pandas as pd
 
-from .labels import order_key
+from .labels import source_parts
 from .stats import significant
 
 # key: (name, meaning)
@@ -55,7 +55,7 @@ def _baseline(long):
     for gwas, d in long[~long["ext"]].groupby("gwas"):
         labels = d.drop_duplicates("mapping_id").set_index("mapping_id")["mapping_label"]
         out[gwas] = next((m for m, lbl in labels.items() if lbl == "U10D10"),
-                         min(labels.index, key=lambda m: order_key(labels[m], False)))
+                         min(labels.index, key=lambda m: (bool(source_parts(labels[m])), labels[m])))
     return out
 
 

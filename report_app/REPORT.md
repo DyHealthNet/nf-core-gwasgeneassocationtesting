@@ -36,12 +36,60 @@ Mappings, Gene scores, Compare, Gene lookup, Reference comparison, About. Data c
 - Mapping labels are tidied on load: the Hi-C flank (`HIC U0D0 `) is dropped unless it varies between runs, and
   nMAGMA's `nMAGMA ... signifgenepairs` is cut to the tissue.
 
-- **Mapping order** everywhere is the Overview's: `labels.order_key(label, degree=True)` = number of sources
-  (the window counts as one), then which (positional, eQTL, Hi-C, TOM), then window up / down numerically, so
-  U0D0, U5D5, U10D10, + eQTL, + Hi-C, + eQTL + Hi-C, + eQTL + Hi-C + TOM. Compare and Mappings follow the sidebar's
-  "Sort by degree" (now on by default; off = the old positional-first-then-alphabetical); Reference comparison
-  and Gene lookup's Z bars always use it. Sources are found with their own regex, since `source_parts` misses a
-  name without a window ("EQTL Liver"). The Overview builds its key from the run columns, the same order.
+- **Order** (built 2026-11-12 on request, replacing `labels.order_key` and the sidebar's "Sort by degree"; all in
+  `gwasreport/order.py`, computed once per bundle from the run columns, not from the names). The sidebar's
+  "Visualisation" section (drawn by `app.py` on every page) chooses the **global order** in two steps:
+  - *Order mappings by*: **Extensions** (the default, user's choice 2026-11-12: positional only, + eQTL, + Hi-C,
+    + eQTL + Hi-C, + eQTL + TOM, + eQTL + Hi-C + TOM; within each by window up / down; ties by tissue group),
+    **Samplesheet** (a mapping stands at its first row; only offered when the bundle has it), **Mapping size**
+    (fewest gene–SNP pairs first).
+  - *Group mappings by*: none, **Tissue** (positional-only first, then one block per tissue group) or
+    **Positional window** (one block per window, smallest first; mappings without a window last, confirmed by
+    the user).
+  Every list and plot uses it (`order.rank` / `sort_ids` / `sort_labels` / `sort_runs`), including the Overview's
+  "All runs" table and grid, the Gene scores run box, Gene lookup's heatmap (was alphabetical) and Z bars, the
+  Reference coverage dots and mapping-baseline box. **GWAS** follow the samplesheet (first row), else alphabetical;
+  **methods** a fixed order: MAGMA, PascalX, mBAT-combo, mBAT, fastBAT, other methods, baselines (`order.method_key`; mBAT and fastBAT are the parts of mBAT-combo, `--run_mbat` / `--run_fastbat`, since 2026-11-13).
+- **Per-plot override** (`order.plot_order` / `order_choice` + `apply_order`): a selectbox "Order" above a plot,
+  "Global (sidebar order)" by default (a fixed label: a label that changed with the sidebar, "Global (Extensions,
+  grouped by tissue)", made Streamlit lose the choice; the current global order is in the tooltip), else the
+  plot's metric (largest first; ties and missing values in global order) or a
+  clustering. Overview grid: significant genes, mean over the methods shown or one method; Mappings box: median SNPs
+  per gene (replaced the "by median" toggle); Mappings overlap heatmaps: clustering of that matrix; Compare: bar
+  chart (significant genes), both similarity heatmaps together (clustering on Jaccard or Spearman), Z boxes
+  (median Z); Reference coverage dots: mean coverage or one method's (replaced "Order by coverage"); Gene lookup:
+  Z bars (Z), heatmap (mean −log10 p or one method). Clustering is average linkage on 1 − similarity in numpy
+  (no scipy in the report env), clusters joined at their closest ends.
+- **Tissue groups without a tissue map** (`order.tissue_groups`; the user wanted no tissue map). Settings are the
+  eQTL tissue, Hi-C file and TOM data (the Hi-C anchor does not make a new tissue). Criteria, each only for what
+  the earlier ones left without a partner of the other source: (1) used together in a mapping, as each other's most
+  frequent partner; (2) a shared word found in no other setting of either source (CamelCase split, generic words
+  such as hic / gtex / expression ignored); (3) the same position in the samplesheet, only when both sources have
+  the same number of settings left; (4) a group of its own. Groups are ranked by **number of GWAS using them**
+  (more first, asked for: a Cortex used in 3 GWAS before one used in 1), then samplesheet, then name.
+  **Groups by hand** (2026-11-12, on request, instead of a read-only table): the sidebar expander "Tissue groups"
+  (always shown when there are extension settings, since groups also set the colours) is a two-column
+  `st.data_editor`: setting ("eQTL · Brain Cortex", ✎ when set by hand) and its group name, editable. Typing
+  another group's name moves the setting there, a new name makes a group of its own, clearing it (or typing the
+  automatic name) undoes it; "Reset to automatic" clears all. Settings with the same name (case ignored) form one
+  group. Stored in the plain session key `tissue_overrides` ({(column, value): name}), so it survives page
+  switches, not a reload. On every edit the editor gets a new key (`tissue_editor_ver`): its row deltas refer to
+  the table it was drawn with, and the rows move when groups change. Every order table is cached per override
+  set (`order._cache`). Checked 2026-11-12:
+  results_mbat_combo (5 tissues, 15 settings) and results_nmagma_paper_only (5 tissues) are matched completely by
+  criterion 1, including PacreaticIslets ↔ TSTFF938730 (no shared word); a synthetic case without combined
+  mappings matched Liver ↔ Liver_hic by word, the rest by samplesheet position, and without a samplesheet order
+  left them on their own instead of guessing.
+- **Colours follow the tissue order** (`labels.variant_colours` via `order.setting_rank`): per source, settings are
+  numbered by tissue group rank, then GWAS count, then samplesheet. So the tissue used most is blue in every source,
+  and matched settings (eQTL Brain Cortex, Hi-C DLPFC, TOM Cortex) share a colour. `mapping_styles` legends
+  (Colour by / Shape by) list their values in global order too.
+- **Samplesheet order in the bundle**: the workflow writes `report_order.csv` (analysis_id, sheet_row, 1-based,
+  from `ch_parsed_rows.toList()`), passed only to BUILD_REPORT_DATA (`--order`); `build_report_data.py` puts
+  `sheet_row` into `runs.parquet` and `mapping_stats.parquet` (a mapping: its smallest row; a repeated row: its
+  first). Not a manifest column, which would change the MultiQC inputs. Older bundles have no `sheet_row`: the
+  Samplesheet option is hidden there and the tissue matching skips criterion 3.
+- Order affects results in Compare's ΔZ, which is now **independent of the order**: see Compare view.
 
 ## Z vs p
 
@@ -202,12 +250,11 @@ page opens a gene (it sets `gene_q`), only the merge distance is restored and th
 
 - Filters default to "all", then **Confirm selection** draws the plots (the live count turns from orange to green at
   8 runs: the palette has 8 hues). `cmp_confirmed` holds the confirmed run ids; the Overview's "Compare runs" sets it.
-- Set names: method first, then the mapping, then what else differs (GWAS). Order: per method / GWAS, positional-only
-  mappings first (U0D0, U10D10), then those with extensions. Sidebar "Sort by degree": by number of extensions,
-  eQTL before Hi-C before TOM (TOM builds on eQTL).
+- Set names: method first, then the mapping, then what else differs (GWAS). Order: per method (fixed method order),
+  then GWAS (samplesheet), then the global mapping order of the sidebar (see Order above).
 - Plot labels are a **grid** (`labels.grid_labels`): one monospace column per part, empty cells keep their
   separators; eQTL / Hi-C / TOM are only coloured tags, the colour says which tissue (legend annotation above every
-  plot; first value of each source is blue). Tooltips carry the full name (`chart._hover_names`, `_label_hover`).
+  plot; colours in tissue order, the most-used tissue blue). Tooltips carry the full name (`chart._hover_names`, `_label_hover`).
   With "Colour mapping parts" off, full names are used.
 - The Mappings page names mappings the same way in the SNPs-per-gene box plot, both Jaccard heatmaps and the UpSet
   plot (grid label + legend + full-name tooltips, `naming()` in `views/mappings.py`; colours are fixed over all
@@ -225,8 +272,13 @@ page opens a gene (it sets `gene_q`), only the merge distance is restored and th
 - The gene table is the first tab (opened by default). A click on a gene opens Gene lookup in the table's first run
   (column order) that scored the gene (`open_gene`: `lookup_gwas`, `lookup_track_method`, `lookup_track_mapping`),
   so filtering to MAGMA does not open the gene under PascalX.
-- With exactly **two** confirmed runs the gene tables get a `ΔZ` column (Z of the second run minus the first, in
-  column order; empty when one did not score the gene) and the main table is sorted by |ΔZ|. On Z, not p: p near 0
+- UpSet "Sort by": size / **number of sets** (was "degree", renamed 2026-11-12 so it does not read like the old
+  "Sort by degree" mapping order; the value passed to `stats.intersections` is still "degree").
+- With exactly **two** confirmed runs the gene tables get a `ΔZ` column and the main table is sorted by |ΔZ|.
+  Since 2026-11-12 (on request) ΔZ = Z of the run with **more extensions** minus Z of the one with fewer; same
+  number: larger positional window minus smaller; then later minus earlier in the global order
+  (`order.more_extended`). Before it was second minus first column, so a new order flipped its sign. Empty when
+  one run did not score the gene. On Z, not p: p near 0
   has no usable scale. The main table still lists only genes significant in at least one run (or the search hits).
   Baseline methods floor p at 1e-300 (Z ≈ 37), so their top ΔZ values are saturation, not effect size.
 
@@ -244,11 +296,35 @@ page opens a gene (it sets `gene_q`), only the merge distance is restored and th
 - The cached summary takes the mtime of `reference.py` as an extra key (like the bundle cache with `data.py`):
   `st.cache_data` hashes only the cached function's own code, so after a change to `summary` a running server
   returned the old table (KeyError on a new column).
-- One GWAS and one method at a time (a list belongs to one trait; runs are only comparable within a method).
-  Every mapping is compared with a **baseline** (default U10D10): *gained* = significant here and not in the
+- **Reference gene coverage overview at the top** (added 2026-11-12, on request: compare methods, e.g. whether
+  MAGMA or PascalX covers more reference genes, and see everything at once). Dot plot from
+  `plots.coverage_dots`: one row per mapping label, one marker per method (colour from `theme.color_map` over all
+  methods, plus a distinct symbol, since scatter colours are CVD-safe for only 3 series), nudged up / down so equal
+  values stay visible, on a light bar from the lowest to the highest method. One panel per GWAS (shared y, shared
+  x range); GWAS and methods are multiselects, default all (also the baseline scoring methods). Chosen over stacked
+  bars (coverage of methods is not additive: they find largely the same reference genes), grouped bars (3× the
+  height) and a heatmap (less precise); panels over tabs, because the point is the side-by-side comparison.
+  Coverage alone rewards methods that call more genes, so the hover gives the significant genes and the
+  enrichment over chance (`reference.coverage`, no exact test, for speed). A click opens that GWAS and method in
+  the per-method part below. It replaces the old per-method coverage bar chart in the second tab. Checked on
+  results_mbat_combo (4 GWAS × 3 methods, SZDB list): 27 rows, renders cleanly; T2D rows are empty in the SCZ
+  panels, so drop GWAS of other traits.
+  Legends (2026-11-12, on request): the mapping-name colour key sits **over the row labels** (`chart(...,
+  legend_left=True)`: annotation ending at the plot's left edge, level with the trace legend), wrapped at the
+  width of the grid labels; a longer setting name widens the left margin, a taller key makes the figure taller
+  (plot area unchanged). The method legend is centred over the panels. The row order is the global one by default; the
+  plot's "Order" gives mean coverage or one method's coverage (replaced the "Order by coverage" toggle). A very light grey line per row (y grid, `pal.grid`, 0.5 px) ties far markers to their row label. `chart.prepare(fig, legend, …)` returns the figure as `chart` shows it, so the layout can be
+  checked with kaleido outside Streamlit.
+  Not built yet (deferred by the user): a "consistent gains" block, i.e. genes gained by an extension across
+  methods and GWAS; the idea was the matched-pair definition of Gene lookup (`suggest._gained_by`).
+- Wording: **"mapping baseline"**, never plain "baseline", for the mapping others are compared with, because the
+  baseline *scoring methods* (fisher / minp / meanchi2) are a different thing. Tabs: "Against a mapping baseline" /
+  "Each mapping alone".
+- Below the overview, one GWAS and one method at a time (a list belongs to one trait; runs are only comparable
+  within a method). Every mapping is compared with a **mapping baseline** (default U10D10): *gained* = significant here and not in the
   baseline, *lost* = the reverse, both on the genes the two runs scored (significance still on each full run).
-  The baseline selector and Gene gain/loss table are in the With baseline tab; the independent comparison and
-  coverage bars are in the Without baseline tab. Coverage labels use the same coloured mapping grid as Compare;
+  The mapping-baseline selector and Gene gain/loss table are in the "Against a mapping baseline" tab; the
+  independent comparison is in "Each mapping alone" (its coverage bars moved to the overview at the top). Coverage labels use the same coloured mapping grid as Compare;
   positional labels use the theme's primary ink rather than the default secondary grey. Colour and shape selectors
   sit above the tabs because they apply to both scatter plots.
 - Gained reference genes are judged against chance: expected = gained × reference share of the *open* genes
@@ -273,7 +349,6 @@ page opens a gene (it sets `gene_q`), only the merge distance is restored and th
   finds x % of the reference"), over the reference genes the baseline misses ("missed reference recovered"),
   a net column, "a / b" text columns (do not sort numerically) and a text "+x % / −y %" coverage (not liked). *Reference coverage* (Without baseline) divides by all matched
   reference genes, including those a run did not score.
-  A separate horizontal bar chart shows the reference coverage for each mapping, including the baseline.
 - Kept deliberately small otherwise: one gene list (symbol, in reference, both p) that opens Gene lookup. Top-k / AUROC
   curves were left out as less readable. A first version with mirrored bars (gained right, lost left) was
   replaced: "lost" is nearly the same for every mapping (mostly U10D10 vs U0D0, not the extension) and the

@@ -103,6 +103,62 @@ def main():
     else:
         print("[skip] locus plots (bundle has no SNP lists)")
 
+    # Global order: every grouping x sort on every page; then each plot's own "Order" set to its last option.
+    def ordered(at, group, sort):
+        at.session_state["order_group"], at.session_state["order_sort"] = group, sort
+        return at.run()
+
+    def prepared(page):
+        at = fresh(page)
+        if page == "views/compare.py":
+            confirmed(at)
+        if page == "views/gene_lookup.py":
+            at.text_input[0].input("DRD2").run()
+        if page == "views/reference.py":
+            at.text_area(key="ref_paste").input("DRD2, GRIN2A, CACNA1C, TCF4, ZNF804A, PPARG, TCF7L2").run()
+        return at
+
+    from gwasreport.order import GROUPS, SORTS, has_sheet
+    sorts = [s for s in SORTS if s != "sheet" or has_sheet(fresh().session_state["bundle"])]
+    for group in GROUPS:
+        for sort in sorts:
+            for page in ("views/overview.py", "views/mappings.py", "views/compare.py", "views/reference.py",
+                         "views/gene_lookup.py", "views/gene_scores.py"):
+                ok &= check(ordered(prepared(page), group, sort), f"{page} ordered by {group} / {sort}")
+    for page in ("views/overview.py", "views/mappings.py", "views/compare.py", "views/reference.py",
+                 "views/gene_lookup.py"):
+        at = prepared(page)
+        boxes = [w for w in at.selectbox if w.label == "Order"]
+        for i in range(len(boxes)):
+            for opt in [w for w in at.selectbox if w.label == "Order"][i].options[1:]:
+                box = [w for w in at.selectbox if w.label == "Order"][i]
+                raw = "cluster:" + opt.split(" · ", 1)[1] if opt.startswith("Clustering · ") else opt
+                at.session_state[box.key] = raw  # the raw option (the shown one is format_func's text)
+                ok &= check(at.run(), f"{page}: plot order '{opt}'")
+        if not boxes:
+            print(f"[info] {page}: no plot order shown")
+
+    # Tissue groups set by hand: move the first setting into a new group, then into another setting's group.
+    from gwasreport.order import OVERRIDES
+    for target in ("Test group", None):
+        at = fresh("views/mappings.py")
+        at.session_state["order_group"] = "tissue"
+        at.run()
+        nodes = at.session_state["bundle"].__dict__.get("_order_cache", {})
+        groups = next((c["groups"][1] for c in nodes.values() if "groups" in c), None)
+        if groups is None or groups.empty:
+            print("[skip] tissue groups by hand (no extension settings)")
+            break
+        first = groups.iloc[0]
+        name = target or groups.iloc[-1]["name"]
+        at.session_state[OVERRIDES] = {(first["col"], first["value"]): name}
+        ok &= check(at.run(), f"tissue group by hand: {first['setting']} -> {name}")
+        for page in ("views/overview.py", "views/compare.py"):
+            at.switch_page(page)
+            if page == "views/compare.py":
+                confirmed(at)
+            ok &= check(at.run(), f"{page} with a hand-set tissue group")
+
     print("ALL OK" if ok else "FAILURES")
     return 0 if ok else 1
 

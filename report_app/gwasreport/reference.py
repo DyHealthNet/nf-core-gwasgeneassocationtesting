@@ -218,3 +218,20 @@ def chance_band(total, hits, max_draws, points=80, level=0.90):
     tail = (1 - level) / 2
     ns = sorted({round(max_draws * i / points) for i in range(points + 1)})
     return (ns, [_quantile(tail, total, hits, n) for n in ns], [_quantile(1 - tail, total, hits, n) for n in ns])
+
+
+def coverage(bundle, run_ids, sig, reference):
+    """One row per run, no mapping baseline: its significant genes, how many are reference genes, and the
+    enrichment over chance among all genes it scored (the same numbers as the `sig_*` columns of `summary`,
+    without the slower exact test, for the cross-GWAS / cross-method overview)."""
+    rows = []
+    for run in run_ids:
+        mask = significant(bundle, run, sig)
+        hits = set(mask.index[mask.to_numpy()])
+        scored, ref_scored = len(mask), len(reference & set(mask.index))
+        found = len(hits & reference)
+        expected = len(hits) * ref_scored / scored if scored else float("nan")
+        rows.append({"run_id": run, "scored": scored, "ref_scored": ref_scored, "significant": len(hits),
+                     "in_ref": found, "expected": expected,
+                     "enrichment": found / expected if expected else float("nan")})
+    return pd.DataFrame(rows)

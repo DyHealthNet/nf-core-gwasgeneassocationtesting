@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 import numpy as np
@@ -6,19 +7,22 @@ import streamlit as st
 
 from gwasreport import plots, reference as reference_module
 from gwasreport.chart import chart
-from gwasreport.labels import (EXTENSION, NOTHING, colour_toggle, full_name, link_style, mapping_grid,
-                               mapping_styles, order_key)
-from gwasreport.reference import (LIST_SUFFIXES, chance_band, configured_lists, gained_lost, match, match_weights,
-                                  read_table, read_weights, summary, tokens)
+from gwasreport import order as ordering
+from gwasreport.labels import (EXTENSION, NOTHING, colour_on, full_name, link_style, mapping_grid,
+                               mapping_styles)
+from gwasreport.reference import (LIST_SUFFIXES, chance_band, configured_lists, coverage, gained_lost, match,
+                                  match_weights, read_table, read_weights, summary, tokens)
+from gwasreport.theme import color_map
 
 bundle = st.session_state["bundle"]
 sig, _ = st.session_state["significance"]
 
 st.title("Reference comparison")
-st.caption("Check the mappings against genes the literature already links to the trait. The first plot measures "
-           "every mapping against a baseline: the genes it calls significant and the baseline does not are "
-           "*gained*. The second looks at each mapping on its own. Either way, what counts is finding more "
-           "reference genes than chance would give.")
+st.caption("Check mappings and methods against genes the literature already links to the trait. The overview "
+           "compares every method on every mapping, across GWAS. Below, for one GWAS and method, each mapping is "
+           "measured against a *mapping baseline* (the genes it calls significant and that mapping does not are "
+           "*gained*) or on its own. Either way, what counts is finding more reference genes than chance would "
+           "give. *Mapping baseline* means a mapping to compare with, not the baseline scoring methods.")
 
 
 def _use(name, names, weights=None):
@@ -101,21 +105,87 @@ if missing:
 if not reference:
     st.stop()
 
-# A reference list belongs to one trait, and runs are only comparable with the same scoring method.
+colored = colour_on()
+code_version = Path(reference_module.__file__).stat().st_mtime
+coding = bool(st.session_state.get("coding_only"))
+
+
+@st.cache_data(show_spinner="Counting reference genes…", max_entries=8)
+def coverage_table(_bundle, run_ids, sig, reference, coding, code_version):
+    return coverage(_bundle, run_ids, sig, set(reference))
+
+
+st.subheader("Reference gene coverage", anchor=False)
+all_runs = bundle.runs
+all_gwas = ordering.gwas(bundle, all_runs["gwas"])
+all_methods = ordering.methods(all_runs["method_label"])
+c1, c2 = st.columns(2, vertical_alignment="bottom")
+ov_gwas = c1.multiselect("GWAS", all_gwas, default=all_gwas, key="ref_ov_gwas",
+                         help="One panel per GWAS. A reference list belongs to one trait: drop the GWAS of other "
+                              "traits.")
+ov_methods = c2.multiselect("Methods", all_methods, default=all_methods, key="ref_ov_methods")
+MEAN_COV = "Coverage (mean of the points shown)"
+ov_order = ordering.order_choice(st, "ref_ov_order", [MEAN_COV, *(f"Coverage · {m}" for m in ov_methods)],
+                                 help="Global: the sidebar's order. Otherwise by reference coverage, highest "
+                                      "first: on average over the shown points, or of one method (mean over the "
+                                      "GWAS shown).")
+ov_runs = all_runs[all_runs["gwas"].isin(ov_gwas) & all_runs["method_label"].isin(ov_methods)]
+if ov_runs.empty:
+    st.info("Pick at least one GWAS and one method.")
+else:
+    cov = coverage_table(bundle, tuple(ov_runs["run_id"]), sig, frozenset(reference), coding, code_version)
+    cov = cov.merge(ov_runs[["run_id", "gwas", "method_label", "mapping_label"]], on="run_id")
+    cov["coverage"] = 100 * cov["in_ref"] / len(reference)
+    metrics = {MEAN_COV: cov.groupby("mapping_label")["coverage"].mean().to_dict(),
+               **{f"Coverage · {m}": d.groupby("mapping_label")["coverage"].mean().to_dict()
+                  for m, d in cov.groupby("method_label")}}
+    order = ordering.apply_order(ov_order, ordering.sort_labels(bundle, cov["mapping_label"].unique()), metrics)
+    if colored:
+        names, _, _ = mapping_grid({m: m for m in order}, positional_ink=True)
+        # The legend sits over the row labels, so it wraps at their width (monospace 8.2 px vs ~7 px per character).
+        width = max(32, int(max(len(re.sub(r"<[^>]+>", "", n)) for n in names.values()) * 8.2 / 7))
+        names, ov_legend, _ = mapping_grid({m: m for m in order}, positional_ink=True, legend_width=width)
+    else:
+        names, ov_legend = {m: m for m in order}, ""
+    shown_methods = [m for m in all_methods if m in set(cov["method_label"])]
+    panels = [g for g in all_gwas if g in set(cov["gwas"])]
+    dots = cov.assign(method=cov["method_label"], row=cov["mapping_label"].map(names),
+                      k=cov["in_ref"], n=cov["significant"],
+                      name=[full_name([], m, []) for m in cov["mapping_label"]])
+    fig = plots.coverage_dots(dots, [names[m] for m in order], panels, shown_methods,
+                              color_map(shown_methods, all_methods), f"Reference gene coverage · {sig.describe()}",
+                              len(reference))
+    ov_event = chart(st, fig, legend=ov_legend, legend_left=True, width="stretch", key="ref_ov_dots", on_select="rerun",
+                     selection_mode="points")
+    picked = [p["customdata"] for p in (ov_event.selection.points if ov_event and ov_event.selection else [])
+              if p.get("customdata")]
+    st.caption("One row per mapping, one marker per method, one panel per GWAS; the grey bar runs from the lowest "
+               "to the highest method. Coverage = significant reference genes / all matched reference genes, so "
+               "reference genes a method did not score count against it. A method that calls more genes "
+               "significant covers more by chance alone: the hover gives the number of significant genes and "
+               "the enrichment over chance (1× = random). Click a point to open that GWAS and method below.")
+    if picked:
+        _, _, _, _, p_gwas, p_method = picked[0]
+        if (p_gwas, p_method) != st.session_state.get("_ref_ov_clicked"):
+            st.session_state["_ref_ov_clicked"] = (p_gwas, p_method)
+            st.session_state["ref_gwas"], st.session_state["ref_method"] = p_gwas, p_method
+
+# A mapping baseline only makes sense within one GWAS, and runs are only comparable with the same method.
+st.subheader("One GWAS and method", anchor=False)
 runs = bundle.runs
 c1, c2 = st.columns(2)
-gwas = c1.selectbox("GWAS", sorted(runs["gwas"].unique()), key="ref_gwas")
-methods = sorted(runs.loc[runs["gwas"] == gwas, "method_label"].unique(), key=lambda m: (m != "MAGMA", m))
+gwas = c1.selectbox("GWAS", ordering.gwas(bundle, runs["gwas"]), key="ref_gwas")
+methods = ordering.methods(runs.loc[runs["gwas"] == gwas, "method_label"])
+if st.session_state.get("ref_method") not in methods:
+    st.session_state.pop("ref_method", None)
 method = c2.selectbox("Method", methods, key="ref_method")
 runs = runs[(runs["gwas"] == gwas) & (runs["method_label"] == method)].copy()
-runs["_order"] = [order_key(m, True) for m in runs["mapping_label"]]
-runs = runs.sort_values(["_order", "mapping_label"])
+runs = ordering.sort_runs(bundle, runs, ("mapping",))
 mapping_of = dict(zip(runs["run_id"], runs["mapping_label"]))
 positional = runs.loc[runs["mapping_type"].str.lower() == "positional", "run_id"].tolist()
 default = next((r for r in positional if mapping_of[r] == "U10D10"), (positional or list(runs["run_id"]))[0])
 if st.session_state.get("ref_base") not in mapping_of:  # first visit, or another GWAS / method
     st.session_state["ref_base"] = default
-colored = colour_toggle()
 
 varying = {d: lbl for d, lbl in bundle.dims.items() if d not in ("gwas", "method_label") and runs[d].nunique() > 1}
 labels = list(varying.values())
@@ -130,10 +200,11 @@ if st.session_state.get("ref_shape") not in shape_options:
 shape_by = c2.selectbox("Shape by", shape_options, key="ref_shape",
                         help="Extension data: one shape per eQTL / Hi-C / TOM setting.")
 
-with_baseline, without_baseline = st.tabs(["With baseline", "Without baseline"])
+with_baseline, without_baseline = st.tabs(["Against a mapping baseline", "Each mapping alone"])
 with with_baseline:
-    base = st.selectbox("Baseline mapping", list(runs["run_id"]), format_func=mapping_of.get, key="ref_base",
-                        help="Usually the plain positional mapping; the others are measured against it.")
+    base = st.selectbox("Mapping baseline", list(runs["run_id"]), format_func=mapping_of.get, key="ref_base",
+                        help="The mapping the others are measured against, usually the plain positional one. "
+                             "Not the baseline scoring methods.")
 if len(runs) < 2:
     st.info("This GWAS and method have only one mapping, so there is nothing to compare.")
     st.stop()
@@ -178,9 +249,9 @@ def small_table(df, n_label, n_help, pool_help, lost=False):
         df = df.assign(coverage=100 * (df["k"] - df["lost_in_ref"]) / total)
         columns = {
             "n": (st.column_config.NumberColumn("gained genes"),
-                  "genes significant in this mapping but not in the baseline."),
+                  "genes significant in this mapping but not in the mapping baseline."),
             "lost": (st.column_config.NumberColumn("lost genes"),
-                     "genes significant in the baseline but not in this mapping."),
+                     "genes significant in the mapping baseline but not in this mapping."),
             "k": (st.column_config.NumberColumn("gained in reference"), "gained genes that are reference genes."),
             "lost_in_ref": (st.column_config.NumberColumn("lost in reference"), "lost genes that are reference genes."),
             "coverage": (st.column_config.NumberColumn("Δ reference coverage (%)", format="%+.1f%%"),
@@ -218,26 +289,26 @@ def small_table(df, n_label, n_help, pool_help, lost=False):
 
 
 with with_baseline:
-    st.subheader(f"Against the baseline {mapping_of[base]}", anchor=False)
+    st.subheader(f"Against the mapping baseline {mapping_of[base]}", anchor=False)
     gain, b = view("gained", "gained", "open", "ref_open", res[res["run_id"] != base])
     event = chart(st, plots.reference_scatter(gain, b, f"Gained against {mapping_of[base]} · {method} · {sig.describe()}",
-                                              "Genes significant in this mapping but not in the baseline",
+                                              "Genes significant in this mapping but not in the mapping baseline",
                                               "gained", *legends),
                   width="stretch", key="ref_scatter", on_select="rerun", selection_mode="points")
     clicked = [p["customdata"][0] for p in (event.selection.points if event and event.selection else [])
                if p.get("customdata")]
     if clicked and clicked[0] != st.session_state.get("_ref_clicked"):
         st.session_state["ref_pick"] = st.session_state["_ref_clicked"] = clicked[0]
-    st.caption("Every point is one mapping. **Right** = it calls more genes significant that the baseline does not; "
+    st.caption("Every point is one mapping. **Right** = it calls more genes significant that the mapping baseline does not; "
                "**up** = more of those new genes are reference genes. The grey band is where chance puts a point (90 % "
                "of random gene sets of that size; dashed line = its middle), so a mapping that simply calls more genes "
                "moves right *along* the band. Larger points have an exact one-sided p < 0.05. "
-               "Counted on the genes both runs scored that the baseline does not call significant, since only those "
+               "Counted on the genes both runs scored that the mapping baseline does not call significant, since only those "
                "can be gained. Click a point to list its genes at the bottom.")
-    small_table(gain, "gained", "Significant here, not in the baseline.",
-                "the genes both runs scored that the baseline does not call significant", lost=True)
+    small_table(gain, "gained", "Significant here, not in the mapping baseline.",
+                "the genes both runs scored that the mapping baseline does not call significant", lost=True)
 
-    st.subheader("Gene Gain/Loss against Baseline", anchor=False)
+    st.subheader("Gene gain / loss against the mapping baseline", anchor=False)
     c1, c2, c3 = st.columns([3, 1, 1])
     # By default the mapping that gains the most reference genes beyond chance.
     if st.session_state.get("ref_pick") not in set(gain["run_id"]):
@@ -267,12 +338,12 @@ with with_baseline:
                "with the track plot of the SNPs each mapping assigns to it.")
     event = st.dataframe(link_style(genes), hide_index=True, width="stretch", height=min(420, 38 + 35 * len(genes)),
                          key=f"ref_tbl_{pick}_{side}", on_select="rerun", selection_mode="single-cell",
-                         column_config={"p baseline": st.column_config.NumberColumn(f"p {mapping_of[base]} mapping", format="%.2e", help="Gene p-value from the baseline mapping selected above."),
+                         column_config={"p baseline": st.column_config.NumberColumn(f"p {mapping_of[base]} mapping", format="%.2e", help="Gene p-value from the mapping baseline selected above."),
                                         "p mapping": st.column_config.NumberColumn(f"p {mapping_of[pick]} mapping", format="%.2e"),
                                         "p change": st.column_config.NumberColumn(
                                             "Gain" if side == "gained" else "Loss", format="%.2e",
-                                            help=("Baseline p-value minus mapping p-value." if side == "gained"
-                                                  else "Mapping p-value minus baseline p-value.")),
+                                            help=("Mapping-baseline p-value minus mapping p-value." if side == "gained"
+                                                  else "Mapping p-value minus mapping-baseline p-value.")),
                                         "in reference": st.column_config.CheckboxColumn()})
     for row, col in event.selection.cells:
         if col in ("symbol", "gene"):
@@ -281,41 +352,12 @@ with with_baseline:
             st.switch_page("views/gene_lookup.py")
 
 with without_baseline:
-    st.subheader("Without a baseline", anchor=False)
+    st.subheader("Each mapping alone", anchor=False)
     alone, b = view("sig", "significant", "scored", "ref_scored", res)
     chart(st, plots.reference_scatter(alone, b, f"All significant genes · {method} · {sig.describe()}",
                                       "Significant genes", "significant", *legends), width="stretch")
-    st.caption("The same for every mapping on its own, the baseline included: all genes it calls significant, and "
+    st.caption("The same for every mapping on its own, the mapping baseline included: all genes it calls significant, and "
                "how many of them are reference genes, against chance among all genes it scored. Literature lists often "
                "come from earlier GWAS with positional mapping, which favours positional mappings here; the gained "
-               "genes in the With baseline tab are the fairer test of what an extension adds.")
+               "genes in the *Against a mapping baseline* tab are the fairer test of what an extension adds.")
     small_table(alone, "significant", "Genes the run calls significant.", "all genes it scored")
-
-    st.subheader("Reference gene coverage", anchor=False)
-    by_coverage = st.toggle("Order by coverage", value=True, key="ref_coverage_sorted",
-                            help="Off: the Overview's order (positional, + eQTL, + Hi-C, + eQTL + Hi-C, "
-                                 "+ eQTL + Hi-C + TOM).")
-    coverage = alone.assign(coverage=100 * alone["k"] / len(reference))
-    if by_coverage:
-        coverage = coverage.sort_values("coverage", ascending=False, kind="stable")
-    else:
-        mapping_order = {run_id: i for i, run_id in enumerate(runs["run_id"])}
-        coverage = coverage.sort_values("run_id", key=lambda ids: ids.map(mapping_order), kind="stable")
-    mapping_names, mapping_legend, mapping_hover = mapping_grid(dict(zip(coverage["run_id"], coverage["mapping"])), positional_ink=True)
-    plot_names = [mapping_names[r] for r in coverage["run_id"]]
-    if not colored:
-        plot_names = coverage["mapping"].tolist()
-        mapping_legend, mapping_hover = "", None
-    fig = plots.counts_bar(plot_names, coverage["coverage"],
-                           f"Reference gene coverage · {method} · {sig.describe()}",
-                           xlabel="Matched reference genes significant (%)")
-    fig.update_traces(meta={"hover": "keep"}, text=[f"{v:.1f}%" for v in coverage["coverage"]],
-                      customdata=coverage["k"],
-                      hovertemplate="%{y}<br>%{x:.1f}% (%{customdata} of " + str(len(reference)) +
-                                    " matched reference genes)<extra></extra>")
-    fig.update_xaxes(range=[0, 105], ticksuffix="%")
-    fig.update_yaxes(showgrid=False, zeroline=False)
-    chart(st, fig, legend=mapping_legend, hover=mapping_hover, width="stretch")
-    st.caption("Significant reference genes divided by all matched reference genes. Reference genes not scored by a "
-               "configuration remain in the denominator.")
-

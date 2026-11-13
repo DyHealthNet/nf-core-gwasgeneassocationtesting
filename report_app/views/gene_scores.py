@@ -1,7 +1,7 @@
 import pandas as pd
 import streamlit as st
 
-from gwasreport import plots
+from gwasreport import order as ordering, plots
 from gwasreport.chart import chart
 from gwasreport.filters import publish, seed
 from gwasreport.labels import link_style
@@ -16,7 +16,8 @@ first = (runs.index[runs["method"] == "magma"].tolist() or runs.index.tolist())[
 seed("gs_run", first)
 if st.session_state["gs_run"] not in runs.index:
     st.session_state["gs_run"] = first
-run = st.selectbox("Run", runs.index.tolist(), key="gs_run", format_func=lambda r: runs.loc[r, "run_label"])
+run_ids = ordering.sort_runs(bundle, bundle.runs, ("gwas", "mapping", "method"))["run_id"].tolist()
+run = st.selectbox("Run", run_ids, key="gs_run", format_func=lambda r: runs.loc[r, "run_label"])
 publish("gs_run")
 label = runs.loc[run, "run_label"]
 

@@ -8,7 +8,8 @@ import streamlit as st
 from gwasreport import plots
 from gwasreport.chart import chart
 from gwasreport.filters import cascade_multi
-from gwasreport.labels import (EXTENSION, MAPPING_DIMS, NOTHING, SOURCE_TAG, visualisation_toggles, full_name, order_key,
+from gwasreport import order as ordering
+from gwasreport.labels import (EXTENSION, MAPPING_DIMS, NOTHING, SOURCE_TAG, colour_on, full_name,
                                grid_labels, mapping_styles, plain, source_parts, style_mapping, link_style,
                                variant_colours, variant_legend)
 from gwasreport.theme import palette
@@ -27,7 +28,7 @@ if not dims:
     st.info("All runs share the same settings, so there is nothing to compare.")
     st.stop()
 
-colored, degree = visualisation_toggles()  # in the sidebar from the start, not only after confirming
+colored = colour_on()
 RECOMMENDED = 8  # the colour palette has 8 hues; beyond that, lines and bars share colours
 
 with st.expander("Filters", expanded=True):
@@ -95,11 +96,8 @@ clean = dict(zip(plain_names, full))  # readable one-line name of each set, for 
 legend = variant_legend(colours) if colours else ""
 full_of = dict(zip(html_names, full)) if colours else None
 runs["set_plain"], runs["set_label"] = plain_names, html_names
-# Order: per method (and GWAS), first the positional-only mappings (U0D0, U10D10 …), then those with extensions.
-runs["_rest"] = [" ".join(shown(row, rest_dims)) for _, row in runs.iterrows()]
-runs["_lead"] = [" ".join(shown(row, lead_dims)) for _, row in runs.iterrows()]
-runs["_order"] = [order_key(m, degree) for m in runs["mapping_label"]]
-runs = runs.sort_values(["_lead", "_rest", "_order", "set_plain"])
+# Order: per method (fixed method order), then GWAS (samplesheet order), then the sidebar's global mapping order.
+runs = ordering.sort_runs(bundle, runs, ("method", "gwas", "mapping"))
 
 if len(runs) < 2:
     st.warning(f"Only {len(runs)} run matches. Select more values in the filters.")
@@ -137,7 +135,8 @@ wide = wide.rename(columns=_by_run)
 jac = jac.rename(index=_by_run, columns=_by_run)
 rho = rho.rename(index=_by_run, columns=_by_run)
 sizes = {k: len(v) for k, v in sets.items()}
-cchart(st, plots.counts_bar(list(sizes), list(sizes.values()),
+bar_order = ordering.plot_order(st, "cmp_bar_order", list(sizes), metrics={"Significant genes": sizes})
+cchart(st, plots.counts_bar(bar_order, [sizes[k] for k in bar_order],
                                  f"Significant genes per set ({sig.describe()})"),
                 width="stretch")
 
@@ -213,7 +212,7 @@ def p_columns(table):
             config[c] = st.column_config.NumberColumn(
                 format="%+.2f", width=_px(8),
                 help=f"Z in {clean[diff_pair[1]]} minus Z in {clean[diff_pair[0]]}: positive = stronger in "
-                     "the second run. Empty when a run did not score the gene.")
+                     "the run with more extensions. Empty when a run did not score the gene.")
         else:
             cells = table[c].astype(str).str.len().max() if len(table) else 0
             config[c] = st.column_config.Column(width=_px(max(len(c), cells)))
@@ -247,10 +246,13 @@ def open_gene(gene):
     st.switch_page("views/gene_lookup.py")
 
 
-# With exactly two runs the tables get their Z difference (second − first, in column order), to find the genes the
-# change between the two runs moves most. On Z, not p: p near 0 has no usable scale (see REPORT.md, Z vs p).
+# With exactly two runs the tables get their Z difference, to find the genes the change between the two runs moves
+# most: always Z of the run with more extensions minus Z of the one with fewer (then larger minus smaller window,
+# then later minus earlier in the global order), so the sign does not depend on the order chosen.
+# On Z, not p: p near 0 has no usable scale (see REPORT.md, Z vs p).
 DIFF = "ΔZ"
-diff_pair = list(runs["set_plain"]) if len(runs) == 2 else None
+diff_runs = ordering.more_extended(bundle, runs.iloc[0], runs.iloc[1]) if len(runs) == 2 else None
+diff_pair = [r["set_plain"] for r in diff_runs] if diff_runs else None
 
 
 def gene_frame(genes):
@@ -261,7 +263,7 @@ def gene_frame(genes):
     df = pd.DataFrame(cols, index=pd.Index(genes, name="gene"))
     df.insert(0, "symbol", bundle.symbol.reindex(genes).fillna(pd.Series(genes, index=genes)).to_numpy())
     if diff_pair:
-        z = [bundle.run_scores(r)["zstat"].reindex(genes) for r in runs["run_id"]]
+        z = [bundle.run_scores(r["run_id"])["zstat"].reindex(genes) for r in diff_runs]
         df[DIFF] = (z[1] - z[0]).to_numpy()
     return df
 
@@ -269,7 +271,10 @@ def gene_frame(genes):
 with tab_upset:
     c1, c2 = st.columns(2)
     max_bars = c1.slider("Maximum bars", 5, 60, 30)
-    sort_by = c2.radio("Sort by", ["size", "degree"], horizontal=True)
+    sort_by = c2.radio("Sort by", ["size", "degree"], horizontal=True,
+                       format_func={"size": "size", "degree": "number of sets"}.get,
+                       help="Size: largest intersections first. Number of sets: genes in one set only first, "
+                            "then those shared by two, and so on.")
     inter, names = intersections(sets, min_size=1, max_bars=max_bars, sort_by=sort_by)
     if inter.empty:
         st.info("No significant genes in the selected sets under the current rule.")
@@ -311,6 +316,11 @@ def z_scatter_section(a, b, key):
 
 
 with tab_sim:
+    sim_order = ordering.plot_order(st, "cmp_sim_order", list(jac.index),
+                                    clusters={"Jaccard": jac, "Spearman": rho},
+                                    help="Both heatmaps use this order. Global: the sidebar's order. Clustering: "
+                                         "sets with similar results next to each other.")
+    jac, rho = (m.reindex(index=sim_order, columns=sim_order) for m in (jac, rho))
     # Square cells, as wide as the page allows: side by side while the matrices are small, one under the
     # other from 14 sets on (names and cells would get too small in half the width).
     slots = st.columns(2) if len(sets) < 14 else [st, st]
@@ -336,7 +346,9 @@ with tab_sim:
                + " Click a cell to open that pair in the Z scatter tab.")
 
 with tab_zdist:
-    cchart(st, plots.z_box({c: wide[c].dropna() for c in wide.columns}), width="stretch")
+    box_order = ordering.plot_order(st, "cmp_zbox_order", list(wide.columns),
+                                    metrics={"Median Z": wide.median().to_dict()})
+    cchart(st, plots.z_box({c: wide[c].dropna() for c in box_order}), width="stretch")
     st.caption("Z statistics of every gene each run scored"
                + (", restricted to genes scored in every set." if common_only else ".")
                + " Shifts or wider spreads show systematic differences between the runs.")
@@ -447,7 +459,8 @@ with tab_table:
         table.insert(1, "significant in", member.sum(axis=1).to_numpy())
         if diff_pair:  # two runs: the largest changes first, in either direction
             table = table.sort_values(DIFF, key=lambda d: d.abs(), ascending=False, na_position="last")
-            st.caption(f"{DIFF} = Z in the second run minus Z in the first; sorted by its size, either sign.")
+            st.caption(f"{DIFF} = Z in {clean[diff_pair[1]]} minus Z in {clean[diff_pair[0]]} (more extensions "
+                       "minus fewer; same extensions: larger window minus smaller); sorted by its size, either sign.")
         else:
             table = table.sort_values("significant in", ascending=False)
         gene_table(table, "cmp_tbl_all")

@@ -7,8 +7,8 @@ from gwasreport import plots
 from gwasreport.chart import chart
 from gwasreport.data import _fmt
 from gwasreport.filters import cascade, multicheck
-from gwasreport.labels import (mapping_grid, order_key, style_mapping, variant_colours,
-                               visualisation_toggles)
+from gwasreport import order as ordering
+from gwasreport.labels import colour_on, mapping_grid, style_mapping, variant_colours
 from gwasreport.mapping_overlap import mapping_pair_jaccard
 from gwasreport.stats import intersections
 from gwasreport.theme import MAX_CATEGORICAL
@@ -25,9 +25,8 @@ st.caption("SNP-to-gene mappings independent of any GWAS: how many genes and SNP
 
 # One mapping can be highlighted (bold in every plot below). The Overview page sets it too; the copy in
 # "_map_focus_keep" survives a visit to another page, which drops the widget's own state.
-colored, degree = visualisation_toggles()
-ms["_order"] = [order_key(m, degree) for m in ms["mapping_label"]]
-all_ids = ms.sort_values(["_order", "mapping_type", "eqtl_tissue", "hic_file", "mapping_label"])["mapping_id"].tolist()
+colored = colour_on()
+all_ids = ordering.sort_ids(bundle, ms["mapping_id"].astype(str))
 if "map_focus" not in st.session_state:
     st.session_state["map_focus"] = st.session_state.get("_map_focus_keep")
 if st.session_state["map_focus"] not in [None, *all_ids]:
@@ -62,11 +61,12 @@ if focus:
 with st.expander("Filter mappings", expanded=True):
     filtered, _ = cascade(ms, {"mapping_type": "Mapping type", "pos_window": "Positional window",
                                "eqtl_tissue": "eQTL tissue", "hic_file": "Hi-C tissue"}, "map")
-ids = filtered.sort_values(["_order", "mapping_type", "eqtl_tissue", "hic_file"])["mapping_id"].tolist()
+ids = ordering.sort_ids(bundle, filtered["mapping_id"].astype(str))
 if not ids:
     st.info("No mapping matches the filters.")
     st.stop()
 
+filtered = filtered.set_index(filtered["mapping_id"].astype(str)).loc[ids]
 st.dataframe(filtered[["mapping_label", "mapping_type", "eqtl_tissue", "hic_file", "n_genes", "n_snps", "n_pairs",
                        "snps_per_gene_median", "snps_per_gene_max"]],
              hide_index=True, width="stretch", column_config={
@@ -92,8 +92,9 @@ def naming(subset):
 names_of, legend, full_of = naming(ids)
 mg = bundle.mapping_genes[bundle.mapping_genes["mapping_id"].isin(ids)].copy()
 mg["label"] = mg["mapping_id"].map(names_of)
-by_median = st.toggle("Order boxes by median SNPs per gene", key="map_box_median")
-chart(st, plots.snps_per_gene_box(mg, [names_of[i] for i in ids], by_median=by_median), legend=legend, hover=full_of,
+box_ids = ordering.plot_order(st, "map_box_order", ids, metrics={
+    "Median SNPs per gene": dict(zip(ms["mapping_id"].astype(str), ms["snps_per_gene_median"]))})
+chart(st, plots.snps_per_gene_box(mg, [names_of[i] for i in box_ids]), legend=legend, hover=full_of,
       width="stretch")
 
 ov = bundle.mapping_overlap[bundle.mapping_overlap["mapping_a"].isin(ids)
@@ -143,6 +144,9 @@ for col, (metric, (title, blurb)) in zip(
             col.caption(f"{unknown:,} gene–SNP pairs had missing or invalid coordinates and were excluded.")
     else:
         mat = ov.pivot(index="mapping_a", columns="mapping_b", values=metric).reindex(index=ids, columns=ids)
+    mat.index, mat.columns = mat.index.astype(str), mat.columns.astype(str)
+    heat_ids = ordering.plot_order(col, f"map_{metric}_order", ids, clusters={"this overlap": mat})
+    mat = mat.reindex(index=heat_ids, columns=heat_ids)
     mat.index = [names_of[i] for i in mat.index]
     mat.columns = [names_of[i] for i in mat.columns]
     col.caption(blurb)
@@ -160,7 +164,10 @@ if len(picked) >= 2:
     sets = {up_names[i]: set(mg.loc[(mg["mapping_id"] == i) & (mg["n_snps"] > 0), "gene"]) for i in picked}
     c1, c2 = st.columns(2)
     max_bars = c1.slider("Maximum bars", 5, 60, 30, key="map_bars")
-    sort_by = c2.radio("Sort by", ["size", "degree"], horizontal=True, key="map_sort")
+    sort_by = c2.radio("Sort by", ["size", "degree"], horizontal=True, key="map_sort",
+                       format_func={"size": "size", "degree": "number of sets"}.get,
+                       help="Size: largest intersections first. Number of sets: genes in one set only first, "
+                            "then those shared by two, and so on.")
     inter, names = intersections(sets, max_bars=max_bars, sort_by=sort_by)
     st.caption("Genes with at least one mapped SNP. A larger window can add genes: a gene that has no SNP "
                "inside it gets one once SNPs just outside count.")

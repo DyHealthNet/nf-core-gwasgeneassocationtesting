@@ -4,6 +4,7 @@ import re
 
 import streamlit as st
 
+from . import order
 from .data import PARAM_DIMS
 from .theme import palette
 
@@ -15,11 +16,18 @@ def plain(text):
     return re.sub(r"<[^>]+>", "", text)
 
 
-def colour_toggle():
-    """Sidebar switch shared by every page that names mappings; returns whether it is on."""
-    return st.sidebar.toggle("Colour mapping parts", value=True, key="map_color_parts",
-                             help="Colour the parts of a mapping name by source: positional black, eQTL blue, "
-                                  "Hi-C orange, TOM green.")
+def colour_on():
+    """Whether the sidebar's "Colour mapping parts" switch is on (drawn by app.py on every page)."""
+    return st.session_state.get("map_color_parts", True)
+
+
+def visualisation_sidebar(bundle):
+    """The sidebar's "Visualisation" section, the same on every page: colour switch and the global order."""
+    st.sidebar.header("Visualisation")
+    st.sidebar.toggle("Colour mapping parts", value=True, key="map_color_parts",
+                      help="Colour the parts of a mapping name by source: positional black, eQTL blue, "
+                           "Hi-C orange, TOM green.")
+    order.sidebar(bundle)
 
 
 def style_mapping(text, colored, bold=False):
@@ -49,49 +57,22 @@ def source_parts(text):
 def variant_colours(mapping_labels):
     """{(source, detail): colour} for every distinct eQTL / Hi-C / TOM setting among these mappings.
 
-    Every source numbers its settings the same way: the first gets the palette's first colour (blue), the
-    second the next, and so on. Which source a colour belongs to is told by the tag it colours."""
+    Every source numbers its settings the same way, in the global tissue order (`order.setting_rank`): the first
+    gets the palette's first colour (blue), the second the next, and so on. Which source a colour belongs to is
+    told by the tag it colours."""
     pal = palette().categorical
     found = {}
     for label in mapping_labels:
         for key, detail in source_parts(label).items():
             found.setdefault(key, set()).add(detail)
+    bundle = st.session_state.get("bundle")
+    rank = order.setting_rank(bundle) if bundle is not None else {}
+    # In the tissue order (most-used tissue first; matched eQTL / Hi-C / TOM settings at the same place), so the
+    # same tissue gets the same colour in every source; unknown settings after them, alphabetically.
     return {(key, detail): pal[j % len(pal)]
-            for key in SOURCE_TAG for j, detail in enumerate(sorted(found.get(key, [])))}
-
-
-# Extensions in the order degree sorting uses: eQTL first, since TOM builds on eQTL, then Hi-C, then TOM.
-SOURCE_PRIORITY = {"EQTL": 0, "HIC": 1, "TOM": 2}
-
-
-def visualisation_toggles():
-    """The sidebar's "Visualisation" section: both display switches. Returns (colour parts, sort by degree)."""
-    st.sidebar.header("Visualisation")
-    return colour_toggle(), degree_toggle()
-
-
-def degree_toggle():
-    """Sidebar switch for how sets / mappings are ordered; returns whether degree sorting is on."""
-    return st.sidebar.toggle("Sort by degree", value=True, key="sort_by_degree",
-                             help="On (default, as on the Overview): positional only, then + eQTL, + Hi-C, "
-                                  "+ eQTL + Hi-C, + eQTL + Hi-C + TOM; within each, by window size. "
-                                  "Off: mappings without extensions first, then the rest alphabetically.")
-
-
-_WINDOW = re.compile(r"^U(\d+)D(\d+)\b")
-_SOURCE = re.compile(r"(?:^|\s)(EQTL|HIC|TOM)\s")
-
-
-def order_key(mapping_label, degree):
-    """Sort key of a mapping. With `degree` the Overview's order: by number of sources (the positional window
-    counts as one), then which ones (positional, eQTL, Hi-C, TOM), then window size up / down, then the name."""
-    if not degree:
-        return (bool(source_parts(mapping_label)), (), -1, -1, "")
-    window = _WINDOW.match(mapping_label)
-    sources = set(_SOURCE.findall(mapping_label))
-    has = (bool(window), "EQTL" in sources, "HIC" in sources, "TOM" in sources)
-    up, down = (int(window.group(1)), int(window.group(2))) if window else (-1, -1)
-    return (sum(has), tuple(not h for h in has), up, down, mapping_label)
+            for key in SOURCE_TAG
+            for j, detail in enumerate(sorted(found.get(key, []),
+                                              key=lambda d, k=key: (rank.get((k, d), (order.INF,)), d)))}
 
 
 NBSP = "\u00a0"
@@ -222,7 +203,19 @@ def mapping_styles(runs, varying, colour_by, shape_by, shade=False):
         return [str(v) for v in runs[dim]] if dim else ["all"] * len(runs)
 
     colour_keys, shape_keys = keys(colour_by), keys(shape_by)
-    names = sorted(set(colour_keys), key=lambda k: (k != "Positional", k))
+    # Legend entries (and so the hues) follow the global order: a value stands where its first set stands.
+    bundle = st.session_state.get("bundle")
+    rank = order.rank(bundle) if bundle is not None and "mapping_id" in runs else {}
+    place = [rank.get(str(m), len(rank)) for m in runs["mapping_id"]] if rank else [0] * len(runs)
+
+    def first(values):
+        out = {}
+        for v, p in zip(values, place):
+            out[v] = min(p, out.get(v, p))
+        return out
+
+    first_colour, first_shape = first(colour_keys), first(shape_keys)
+    names = sorted(set(colour_keys), key=lambda k: (k != "Positional", first_colour[k], k))
     hue = {k: pal.categorical[i % len(pal.categorical)] for i, k in enumerate(names)}
     hexes = []
     for key, w in zip(colour_keys, window):
@@ -232,8 +225,8 @@ def mapping_styles(runs, varying, colour_by, shape_by, shade=False):
             rank = sizes.index(w) / (len(sizes) - 1) if len(sizes) > 1 else 1
             base = _mix(base, pal.surface, 0.45 + 0.55 * rank)
         hexes.append(base)
-    shapes = {k: SYMBOLS[i % len(SYMBOLS)] for i, k in enumerate(sorted(set(shape_keys),
-                                                                         key=lambda k: (k != "no extension", k)))}
+    shapes = {k: SYMBOLS[i % len(SYMBOLS)] for i, k in enumerate(sorted(
+        set(shape_keys), key=lambda k: (k != "no extension", first_shape[k], k)))}
     return (hexes, [shapes[k] for k in shape_keys], colour_keys, shape_keys,
             hue if colour_by != NOTHING and len(hue) > 1 else None,
             shapes if shape_by != NOTHING and len(shapes) > 1 else None)

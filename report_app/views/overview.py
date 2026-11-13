@@ -6,6 +6,7 @@ import pandas as pd
 import streamlit as st
 from PIL import Image, ImageDraw, ImageFont
 
+from gwasreport import order as ordering
 from gwasreport.data import NA, flank_varies
 from gwasreport.filters import multicheck
 from gwasreport.stats import n_significant
@@ -42,7 +43,7 @@ haystack = runs[[c for c in SEARCHED if c in runs]].astype(str).agg(" | ".join, 
 keep = pd.Series(True, index=runs.index)
 for token in query.split():
     keep &= haystack.str.contains(_norm(token), regex=False)
-view = runs[keep]
+view = ordering.sort_runs(bundle, runs[keep], ("gwas", "mapping", "method"))
 cols = ["run_id", "gwas", "method_label", "mapping_type", "eqtl_tissue", "hic_file", "mapping_label",
         "n_genes", "n_sig", "n_bonf", "lambda_gc", "min_p"]
 st.dataframe(view[cols], hide_index=True, width="stretch", column_config={
@@ -69,7 +70,7 @@ show_flank = flank_varies(bundle.runs)  # the Hi-C flank is only named when mapp
 
 
 def mapping_info(r):
-    """Which sources a mapping uses, a short name, and a sort key shared by all GWAS."""
+    """Which sources a mapping uses, and a short name. (The order comes from gwasreport.order.)"""
     has = {"pos": pd.notna(r.pos_up), "eqtl": r.eqtl_tissue != NA, "hic": r.hic_file != NA,
            "tom": r.tom_expr != NA and pd.notna(r.tom_expr)}
     parts = []
@@ -83,9 +84,7 @@ def mapping_info(r):
         parts.append("Hi-C " + _tidy(str(r.hic_file).replace("_hic", "").replace("hic_", "")) + win)
     if has["tom"]:
         parts.append("TOM " + _tidy(r.tom_expr))
-    key = (sum(has.values()), tuple(not v for v in has.values()),
-           r.pos_up if has["pos"] else -1, r.pos_down if has["pos"] else -1, " ".join(parts[1:]))
-    return has, " · ".join(parts) or "unmapped", key
+    return has, " · ".join(parts) or "unmapped", None
 
 
 def _open_compare(mapping_runs):
@@ -196,8 +195,8 @@ st.html("""<script>
 st.caption("Click a source in the header to highlight the runs that use it; runs missing a selected source are "
            "dimmed. **Pos** = positional window (U/D = kb up-/downstream of the gene), **eQTL** = tissue eQTL "
            "SNPs, **Hi-C** = Hi-C contacts of the tissue (H-MAGMA style), **TOM** = genes linked through a "
-           "co-expression network. Click a mapping name to open its runs in Gene scores. Rows are ordered by "
-           "sources, then window size.")
+           "co-expression network. Click a mapping name to open its runs in Gene scores. Rows follow the "
+           "global order of the sidebar, or the 'Order' choice above the tables.")
 
 def _png(gwas, mat, order, info, top):
     """The table of one GWAS tab as an image (light colours, so it reads on any page)."""
@@ -250,20 +249,25 @@ def _png(gwas, mat, order, info, top):
     return buf.getvalue()
 
 
-all_methods = list(dict.fromkeys(runs["method_label"]))
+all_methods = ordering.methods(runs["method_label"])
 shown = multicheck("Methods shown", all_methods, default=all_methods, key="ov_methods",
                     help="Remove a method to drop its column from the tables and the image.")
 if not shown:
     st.info("No method selected, showing all.")
     shown = all_methods
+MEAN = "Significant genes (mean over the methods shown)"
+row_order = ordering.order_choice(st, "ov_order", [MEAN, *(f"Significant genes · {m}" for m in shown)],
+                                  help="Global: the sidebar's order. Otherwise by the number of significant genes, "
+                                       "most first, in one method or on average over the methods shown.")
 
-gwas_list = sorted(runs["gwas"].unique())
+gwas_list = ordering.gwas(bundle, runs["gwas"])
 for ti, (tab, gwas) in enumerate(zip(st.tabs(gwas_list), gwas_list)):
     sub = runs[runs["gwas"] == gwas]
     mat = sub.pivot_table(index="mapping_id", columns="method_label", values="n_sig", aggfunc="first")
     info = {r.mapping_id: mapping_info(r) for r in sub.drop_duplicates("mapping_id").itertuples()}
-    order = sorted(mat.index, key=lambda m: info[m][2])
-    mat = mat[[c for c in mat.columns if c in shown]]
+    mat = mat[[c for c in shown if c in mat.columns]]
+    metrics = {MEAN: mat.mean(axis=1).to_dict(), **{f"Significant genes · {m}": mat[m].to_dict() for m in mat}}
+    order = ordering.apply_order(row_order, ordering.sort_ids(bundle, mat.index), metrics)
     top = max(1.0, float(mat.max().max()))
     widths = [1] * (4 + len(mat.columns))  # real widths come from the CSS above
     shades = []  # one colour rule per number button, emitted after the loop

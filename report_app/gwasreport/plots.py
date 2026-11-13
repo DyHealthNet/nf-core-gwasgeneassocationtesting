@@ -128,6 +128,59 @@ def counts_bar(labels, counts, title, xlabel="Significant genes"):
     return fig
 
 
+def coverage_dots(df: pd.DataFrame, rows, panels, methods, colours, title, total):
+    """Reference coverage of every method per mapping: one row per mapping (`rows`, plot labels top to bottom),
+    one panel per GWAS (`panels`), one marker per method (`colours` {method: hex}), nudged up / down a little so
+    equal values stay visible, on a light bar from the lowest to the highest method of that row.
+    df: gwas, method, row, coverage (%), k, n, enrichment, name (full mapping name for the hover)."""
+    pal = palette()
+    symbols = ["circle", "diamond", "square", "triangle-up", "triangle-down", "pentagon", "star", "hexagon"]
+    fig = make_subplots(rows=1, cols=len(panels), shared_yaxes=True, horizontal_spacing=0.025,
+                        subplot_titles=list(panels) if len(panels) > 1 else None)
+    index = {r: i for i, r in enumerate(rows)}
+    step = min(0.16, 0.6 / max(1, len(methods) - 1))
+    for c, gwas in enumerate(panels, start=1):
+        d = df[df["gwas"] == gwas]
+        span = d.groupby("row")["coverage"].agg(["min", "max"])
+        xs, ys = [], []
+        for r, (lo, hi) in span.iterrows():
+            xs += [lo, hi, None]
+            ys += [index[r]] * 2 + [None]
+        fig.add_trace(go.Scatter(x=xs, y=ys, mode="lines", line=dict(color=pal.grid, width=12), hoverinfo="skip",
+                                 showlegend=False), row=1, col=c)
+        for j, m in enumerate(methods):
+            e = d[d["method"] == m]
+            if e.empty:
+                continue
+            offset = (j - (len(methods) - 1) / 2) * step
+            fig.add_trace(go.Scatter(
+                x=e["coverage"], y=[index[r] - offset for r in e["row"]], mode="markers", name=m,
+                legendgroup=m, showlegend=c == 1,
+                marker=dict(color=colours[m], symbol=symbols[j % len(symbols)], size=10,
+                            line=dict(color=pal.surface, width=1)),
+                customdata=np.column_stack([e["name"], e["k"].astype(int).astype(str), e["n"].astype(int).astype(str),
+                                            [f"{v:.1f}" for v in e["enrichment"]], e["gwas"], e["method"]]),
+                hovertemplate=(f"<b>%{{fullData.name}}</b> · {gwas}<br>%{{customdata[0]}}<br>"
+                               f"%{{x:.1f}}% (%{{customdata[1]}} of {total} matched reference genes)<br>"
+                               "%{customdata[2]} significant genes · %{customdata[3]}× chance<extra></extra>")),
+                row=1, col=c)
+    base_layout(fig, height=130 + 28 * len(rows), title=title)
+    fig.update_layout(legend=dict(x=0.5, xanchor="center"))  # the methods centred over the panels
+    top = max(df["coverage"].max() if len(df) else 0, 1)
+    fig.update_xaxes(range=[0, min(100, top * 1.08 + 1)], ticksuffix="%", zeroline=False)
+    fig.update_xaxes(title_text="Matched reference genes significant", row=1, col=(len(panels) + 1) // 2)
+    # A very light line per row, so a marker far from the labels is still easy to place in its row.
+    fig.update_yaxes(tickvals=list(range(len(rows))), ticktext=list(rows), range=[len(rows) - 0.5, -0.5],
+                     showgrid=True, gridcolor=pal.grid, gridwidth=0.5, zeroline=False)
+    longest = max((len(re.sub(r"<[^>]+>", "", r)) for r in rows), default=0)
+    if any("monospace" in r for r in rows):  # automargin mismeasures the monospace grid (see chart._grid_margins)
+        fig.update_yaxes(automargin=False)
+        fig.update_layout(margin=dict(l=int(longest * 8.2 + 36)))
+    for a in fig.layout.annotations:  # the GWAS names over the panels
+        a.font = dict(size=12, color=pal.ink)
+    return fig
+
+
 def _clip(text, n=30):
     """Shorten in the middle."""
     return text if len(text) <= n else text[:n // 2 - 1] + "…" + text[-(n - n // 2):]
@@ -410,12 +463,10 @@ def topk_lines(ks, curves: dict, all_levels, ref):
     return fig
 
 
-def snps_per_gene_box(df: pd.DataFrame, order, by_median=False):
-    """One horizontal box per mapping, top to bottom in `order` (or by descending median)."""
+def snps_per_gene_box(df: pd.DataFrame, order):
+    """One horizontal box per mapping, top to bottom in `order`."""
     pal = palette()
     vals = {name: df.loc[df["label"] == name, "n_snps"].clip(lower=1) for name in order}
-    if by_median:
-        order = sorted(order, key=lambda n: -vals[n].median() if len(vals[n]) else 0)
     fig = go.Figure()
     for name in reversed(order):  # plotly stacks categories bottom-up
         fig.add_trace(go.Box(x=vals[name], y0=name, name=name, orientation="h", boxpoints=False,
