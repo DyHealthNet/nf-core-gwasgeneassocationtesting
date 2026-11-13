@@ -1,4 +1,4 @@
-"""Locus geometry for the track plot: promoter, SNP positions and distant-block clustering."""
+"""Locus geometry for the track plot: promoter, SNP positions and distant-block clustering"""
 
 import numpy as np
 import pandas as pd
@@ -13,20 +13,20 @@ def tss(start, end, strand):
 
 
 def promoter(start, end, strand):
-    """(left, right) of the fixed promoter region around the TSS, honouring the strand."""
+    """(left, right) of the fixed promoter region around the TSS, honouring the strand"""
     t = tss(start, end, strand)
     return (t - PROMOTER_DOWN, t + PROMOTER_UP) if strand == "-" else (t - PROMOTER_UP, t + PROMOTER_DOWN)
 
 
 def chrom_key(c):
-    """Sort key of a chromosome name: 1..22, then X, Y, MT, then anything else."""
+    """Sort key of a chromosome name: 1..22, then X, Y, MT, then anything else"""
     c = str(c).replace("chr", "")
     return (0, int(c), "") if c.isdigit() else (1, {"X": 23, "Y": 24, "M": 25, "MT": 25}.get(c, 99), c)
 
 
 def snp_positions(snps: pd.Series, chrom=None) -> pd.DataFrame:
     """snp (CHR:POS:REF:ALT) -> snp, chr, pos, sorted by chromosome and position; only those on `chrom`
-    when given. Unparsable ids are dropped."""
+    when given. Unparsable ids are dropped"""
     parts = snps.astype(str).drop_duplicates().str.split(":", n=3, expand=True)
     if parts.shape[1] < 2:
         return pd.DataFrame({"snp": [], "chr": [], "pos": []})
@@ -43,7 +43,7 @@ def snp_positions(snps: pd.Series, chrom=None) -> pd.DataFrame:
 
 def clusters(positions, gap, pad):
     """Panels for SNPs away from the gene (another chromosome): sites closer than `gap` share one, each
-    padded by at most `pad`."""
+    padded by at most `pad`"""
     room = min(pad, gap // 2)
     out = []
     for p in sorted(int(p) for p in positions):
@@ -60,7 +60,7 @@ def blocks(positions, anchor, gap, pad):
     The anchor interval (gene with promoter, padded) is always its own panel, so the gene
     stays readable however many SNPs lie around it. SNPs outside it are clustered: sites
     closer than `gap` share a panel, each padded by at most `pad` and never into the
-    anchor panel. Returns (list of (start, end) in position order, index of the anchor panel).
+    anchor panel. Returns (list of (start, end) in position order, index of the anchor panel)
     """
     a0, a1 = int(anchor[0]) - pad, int(anchor[1]) + pad
     outside = sorted(int(p) for p in positions if p < a0 or p > a1)
@@ -85,7 +85,7 @@ def blocks(positions, anchor, gap, pad):
 
 
 def lanes(intervals, pad=0):
-    """Greedy lane per interval (sorted by start) so overlapping ones do not collide."""
+    """Greedy lane per interval (sorted by start) so overlapping ones do not collide"""
     ends, out = [], []
     for s, e in intervals:
         for i, last in enumerate(ends):
@@ -104,13 +104,13 @@ SOURCES = {1: "Positional", 4: "Hi-C", 2: "eQTL", 8: "TOM"}
 
 
 def flank(start, end, strand, up, down):
-    """(left, right) of the positional window: `up` bp upstream and `down` bp downstream of the gene."""
+    """(left, right) of the positional window: `up` bp upstream and `down` bp downstream of the gene"""
     up, down = int(up or 0), int(down or 0)
     return (start - down, end + up) if strand == "-" else (start - up, end + down)
 
 
 def tss_ticks(lo, hi, tss_pos, n=4):
-    """Round tick positions in [lo, hi], labelled as kb from the TSS; none in the outer tenth of each side."""
+    """Round tick positions in [lo, hi], labelled as kb from the TSS; none in the outer tenth of each side"""
     span = max(hi - lo, 1)
     raw = span / n
     step = 10 ** np.floor(np.log10(raw))

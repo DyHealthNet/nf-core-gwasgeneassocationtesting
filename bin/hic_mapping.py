@@ -11,7 +11,7 @@ Outputs:
 - pickle files for intermediate objects
 - `Adultbrain.transcript.annot` final annotation file (tab-separated: gene_id, index, rsid1, rsid2, ...)
 
-Note: This script uses `pandas` and `pyranges` for interval arithmetic.
+Note: This script uses `pandas` and `pyranges` for interval arithmetic
 """
 
 #from __future__ import annotations

@@ -55,7 +55,7 @@ def _clear():
 
 def load_list():
     """The reference list in use. Lists given at start (`--reference`) are offered first and the first one is
-    loaded; picking another one, uploading or pasting replaces it. It survives a visit to another page."""
+    loaded; picking another one, uploading or pasting replaces it. It survives a visit to another page"""
     presets = configured_lists()
     if "ref_genes" not in st.session_state and presets:
         st.session_state["ref_preset"] = next(iter(presets))
@@ -142,7 +142,7 @@ else:
     order = ordering.apply_order(ov_order, ordering.sort_labels(bundle, cov["mapping_label"].unique()), metrics)
     if colored:
         names, _, _ = mapping_grid({m: m for m in order}, positional_ink=True)
-        # The legend sits over the row labels, so it wraps at their width (monospace 8.2 px vs ~7 px per character).
+        # The legend sits over the row labels, so it wraps at their width (monospace 8.2 px vs ~7 px per character)
         width = max(32, int(max(len(re.sub(r"<[^>]+>", "", n)) for n in names.values()) * 8.2 / 7))
         names, ov_legend, _ = mapping_grid({m: m for m in order}, positional_ink=True, legend_width=width)
     else:
@@ -170,7 +170,7 @@ else:
             st.session_state["_ref_ov_clicked"] = (p_gwas, p_method)
             st.session_state["ref_gwas"], st.session_state["ref_method"] = p_gwas, p_method
 
-# A mapping baseline only makes sense within one GWAS, and runs are only comparable with the same method.
+# A mapping baseline only makes sense within one GWAS, and runs are only comparable with the same method
 st.subheader("One GWAS and method", anchor=False)
 runs = bundle.runs
 c1, c2 = st.columns(2)
@@ -234,7 +234,7 @@ legends = (colour_legend, shape_legend, colour_by, shape_by)
 
 
 def view(prefix, n_col, total_col, hits_col, rows):
-    """The rows' columns for one view under the names the plot takes; sorted by reference genes beyond chance."""
+    """The rows' columns for one view under the names the plot takes; sorted by reference genes beyond chance"""
     out = rows.assign(n=rows[n_col], k=rows[f"{prefix}_in_ref"], expected=rows[f"{prefix}_expected"],
                       enrichment=rows[f"{prefix}_enrichment"], p=rows[f"{prefix}_p"])
     b = band(int(out[total_col].median()), int(out[hits_col].median()), max(10, int(out["n"].max() * 1.08)))
@@ -243,7 +243,7 @@ def view(prefix, n_col, total_col, hits_col, rows):
 
 def small_table(df, n_label, n_help, pool_help, lost=False):
     """Counts, reference coverage, enrichment and the chance test, with one line per column below; with
-    `lost` also the lost genes and the net change of the reference coverage."""
+    `lost` also the lost genes and the net change of the reference coverage"""
     total = len(reference)
     if lost:
         df = df.assign(coverage=100 * (df["k"] - df["lost_in_ref"]) / total)
@@ -310,7 +310,7 @@ with with_baseline:
 
     st.subheader("Gene gain / loss against the mapping baseline", anchor=False)
     c1, c2, c3 = st.columns([3, 1, 1])
-    # By default the mapping that gains the most reference genes beyond chance.
+    # By default the mapping that gains the most reference genes beyond chance
     if st.session_state.get("ref_pick") not in set(gain["run_id"]):
         st.session_state["ref_pick"] = gain["run_id"].iloc[0]
     pick = c1.selectbox("Mapping", gain["run_id"].tolist(), format_func=mapping_of.get, key="ref_pick")

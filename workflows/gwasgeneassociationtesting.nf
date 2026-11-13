@@ -50,12 +50,8 @@ workflow GWASGENEASSOCIATIONTESTING {
 
     // =========================================================================
     // 1. PARSE SAMPLESHEET
-    //    Parse each CSV row into typed meta objects with MD5-based IDs for
-    //    deduplication across mapping strategies.
-    //
-    //    A row may list several GWAS files ("[a.gz,b.gz]" or "a.gz;b.gz", with
-    //    one num_samples per file): each GWAS is scored on its own and the row's
-    //    result is their meta-analysis (GENE_META, as `magma --meta`).
+    //    MD5 ids deduplicate shared steps; rows with several GWAS files are
+    //    scored per GWAS and combined by GENE_META
     // =========================================================================
 
     ch_parsed_rows = ch_samplesheet.map { row ->
@@ -80,7 +76,7 @@ workflow GWASGENEASSOCIATIONTESTING {
         def gwas_keys   = gwas_files.collect { f -> gwasKey(f) }
         def is_meta     = gwas_files.size() > 1
         def num_samples = is_meta ? ns.collect { n -> n as long }.sum().toString() : ns[0]
-        // Name of the GWAS itself (rows of one GWAS share it across mappings), for the report.
+        // GWAS name for the report
         def gwas_name = row.gwas_label?.toString()?.trim() ?:
             gwas_files.collect { f -> gwasBaseName(f) }.join('+')
 
@@ -129,11 +125,7 @@ workflow GWASGENEASSOCIATIONTESTING {
             hic_id = "hic_${hic_sig.md5().substring(0, 6)}"
         }
 
-        // --- TOM (nMAGMA co-expression network) ---
-        // The network step propagates eQTL SNPs across strongly co-expressed
-        // gene pairs, so it is only meaningful alongside an eQTL mapping.
-        // The network comes either from an expression matrix (CALCULATE_TOM builds it) or
-        // as a ready-made gene-pair list (tom_pairs_file, e.g. nMAGMA's published pairs).
+        // --- TOM (nMAGMA co-expression network, needs eQTL on the same row) ---
         def tom_expr_path  = row.tom_expression_file?.toString()?.trim() ?: ''
         def tom_pairs_path = row.tom_pairs_file?.toString()?.trim() ?: ''
         if (tom_expr_path && tom_pairs_path) {
@@ -155,19 +147,16 @@ workflow GWASGENEASSOCIATIONTESTING {
             }
             tom_file   = file(tom_given ? tom_pairs_path : tom_expr_path, checkIfExists: true)
             tom_base   = tom_file.simpleName
-            // A given pair list is used as is; threshold and beta only apply to CALCULATE_TOM.
+            // Threshold and beta only apply to CALCULATE_TOM
             tom_thresh = tom_given ? "" : (row.tom_threshold?.toString()?.trim() ?: params.tom_threshold.toString())
             tom_beta   = tom_given ? "" : (row.tom_beta?.toString()?.trim() ?: "")
-            // The TOM itself depends only on the expression matrix and its own
-            // parameters, so it is deduplicated separately from the (TOM x eQTL)
-            // propagation that actually produces the annotation.
+            // TOM is deduplicated apart from the TOM x eQTL propagation
             def tom_sig = [tom_given ? 'pairs' : '', tom_base, tom_thresh, tom_beta].findAll { it }.join('_')
             tom_id      = "tom_${tom_sig.md5().substring(0, 6)}"
             tommap_id   = "tommap_${"${tom_id}_${eqtl_id}".md5().substring(0, 6)}"
         }
 
-        // The TOM id is only appended when the network step is actually active, so
-        // mapping ids of existing pos/eQTL/Hi-C runs stay stable (and -resume keeps working).
+        // TOM id only when active, so existing mapping ids and -resume stay stable
         def mapping_sig = "${pos_id}_${eqtl_id}_${hic_id}" + (tommap_id != "SKIP_TOM" ? "_${tommap_id}" : "")
         def mapping_id  = "merge_${mapping_sig.md5().substring(0, 6)}"
         def magma_sig   = "${pheno}_${ns.join('+')}_${mapping_id}"
@@ -204,11 +193,10 @@ workflow GWASGENEASSOCIATIONTESTING {
         ]
     }
 
-    // Scoring units: every single-GWAS row, plus the per-GWAS parts of each
-    // multi-GWAS row that no single-GWAS row already scores (see linkMetaParts).
+    // Single-GWAS rows plus the meta parts no single row scores (see linkMetaParts)
     ch_raw_input = ch_parsed_rows.toList().flatMap { rows -> linkMetaParts(rows) }
 
-    // One normalisation per GWAS file, however many rows use it.
+    // One normalisation per GWAS file
     ch_normalize_params          = ch_raw_input
         .flatMap { row -> [ row.gwas_keys, row.gwas_files ].transpose() }
         .map { key, f -> tuple([ id: "normalize_${key}", phenocode: key ], f) }
@@ -220,12 +208,12 @@ workflow GWASGENEASSOCIATIONTESTING {
     ch_tom_map_params            = ch_raw_input.map { row -> row.meta_tom_map }.unique()
     ch_merge_params              = ch_raw_input.map { row -> row.meta_merge }.unique()
     ch_magma_params              = ch_raw_input.flatMap { row -> row.scoring_units }.unique()
-    // Results the reports show: single-GWAS rows and the meta-analysis of multi-GWAS rows.
+    // Results shown in the reports (single rows and meta-analyses)
     ch_result_params             = ch_raw_input.map { row -> row.meta_magma }.unique()
     ch_meta_requests             = ch_raw_input.map { row -> row.meta_request }.filter { req -> req }.unique()
 
     // =========================================================================
-    // MANIFEST FILES (written to outdir for downstream reference)
+    // MANIFEST FILES
     // =========================================================================
 
     ch_positional_mapping_params
@@ -259,11 +247,8 @@ workflow GWASGENEASSOCIATIONTESTING {
                      newLine: true, sort: true,
                      seed: "mapping_id,positional_mapping_id,eqtl_mapping_id,hic_mapping_id,tom_mapping_id")
 
-    // A single, pre-sorted CSV string, so sort: true leaves the content as is —
-    // but with sort: false collectFile skips its -resume cache and rewrites the
-    // file every run, and the new mtime re-runs every MultiQC task consuming it.
-    // The GWAS name goes into the manifest only: adding it to meta_magma would change
-    // every scoring task's hash and invalidate their -resume caches.
+    // sort: true keeps the -resume cache, otherwise the new mtime re-runs MultiQC
+    // GWAS name only here, in meta_magma it would change every task hash
     ch_magma_manifest = ch_raw_input
         .map { row -> row.meta_magma + [ gwas: row.gwas_name ] }
         .unique()
@@ -286,7 +271,6 @@ workflow GWASGENEASSOCIATIONTESTING {
     NORMALIZE(ch_normalize_params, bim_file)
     ch_versions = ch_versions.mix(NORMALIZE.out.versions.first())
 
-    // Positional mapping — only run for non-SKIP items
     ch_positional_mapping_params.branch {
         skip: it.id.startsWith("SKIP")
         run:  true
@@ -297,20 +281,18 @@ workflow GWASGENEASSOCIATIONTESTING {
     ch_pos_skip   = pos_branches.skip.map { meta -> tuple(meta, []) }
     ch_pos_res    = ch_pos_active.mix(ch_pos_skip)
 
-    // eQTL mapping — only run for non-SKIP items
     ch_eqtl_mapping_params.branch {
         skip: it[0].id.startsWith("SKIP")
         run:  true
     }.set { eqtl_branches }
 
-    // GTEx v8 eQTLs are hg38 and need the lookup table to reach hg19 (the .bim's build).
+    // GTEx v8 is hg38, the lookup table maps it to hg19
     def gtex_lookup = params.gtex_lookup_table ? file(params.gtex_lookup_table, checkIfExists: true) : []
     ch_eqtl_active = EQTL_MAPPING(eqtl_branches.run, bim_file, gtex_lookup).eqtl_mapping_output
     ch_versions    = ch_versions.mix(EQTL_MAPPING.out.versions.first())
     ch_eqtl_skip   = eqtl_branches.skip.map { meta, f -> tuple(meta, []) }
     ch_eqtl_res    = ch_eqtl_active.mix(ch_eqtl_skip)
 
-    // Hi-C mapping — only run for non-SKIP items
     ch_hic_mapping_params.branch {
         skip: it[0].id.startsWith("SKIP")
         run:  true
@@ -321,12 +303,10 @@ workflow GWASGENEASSOCIATIONTESTING {
     ch_hic_skip   = hic_branches.skip.map { meta, f -> tuple(meta, []) }
     ch_hic_res    = ch_hic_active.mix(ch_hic_skip)
 
-    // TOM (nMAGMA co-expression network) — two stages: the TOM itself, computed
-    // once per expression matrix, then the eQTL-SNP propagation across the
-    // co-expressed pairs, computed once per (TOM x eQTL) combination.
+    // TOM: one network per expression matrix, one propagation per TOM x eQTL
     ch_tom_params.branch {
         skip:  it[0].id.startsWith("SKIP")
-        given: it[0].given     // tom_pairs_file: already a gene-pair list
+        given: it[0].given     // tom_pairs_file
         run:   true
     }.set { tom_branches }
 
@@ -347,7 +327,7 @@ workflow GWASGENEASSOCIATIONTESTING {
     ch_tom_res    = ch_tom_active.mix(ch_tom_skip)
 
     // =========================================================================
-    // 3. MERGE — join all mapping outputs per unique mapping combination
+    // 3. MERGE
     // =========================================================================
 
     ch_merge_input = ch_merge_params
@@ -365,7 +345,7 @@ workflow GWASGENEASSOCIATIONTESTING {
     ch_versions = ch_versions.mix(MERGE.out.versions.first())
 
     // =========================================================================
-    // 4. GENE SCORING — run enabled methods on normalised GWAS + annotation
+    // 4. GENE SCORING
     // =========================================================================
 
     if (!params.run_magma && !params.baseline_methods && !params.run_pascalx && !params.run_mbat_combo) {
@@ -385,7 +365,6 @@ workflow GWASGENEASSOCIATIONTESTING {
 
     ch_gene_scores = channel.empty()
 
-    // MAGMA
     if (params.run_magma) {
         ch_bfiles = channel.fromPath("${params.bfile_dir}/*.{bed,bim,fam}").collect()
         MAGMA(ch_scoring_input, ch_bfiles)
@@ -393,10 +372,7 @@ workflow GWASGENEASSOCIATIONTESTING {
         ch_gene_scores = ch_gene_scores.mix(MAGMA.out.genes_out)
     }
 
-    // SNP-p-value aggregation baselines, enabled by listing them in
-    // --baseline_methods. Several can run at once; each runs as its own task and
-    // is reported as its own tool ("baseline-<method>"), so they can be compared
-    // against each other and against MAGMA/PascalX/mBAT in the same report.
+    // Baselines: one task and one tool ("baseline-<method>") per method
     if (params.baseline_methods) {
         def baseline_methods = parseBaselineMethods(params.baseline_methods)
         log.info "Baseline gene-scoring methods: ${baseline_methods.join(', ')}"
@@ -411,14 +387,7 @@ workflow GWASGENEASSOCIATIONTESTING {
         ch_gene_scores = ch_gene_scores.mix(MEAN_SNP_PVALUE.out.genes_out)
     }
 
-    // -------------------------------------------------------------------------
-    // PascalX and mBAT-combo do their own (window based) SNP-to-gene assignment,
-    // so they run once per trait on the GWAS rather than per mapping combination
-    // and do not consume the merged .annot file. Both need a gene annotation
-    // derived from the GTF.
-    // -------------------------------------------------------------------------
-
-    // Raw GWAS file per GWAS key (mBAT-combo needs the effect sizes).
+    // Raw GWAS per key, mBAT-combo needs the effect sizes
     ch_trait_raw = ch_raw_input
         .flatMap { row -> [ row.gwas_keys, row.gwas_files ].transpose() }
         .unique()
@@ -426,12 +395,10 @@ workflow GWASGENEASSOCIATIONTESTING {
     if (params.run_pascalx || params.run_mbat_combo || !params.skip_streamlit_report) {
         PREPARE_GENE_ANNOTATION(gtf_file)
         ch_versions        = ch_versions.mix(PREPARE_GENE_ANNOTATION.out.versions)
-        // .first() turns the single-item queue into a value channel so it
-        // broadcasts to every per-trait scoring task.
+        // Value channel, so it reaches every scoring task
         ch_gene_annotation = PREPARE_GENE_ANNOTATION.out.annotation.first()
     }
 
-    // PascalX
     if (params.run_pascalx) {
         BUILD_PASCALX(file("${projectDir}/assets/pascalx-79ecec6.tar.gz", checkIfExists: true))
         ch_pascalx_runtime = BUILD_PASCALX.out.runtime.first()
@@ -446,16 +413,12 @@ workflow GWASGENEASSOCIATIONTESTING {
         }
 
         if (params.pascalx_mode == 'mapping') {
-            // Score the pipeline's SNP-to-gene mapping (positional + eQTL + Hi-C + TOM),
-            // like MAGMA: one run per (trait x mapping combination).
+            // Score the merged .annot, like MAGMA
             ch_pascalx_input = ch_scoring_input.map { meta, pval, annot ->
                 [ meta + [ id: meta.id.replace('magma_', 'pascalx_') ], pval, annot ]
             }
         } else {
-            // Score only window-only rows (no eQTL, no Hi-C) using PascalX's
-            // own window-based SNP-to-gene assignment — no .annot file.
-            // The window size is taken directly from the samplesheet's
-            // pos_window_up column.
+            // Window-only rows with PascalX's own window (size from pos_window_up)
             ch_pascalx_input = ch_scoring_input
                 .filter { meta, _pval, _annot ->
                     meta.eqtl_id == "SKIP_EQTL" && meta.hic_id == "SKIP_HIC"
@@ -471,12 +434,9 @@ workflow GWASGENEASSOCIATIONTESTING {
         ch_gene_scores = ch_gene_scores.mix(PASCALX.out.genes_out)
     }
 
-    // mBAT-combo
     if (params.run_mbat_combo) {
         ch_mbat_bfiles = channel.fromPath("${params.bfile_dir}/*.{bed,bim,fam}").collect()
 
-        // Score the pipeline's .annot mapping (pos+eQTL+Hi-C): one run per
-        // (trait x mapping), from the raw GWAS (for effect sizes) + the .annot.
         ch_mbat_input = ch_magma_params
             .map { m -> [ m.gwas_key, m ] }
             .combine( ch_trait_raw, by: 0 )
@@ -489,10 +449,8 @@ workflow GWASGENEASSOCIATIONTESTING {
         ch_gene_scores = ch_gene_scores.mix(MBAT_COMBO.out.genes_out)
     }
 
-    // Multi-GWAS rows: meta-analyse each method's per-GWAS results (in the row's
-    // GWAS order) once all of them exist. Parts that only exist for the meta-
-    // analysis are kept out of the reports; parts shared with a single-GWAS row
-    // are reported as that row.
+    // Meta-analysis per method over the per-GWAS results, in row order
+    // Parts that exist only for the meta-analysis stay out of the reports
     ch_meta_input = ch_meta_requests
         .flatMap { req -> req.parts.withIndex().collect { h, i -> [ h, req, i ] } }
         .combine( ch_gene_scores.map { m, f -> [ idHash(m.id), idTool(m.id), f ] }, by: 0 )
@@ -508,7 +466,7 @@ workflow GWASGENEASSOCIATIONTESTING {
         .filter { m, _f -> !m.meta_part }
         .mix(GENE_META.out.genes_out)
 
-    // Data bundle for the interactive report (report_app/): every run, every mapping.
+    // Data bundle for the Streamlit report (report_app/)
     if (!params.skip_streamlit_report) {
         def report_tissue_map = params.report_tissue_map
             ? file(params.report_tissue_map, checkIfExists: true)
@@ -524,8 +482,7 @@ workflow GWASGENEASSOCIATIONTESTING {
             ch_versions    = ch_versions.mix(HIC_REGIONS.out.versions.first())
             ch_hic_regions = HIC_REGIONS.out.regions.map { _meta, f -> f }.collect(sort: true).ifEmpty([])
         }
-        // Samplesheet row of every analysis, for the report's "Samplesheet" order. A file of its own: a column
-        // in the MAGMA manifest would also change the MultiQC inputs and re-run those tasks.
+        // Samplesheet row per analysis for the report order. Own file, so the MultiQC inputs stay the same
         def ch_report_order = ch_parsed_rows.toList()
             .map { rows ->
                 (["analysis_id,sheet_row"] + rows.withIndex().collect { r, i -> "${r.meta_magma.id},${i + 1}".toString() })
@@ -550,28 +507,18 @@ workflow GWASGENEASSOCIATIONTESTING {
     }
 
     // =========================================================================
-    // 5. MULTIQC DATA GENERATION — one report group per fixed dimension
-    //
-    //    Every report is scoped to a single trait. Three report families:
-    //      * mapping overview : structural comparison of a trait's mappings
-    //      * by_tool          : one scoring tool, its mapping strategies compared
-    //      * by_mapping       : one mapping strategy, its scoring tools compared
-    //    (see conf/modules.config for how each becomes its own HTML)
+    // 5. MULTIQC DATA, per trait: mapping overview, by_tool, by_mapping
     // =========================================================================
 
-    // Tag each gene-score result with the tool that produced it. Result files are
-    // named "<tool>_<hash>.genes.out", so the tool is the id's leading token.
+    // Tool = leading token of "<tool>_<hash>"
     ch_scores_labeled = ch_gene_scores.map { meta, genes_out ->
         def tool = meta.id.tokenize('_')[0]
         tuple(meta + [ tool: tool ], genes_out)
     }
 
-    // groupTuple keeps files in arrival order, which varies with task completion
-    // order; the file lists below are therefore sorted by name so the MultiQC
-    // command line (and thus the task hash) is stable and -resume can cache it.
+    // File lists are sorted by name so the task hash is stable for -resume
 
-    // --- by_tool: fix the tool, compare mapping strategies -------------------
-    // Only emit a report when there are >= 2 mappings to actually compare.
+    // --- by_tool: one tool, its mappings compared (needs >= 2) ---
     ch_by_tool_groups = ch_scores_labeled
         .map { meta, f -> tuple("${meta.trait_id}::${meta.tool}", meta, f) }
         .groupTuple()
@@ -587,17 +534,14 @@ workflow GWASGENEASSOCIATIONTESTING {
         }
         .filter { _meta, files -> files.size() >= 2 }
 
-    // --- by_mapping: fix the mapping strategy, compare tools -----------------
-    // Only emit a report when there are >= 2 tools to actually compare.
+    // --- by_mapping: one mapping, its tools compared (needs >= 2) ---
     ch_by_mapping_groups = ch_scores_labeled
         .map { meta, f -> tuple("${meta.trait_id}::${meta.mapping_id}", meta, f) }
         .groupTuple()
         .map { _key, metas, files ->
             def m    = metas[0]
             def lbl  = mappingLabel(m)
-            // Append the mapping's short hash so distinct mappings that share a
-            // readable label (e.g. same window + Hi-C file, different resolution)
-            // never collide on the output filename. Title/label stay clean.
+            // Hash in the id, so mappings with the same label don't collide
             def hash = m.mapping_id.toString().replaceFirst(/^merge_/, '')
             tuple([ id:           safeName("${m.trait_id}__map-${lbl}-${hash}"),
                     report_type:  'by_mapping',
@@ -611,7 +555,7 @@ workflow GWASGENEASSOCIATIONTESTING {
     GENERATE_GENE_SCORE_MULTIQC(ch_by_tool_groups.mix(ch_by_mapping_groups), ch_magma_manifest.collect())
     ch_versions = ch_versions.mix(GENERATE_GENE_SCORE_MULTIQC.out.versions.first())
 
-    // --- mapping overview: per trait, structural comparison of its mappings --
+    // --- mapping overview ---
     ch_mapping_overview_groups = ch_result_params
         .map { m -> tuple(m.mapping_id, m.trait_id) }
         .unique()
@@ -629,10 +573,10 @@ workflow GWASGENEASSOCIATIONTESTING {
     ch_versions = ch_versions.mix(GENERATE_MAPPING_MULTIQC.out.versions.first())
 
     // =========================================================================
-    // 6. MULTIQC REPORTS — one HTML per report group
+    // 6. MULTIQC REPORTS, one HTML per group
     // =========================================================================
 
-    // Shared content that every report should carry.
+    // Shared by every report
     def ch_collated_versions = softwareVersionsToYAML(ch_versions)
         .collectFile(
             storeDir: "${params.outdir}/pipeline_info",
@@ -660,11 +604,7 @@ workflow GWASGENEASSOCIATIONTESTING {
         : file("${projectDir}/assets/multiqc_config.yml", checkIfExists: true)
     def ch_mqc_logo = multiqc_logo ? file(multiqc_logo, checkIfExists: true) : []
 
-    // One MULTIQC invocation per report group: the group's YAML directory plus
-    // the shared content. The HTML is named after meta.id (conf/modules.config).
-    // combine() spreads the collected shared-file list into separate elements, so
-    // a single-param closure with a slice rebuilds the flat per-report file list:
-    //   items = [ meta, report_dir, shared_1, shared_2, ... ]
+    // combine() flattens the shared files: items = [ meta, report_dir, shared_1, ... ]
     ch_multiqc_inputs = GENERATE_GENE_SCORE_MULTIQC.out.report_dir
         .mix(GENERATE_MAPPING_MULTIQC.out.report_dir)
         .combine(ch_shared_mqc_files)
@@ -690,7 +630,7 @@ workflow GWASGENEASSOCIATIONTESTING {
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 */
 
-// Samplesheet list cell -> list of strings: "[a,b]", "a;b", "a,b" or a single "a".
+// Samplesheet list cell -> list of strings: "[a,b]", "a;b", "a,b" or a single "a"
 def parseList(value) {
     def s = value?.toString()?.trim() ?: ''
     if (s.startsWith('[') && s.endsWith(']')) {
@@ -699,24 +639,21 @@ def parseList(value) {
     return s.split(/[,;]/).collect { it.trim() }.findAll { it }
 }
 
-// GWAS file name without its data extensions, e.g. "clozuk_pgc2.meta.sumstats".
+// GWAS file name without its data extensions, e.g. "clozuk_pgc2.meta.sumstats"
 def gwasBaseName(f) {
     return f.name.replaceAll(/(\.(txt|tsv|csv|tbl))?(\.gz)?$/, '')
 }
 
-// Stable key of one GWAS file: readable name plus a hash of its full path.
+// Stable key of a GWAS file: name plus hash of its path
 def gwasKey(f) {
     return "${safeName(gwasBaseName(f))}_${f.toString().md5().substring(0, 6)}".toString()
 }
 
-// "<tool>_<hash>" result ids: the tool never contains '_' (baselines use '-').
+// "<tool>_<hash>" ids, the tool never contains '_'
 def idTool(id) { return id.toString().substring(0, id.toString().indexOf('_')) }
 def idHash(id) { return id.toString().substring(id.toString().indexOf('_') + 1) }
 
-// Attach what each parsed row has to score. A single-GWAS row scores itself. A
-// multi-GWAS row scores each of its GWAS on the row's mapping ("parts") and asks
-// GENE_META to combine them; a part identical to a single-GWAS row (same GWAS
-// file, sample size and mapping) reuses that row's run instead of repeating it.
+// Multi-GWAS rows score each GWAS as a part; a part equal to a single-GWAS row reuses its run
 def linkMetaParts(rows) {
     def singles = [:]
     rows.findAll { r -> !r.is_meta }.each { r ->
@@ -748,8 +685,7 @@ def linkMetaParts(rows) {
     }
 }
 
-// Build the dynamic MAGMA manifest CSV, keeping only columns that have at least
-// one non-empty, non-SKIP value across all rows.
+// MAGMA manifest CSV with only the columns that have a value in some row
 def buildMagmaManifest(rows) {
     def headers = ["id", "trait_id", "gwas", "gwas_key", "num_samples", "mapping_id",
                    "pos_up", "pos_down",
@@ -757,9 +693,7 @@ def buildMagmaManifest(rows) {
                    "hic_file", "hic_dist", "hic_score", "hic_up", "hic_down", "hic_res", "hic_anchor",
                    "tom_expr", "tom_threshold", "tom_beta"]
     def active = headers.findAll { h -> rows.any { r -> isValidManifestValue(r[h]) } }
-    // Rows arrive in channel-emission order, which varies between runs. Sorting
-    // keeps the file content stable, so collectFile's cache hits on -resume and
-    // the manifest is not rewritten (a new mtime would re-run its consumers).
+    // Sorted, so the content is stable across runs and -resume keeps it
     def lines  = [active.join(',')] + rows.collect { r ->
         active.collect { h -> isValidManifestValue(r[h]) ? r[h] : '' }.join(',')
     }.sort()
@@ -770,13 +704,13 @@ def isValidManifestValue(v) {
     v != null && v.toString().trim() != '' && v != 'NONE' && !v.toString().startsWith('SKIP_')
 }
 
-// Human-readable trait name, e.g. "atrial_fibrillation" -> "Atrial Fibrillation".
+// "atrial_fibrillation" -> "Atrial Fibrillation"
 def prettyTrait(trait) {
     if (!trait) return 'Unknown'
     return trait.toString().split('_').collect { it ? it.capitalize() : it }.join(' ')
 }
 
-// Valid SNP-p-value aggregation baselines, mirroring METHODS in bin/mean_snp_pvalue.py.
+// Same as METHODS in bin/mean_snp_pvalue.py
 def baselineMethodLabels() {
     return [ meanchi2: 'Baseline mean-chi2',
              fisher:   'Baseline Fisher',
@@ -784,8 +718,7 @@ def baselineMethodLabels() {
              meanp:    'Baseline mean-p' ]
 }
 
-// Normalise params.baseline_methods (a list, or a comma-separated string) into a
-// validated list of method names.
+// params.baseline_methods (list or comma string) -> validated list
 def parseBaselineMethods(value) {
     def valid   = baselineMethodLabels().keySet()
     def methods = (value instanceof List ? value : value.toString().split(','))
@@ -801,7 +734,7 @@ def parseBaselineMethods(value) {
     return methods
 }
 
-// Display label for a gene-scoring tool given its short id (filename prefix).
+// Display label of a tool prefix
 def toolLabel(tool) {
     def labels = [ magma: 'MAGMA', baseline: 'Mean-SNP-p baseline', pascalx: 'PascalX', mbat: 'mBAT-combo' ]
     def name = tool?.toString() ?: ''
@@ -812,8 +745,7 @@ def toolLabel(tool) {
     return labels.getOrDefault(tool, tool)
 }
 
-// Compact, readable label for a mapping strategy from a magma meta, mirroring the
-// display names built in bin/utils.py (e.g. "U10D10", "U10D10+HiC-adultbrain").
+// Mapping label like in bin/utils.py, e.g. "U10D10+HiC-adultbrain"
 def mappingLabel(m) {
     def parts = []
     if (isValidManifestValue(m.pos_up) && isValidManifestValue(m.pos_down)) {
@@ -831,7 +763,7 @@ def mappingLabel(m) {
     return parts ? parts.join('+') : 'unmapped'
 }
 
-// Make a string safe to use as a report id / output filename.
+// Safe for ids and file names
 def safeName(s) {
     return s.toString().replaceAll('[^0-9A-Za-z._+-]', '_')
 }

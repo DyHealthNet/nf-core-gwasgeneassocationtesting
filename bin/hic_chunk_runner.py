@@ -3,10 +3,7 @@
 Chunks a large Hi-C BEDPE/mcool file and runs hic_mapping.py on each chunk,
 then merges the per-chunk PKL results into a single output PKL. With
 --regions-output it also (or, without --output-path, only) collects the Hi-C
-regions each gene is linked to, for the report's locus plot.
-
-Extracted from the inline Python that was previously embedded in the
-HIC_MAPPING Nextflow process script.
+regions each gene is linked to, for the report's locus plot
 """
 
 import argparse
@@ -106,8 +103,7 @@ def main():
             args.hic_path,
             sep=r"\s+",
             header=header_opt,
-            # a header row plus more names than columns is a ParserError, so
-            # name only the columns present (the score column is optional)
+            # name only the columns present, the score column is optional
             names=col_names[:len(first_line)],
             chunksize=args.chunk_size,
         )

@@ -1,5 +1,4 @@
-// Collect every gene-score result, the merged mappings and the analyses manifest
-// into one Parquet bundle (report_data/) for the interactive report in report_app/.
+// Parquet bundle (report_data/) for the Streamlit report in report_app/
 process BUILD_REPORT_DATA {
     tag "report_data"
     label 'process_medium'

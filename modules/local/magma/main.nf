@@ -1,6 +1,4 @@
-// MAGMA (https://ctg.cncr.nl/software/magma) is a licensed binary not available
-// in public package registries. The executable must be present in the pipeline's
-// bin/ directory. Container is disabled in nextflow.config for this process.
+// MAGMA (https://ctg.cncr.nl/software/magma) is a licensed binary in bin/, so no container
 process MAGMA {
     tag "${meta.id}"
     label 'process_high'
@@ -20,7 +18,7 @@ process MAGMA {
     def bfile_prefix      = bfile.find { it.name.endsWith('.bed') }.getBaseName()
     def outfile           = meta.id
     def requested_workers = params.magma_num_workers ?: task.cpus ?: 1
-    // Only pass --gene-settings when a value is set; otherwise MAGMA uses its own defaults.
+    // Unset: MAGMA's own defaults
     def settings = [
         params.magma_maf   != null ? "snp-min-maf=${params.magma_maf}" : null,
         params.magma_prune != null ? "prune=${params.magma_prune}"     : null,

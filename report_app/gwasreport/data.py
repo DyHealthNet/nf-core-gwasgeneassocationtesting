@@ -1,4 +1,4 @@
-"""Locate and load the report_data bundle written by bin/build_report_data.py."""
+"""Locate and load the report_data bundle written by bin/build_report_data.py"""
 
 import argparse
 import hashlib
@@ -79,7 +79,7 @@ class Bundle:
 
     @cached_property
     def dims(self):
-        """Dimension columns that exist, as display strings (n/a = not applicable)."""
+        """Dimension columns that exist, as display strings (n/a = not applicable)"""
         every = {**CORE_DIMS, **PARAM_DIMS}
         # the positional window comes right after the mapping type, before the extensions' own settings
         first = ["gwas", "method_label", "mapping_type", "pos_window"]
@@ -95,7 +95,7 @@ class Bundle:
         return (self.root / "gene_snps.parquet").exists()
 
     def run_scores(self, run_id):
-        """Gene scores of one run, indexed by gene id."""
+        """Gene scores of one run, indexed by gene id"""
         return self.scores.iloc[self.run_index[run_id]].set_index("gene")
 
     def run_qvalues(self, run_id):
@@ -105,7 +105,7 @@ class Bundle:
         return self._q_cache[run_id]
 
     def run_coverage(self, run_id):
-        """Base pairs covered by the genes a run scored, overlapping genes counted once."""
+        """Base pairs covered by the genes a run scored, overlapping genes counted once"""
         if run_id not in self._cov_cache:
             genes = self.run_scores(run_id).index
             loc = (self.genes.set_index("gene").reindex(genes)[["chr", "start", "end"]]
@@ -114,7 +114,7 @@ class Bundle:
         return self._cov_cache[run_id]
 
     def gene_snps(self, gene):
-        """Every (mapping, SNP) of one gene; the last gene is cached."""
+        """Every (mapping, SNP) of one gene; the last gene is cached"""
         last = self._snps_cache.get("last")
         if last is None or last[0] != gene:
             table = pq.read_table(self.root / "gene_snps.parquet", filters=[("gene", "=", gene)])
@@ -131,14 +131,14 @@ class Bundle:
         return (self.root / "snp_pvalues.parquet").exists()
 
     def gene_exons(self, gene):
-        """Merged exons (start, end) of one gene; empty when the bundle has none."""
+        """Merged exons (start, end) of one gene; empty when the bundle has none"""
         if not self.has_exons:
             return pd.DataFrame({"start": [], "end": []})
         table = pq.read_table(self.root / "exons.parquet", filters=[("gene", "=", gene)])
         return table.to_pandas()[["start", "end"]].sort_values("start").reset_index(drop=True)
 
     def snp_pvalues(self, trait_id, snps):
-        """p-value of each SNP in one trait's GWAS (snp, p); empty when the bundle has none."""
+        """p-value of each SNP in one trait's GWAS (snp, p); empty when the bundle has none"""
         empty = pd.DataFrame({"snp": [], "p": []})
         if not self.has_snp_pvalues:
             return empty
@@ -155,7 +155,7 @@ class Bundle:
 
     @property
     def has_snp_sources(self):
-        """gene_snps.parquet says which mapping source (SOURCE_BITS) linked each SNP."""
+        """gene_snps.parquet says which mapping source (SOURCE_BITS) linked each SNP"""
         return self.has_snp_lists and "source" in pq.read_schema(self.root / "gene_snps.parquet").names
 
     @property
@@ -163,7 +163,7 @@ class Bundle:
         return (self.root / "hic_regions.parquet").exists()
 
     def hic_regions(self, hic_id, gene):
-        """Hi-C regions (chr, start, end) a Hi-C mapping links to one gene; empty when there are none."""
+        """Hi-C regions (chr, start, end) a Hi-C mapping links to one gene; empty when there are none"""
         if not self.has_hic_regions or not isinstance(hic_id, str):
             return pd.DataFrame({"chr": [], "start": [], "end": []})
         table = pq.read_table(self.root / "hic_regions.parquet",
@@ -188,7 +188,7 @@ def lambda_gc(p: np.ndarray) -> float:
     """Median 1-df chi-square over its null median, as bin/build_report_data.py computes it.
 
     p -> chi-square is monotone, so the median chi-square is the chi-square of the
-    median p (the mean of the two middle ones for an even count).
+    median p (the mean of the two middle ones for an even count)
     """
     p = np.sort(p[np.isfinite(p) & (p > 0) & (p <= 1)])
     n = p.size
@@ -200,7 +200,7 @@ def lambda_gc(p: np.ndarray) -> float:
 
 
 def run_stats(scores: pd.DataFrame) -> pd.DataFrame:
-    """Per-run headline statistics, like the builder's (Bonferroni over the run's genes)."""
+    """Per-run headline statistics, like the builder's (Bonferroni over the run's genes)"""
     rows = {}
     for run_id, p in scores.groupby("run_id", observed=True)["p"]:
         p = p.to_numpy(dtype=float)
@@ -220,7 +220,7 @@ def coding_only(bundle: Bundle) -> Bundle:
 
     Gene scores do not depend on which other genes were scored, so dropping the
     other genes afterwards equals scoring coding genes only; what changes is the
-    Bonferroni denominator and every per-run statistic, which are recomputed.
+    Bonferroni denominator and every per-run statistic, which are recomputed
     """
     return _coding_only(str(bundle.root), _signature(bundle.root), bundle)
 
@@ -239,7 +239,7 @@ def _coding_only(root_str: str, sig: str, _bundle: Bundle) -> Bundle:
 
 
 def union_length(loc: pd.DataFrame) -> int:
-    """Total length of the union of intervals; loc has chr, start, end, sorted by chr, start."""
+    """Total length of the union of intervals; loc has chr, start, end, sorted by chr, start"""
     if loc.empty:
         return 0
     end = loc["end"].to_numpy(dtype=np.int64)
@@ -254,7 +254,7 @@ def union_length(loc: pd.DataFrame) -> int:
 
 
 def bh_qvalues(p: pd.Series) -> pd.Series:
-    """Benjamini-Hochberg adjusted p-values, same index as p."""
+    """Benjamini-Hochberg adjusted p-values, same index as p"""
     vals = p.to_numpy(dtype=float)
     ok = np.isfinite(vals)
     q = np.full(vals.shape, np.nan)
@@ -271,17 +271,17 @@ def bh_qvalues(p: pd.Series) -> pd.Series:
 
 
 def _drop_hic_flank(label):
-    """'... HIC U0D0 Liver ...' -> '... HIC Liver ...': the Hi-C flank window stays out of the names."""
+    """'... HIC U0D0 Liver ...' -> '... HIC Liver ...': the Hi-C flank window stays out of the names"""
     return re.sub(r"\bHIC U\d+D\d+ ", "HIC ", str(label))
 
 
 def _tidy_label(label):
-    """nMAGMA's TOM networks are named 'nMAGMA_<tissue>_signifgenepairs'; the names show just the tissue."""
+    """nMAGMA's TOM networks are named 'nMAGMA_<tissue>_signifgenepairs'; the names show just the tissue"""
     return str(label).replace("nMAGMA ", "").replace(" signifgenepairs", "")
 
 
 def flank_varies(runs):
-    """True when the Hi-C mappings use more than one flank window (the 'U0D0' after HIC in the label)."""
+    """True when the Hi-C mappings use more than one flank window (the 'U0D0' after HIC in the label)"""
     windows = runs["mapping_label"].astype(str).str.extract(r"\bHIC (U\d+D\d+) ")[0].dropna()
     return windows.nunique() > 1
 
@@ -310,8 +310,7 @@ def _clean_stats(stats, runs):
 
 def _signature(root: Path):
     meta = root / "meta.json"
-    # The code's own timestamp is part of the key: the cached bundle holds labels and column formats made by
-    # this module, so an edit to it must rebuild the bundle instead of serving the old one.
+    # This file's mtime is in the key, so an edit rebuilds the bundle
     return f"{root.resolve()}::{meta.stat().st_mtime_ns if meta.exists() else 0}::{Path(__file__).stat().st_mtime_ns}"
 
 
@@ -358,7 +357,7 @@ def _secret_data_dir():
 
 
 def configured_data_dir():
-    """First bundle found via --data/--data-zip, environment, secrets, or ./report_data."""
+    """First bundle found via --data/--data-zip, environment, secrets, or ./report_data"""
     for cand in (_cli_data_dir(), os.environ.get("GWAS_REPORT_DATA"), _secret_data_dir(), "report_data"):
         if cand and is_bundle(cand):
             return Path(cand)
@@ -366,7 +365,7 @@ def configured_data_dir():
 
 
 def extract_upload(data: bytes) -> Path:
-    """Unpack an uploaded bundle .zip once per content hash; returns the bundle folder."""
+    """Unpack an uploaded bundle .zip once per content hash; returns the bundle folder"""
     digest = hashlib.sha1(data).hexdigest()[:16]
     target = Path(tempfile.gettempdir()) / f"gwas_report_{digest}"
     if not is_bundle(target) and not any(is_bundle(p) for p in target.glob("*")):

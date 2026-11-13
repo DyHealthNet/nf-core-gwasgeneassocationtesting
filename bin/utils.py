@@ -5,10 +5,7 @@ import pandas as pd
 import yaml
 import numpy as np
 
-# Human-readable labels for the gene-scoring tools. Gene-score result files are
-# named ``<tool>_<hash>.genes.out`` where ``<hash>`` is shared across tools for a
-# given (trait x mapping) combination, so the tool can be recovered from the
-# filename prefix.
+# Tool prefix of "<tool>_<hash>.genes.out" -> label
 TOOL_LABELS = {
     'magma': 'MAGMA',
     'baseline': 'Mean-SNP-p baseline',
@@ -16,9 +13,7 @@ TOOL_LABELS = {
     'mbat': 'mBAT-combo',
 }
 
-# SNP-p-value aggregation baselines. Several can be enabled at once
-# (params.baseline_methods), and each is reported as its own tool named
-# ``baseline-<method>``. Mirrors METHODS in bin/mean_snp_pvalue.py.
+# Tool "baseline-<method>", same as METHODS in bin/mean_snp_pvalue.py
 BASELINE_METHOD_LABELS = {
     'meanchi2': 'Baseline mean-chi2',
     'fisher':   'Baseline Fisher',
@@ -28,7 +23,7 @@ BASELINE_METHOD_LABELS = {
 
 
 def tool_label(tool: str) -> str:
-    """Human-readable label for a gene-scoring tool id (the filename prefix)."""
+    """Human-readable label for a gene-scoring tool id (the filename prefix)"""
     name = str(tool)
     if name.startswith('baseline-'):
         method = name[len('baseline-'):]
@@ -39,7 +34,7 @@ def tool_label(tool: str) -> str:
 def split_tool_id(name: str):
     """Split a gene-score result id ``<tool>_<hash>`` into (tool, hash).
 
-    Returns (None, name) if the name has no underscore.
+    Returns (None, name) if the name has no underscore
     """
     if '_' in name:
         tool, hash_part = name.split('_', 1)
@@ -48,7 +43,7 @@ def split_tool_id(name: str):
 
 
 def hic_anchor_tag(metadata: Dict) -> str:
-    """Name suffix for the Hi-C anchor type: '' for promoter (the default), '+exon' or ' exon-only'."""
+    """Name suffix for the Hi-C anchor type: '' for promoter (the default), '+exon' or ' exon-only'"""
     anchor = metadata.get('hic_anchor')
     if pd.isna(anchor) or str(anchor) in ('', 'promoter'):
         return ''
@@ -56,7 +51,7 @@ def hic_anchor_tag(metadata: Dict) -> str:
 
 
 def drop_uniform_hic_anchor(manifest_df: pd.DataFrame) -> pd.DataFrame:
-    """Without the 'hic_anchor' column when every Hi-C run uses the same anchor type."""
+    """Without the 'hic_anchor' column when every Hi-C run uses the same anchor type"""
     if 'hic_anchor' not in manifest_df or 'hic_file' not in manifest_df:
         return manifest_df
     hic = manifest_df['hic_file'].notna()
@@ -69,7 +64,7 @@ def build_strategy_name(metadata: Dict) -> str:
     """Build a human-readable mapping-strategy label from manifest metadata.
 
     Robust to columns being absent from the manifest (buildMagmaManifest only
-    keeps columns that have at least one non-empty value across all rows).
+    keeps columns that have at least one non-empty value across all rows)
     """
     parts = []
     pos_up, pos_down = metadata.get('pos_up'), metadata.get('pos_down')
@@ -94,7 +89,7 @@ def build_strategy_name(metadata: Dict) -> str:
 
 
 def string_replace_multiple(s: str, substrings: list, replacement: str = '') -> str:
-    """Replace multiple substrings in a string with a single replacement."""
+    """Replace multiple substrings in a string with a single replacement"""
     for substr in substrings:
         s = s.replace(substr, replacement)
     while '__' in s:
@@ -102,7 +97,7 @@ def string_replace_multiple(s: str, substrings: list, replacement: str = '') -> 
     return s
 
 def write_yaml(data: Union[Dict, List[Dict], None], filenames: Union[str, List[str]]) -> Path:
-    """Write data to a YAML file in the specified output directory."""
+    """Write data to a YAML file in the specified output directory"""
     if data is None:
         return None
     if isinstance(filenames, str):
@@ -120,7 +115,7 @@ def map_gene_symbols(gene_ids: List[str]) -> Dict[str, Optional[str]]:
 
     Never raises: if the lookup fails (no network, unknown ids, missing 'symbol'
     column in the response) every id simply maps to None so the caller can fall
-    back to raw gene ids rather than aborting the whole report.
+    back to raw gene ids rather than aborting the whole report
     """
     try:
         import mygene
@@ -158,7 +153,7 @@ def merge_manifest_metadata(data: Dict[str, pd.DataFrame], manifest_path: Path, 
 
     ``report_type`` controls the ``display_name`` used as the MultiQC sample
     label: for ``'by_mapping'`` reports (mapping fixed, tools compared) the label
-    is the tool name; otherwise it is the mapping-strategy label.
+    is the tool name; otherwise it is the mapping-strategy label
     """
     manifest_df = drop_uniform_hic_anchor(pd.read_csv(manifest_path))
     manifest_df['__hash'] = manifest_df['id'].astype(str).apply(lambda v: split_tool_id(v)[1]) \

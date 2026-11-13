@@ -22,7 +22,7 @@ def get_col_with_index(colname, mapping, df, default="."):
         return pd.Series([default]*len(df))
         
 def read_SNP_bim(bim_path: Path) -> pd.DataFrame:
-    """Read a PLINK BIM and generate a coordinate-based SNP id using a column index mapping.
+    """Read a PLINK BIM and generate a coordinate-based SNP id using a column index mapping
     """
     df = pd.read_csv(
         bim_path,
@@ -106,7 +106,7 @@ def read_hic_cool(
     max_interaction_distance : int, optional
         Maximum allowed genomic distance between interacting bins.
     min_hic_score : float, optional
-        Minimum contact count / score to keep.
+        Minimum contact count / score to keep
     """
 
     cool_path = str(cool_path)
@@ -155,7 +155,7 @@ def read_hic_cool(
 def build_promoter_trees(promoter_df):
     """
     For each chromosome, build an IntervalTree of promoter regions.
-    Returns a dictionary mapping chromosome names to IntervalTrees.
+    Returns a dictionary mapping chromosome names to IntervalTrees
     """
     trees = defaultdict(IntervalTree)
     promoter_df = promoter_df.copy()
@@ -200,7 +200,7 @@ def map_hic_to_genes_and_snps(
     2) For each anchor orientation:
         a) Find overlapping promoters using IntervalTree.
         b) Find overlapping SNPs using binary search on SNP positions.
-    3) Record all gene_id and snp_id pairs.
+    3) Record all gene_id and snp_id pairs
     """
     results = []
 
@@ -273,7 +273,7 @@ def map_hic_to_gene_regions(hic_df, promoter_trees):
 
 
 def merge_gene_regions(regions: pd.DataFrame) -> pd.DataFrame:
-    """Unversioned gene ids, overlapping or touching regions of a gene merged into one."""
+    """Unversioned gene ids, overlapping or touching regions of a gene merged into one"""
     if regions.empty:
         return pd.DataFrame(columns=["gene_id", "chrom", "start", "end"])
     df = regions.assign(gene_id=regions["gene_id"].astype(str).str.split(".", n=1).str[0],
@@ -402,7 +402,7 @@ def gtf_to_promoters(
         Start = 0-based
         End   = 1-based inclusive (BED compatible)
 
-    `gtf`: an already parsed read_coding_gtf() result.
+    `gtf`: an already parsed read_coding_gtf() result
     """
     if gtf is None:
         gtf = read_coding_gtf(gtf_path, include_pseudogenes)
@@ -470,7 +470,7 @@ def gtf_to_exons(
     H-MAGMA links a SNP to a gene when the other Hi-C anchor overlaps the
     gene's promoter or one of its exons (Sey et al. 2020, Methods).
 
-    Output columns and coordinates as in gtf_to_promoters.
+    Output columns and coordinates as in gtf_to_promoters
     """
     if gtf is None:
         gtf = read_coding_gtf(gtf_path, include_pseudogenes)
@@ -498,7 +498,7 @@ def gtf_to_anchors(
     promoter_downstream: int = 0,
     include_pseudogenes: bool = False,
 ) -> pd.DataFrame:
-    """Gene regions a Hi-C anchor must overlap: promoters, exons, or both."""
+    """Gene regions a Hi-C anchor must overlap: promoters, exons, or both"""
     if anchor not in HIC_ANCHORS:
         raise ValueError(f"anchor must be one of {HIC_ANCHORS}, got '{anchor}'")
     gtf = read_coding_gtf(gtf_path, include_pseudogenes)
@@ -519,7 +519,7 @@ def from_coding_genes_txt_get_genes_and_promoters(coding_genes_path: Path, codin
     - promoters_df: columns ["Chromosome", "Start", "End", "gene_id"] (transcript-level promoters)
     - genes_df: columns ["chr", "start", "end", "gene_id"]
 
-    Coordinates: Start is 0-based (converted from GTF 1-based), End is kept as GTF end (1-based inclusive), matching BED/PyRanges conventions.
+    Coordinates: Start is 0-based (converted from GTF 1-based), End is kept as GTF end (1-based inclusive), matching BED/PyRanges conventions
     """
     # Read whitespace-separated Ensembl coding genes file. Expected columns (example):
     # gene_id  chrom  start  end  strand  gene_name

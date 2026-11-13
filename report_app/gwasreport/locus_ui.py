@@ -1,4 +1,4 @@
-"""Locus section of Gene lookup: the gene's Z per mapping above its track plot."""
+"""Locus section of Gene lookup: the gene's Z per mapping above its track plot"""
 
 import numpy as np
 import pandas as pd
@@ -19,7 +19,7 @@ FLANK = 20_000  # bp shown around the gene and each far-away block
 
 def mapped_snps(bundle, gene, mapping_id, trait_id, chrom=None):
     """snp, chr, pos, p (NaN: not in the GWAS) and, when the bundle has it, source of the SNPs one mapping
-    links to `gene`: on chromosome `chrom` only, or on all (TOM and Hi-C can link other chromosomes)."""
+    links to `gene`: on chromosome `chrom` only, or on all (TOM and Hi-C can link other chromosomes)"""
     snps = bundle.gene_snps(gene)
     snps = snps[snps["mapping_id"].astype(str) == mapping_id]
     pos = snp_positions(snps["snp"], chrom)
@@ -32,7 +32,7 @@ def mapped_snps(bundle, gene, mapping_id, trait_id, chrom=None):
 
 
 def _mapping_sources(stats_row, snps):
-    """Source bits the mapping uses, bottom-up (SOURCES order); [0] when the bundle does not say."""
+    """Source bits the mapping uses, bottom-up (SOURCES order); [0] when the bundle does not say"""
     if "source" not in snps:
         return [0]
     used = {1: pd.notna(stats_row.get("pos_up")), 2: pd.notna(stats_row.get("eqtl_tissue")),
@@ -43,7 +43,7 @@ def _mapping_sources(stats_row, snps):
 
 def track_section(bundle, gene, gwas, sig, key="track"):
     """Gene overview in one GWAS (chosen by the page): the gene's Z in every mapping (one method), below it
-    the track plot of one of those mappings with every panel (full width). A click on a bar shows that mapping."""
+    the track plot of one of those mappings with every panel (full width). A click on a bar shows that mapping"""
     row = bundle.genes.set_index("gene").loc[gene]
     hits = bundle.scores[bundle.scores["gene"] == gene].merge(bundle.runs, on="run_id")
     hits = hits[hits["gwas"] == gwas]
@@ -128,7 +128,7 @@ def track_section(bundle, gene, gwas, sig, key="track"):
 
 def snp_table(snps, row):
     """The SNPs of the track plot as a table: position, kb from the TSS (on the gene's chromosome),
-    linking sources and GWAS p."""
+    linking sources and GWAS p"""
     same = snps["chr"].astype(str) == str(row["chr"]).replace("chr", "")
     kb = (snps["pos"] - tss(row["start"], row["end"], row["strand"])) / 1e3
     out = snps.assign(kb_from_tss=kb.where(same))
@@ -140,7 +140,7 @@ def snp_table(snps, row):
 
 
 def _score_cap(bundle, run_id, sig, p):
-    """−log10 of the run's significance threshold: the largest significant p, else Bonferroni 0.05."""
+    """−log10 of the run's significance threshold: the largest significant p, else Bonferroni 0.05"""
     hit = significant(bundle, run_id, sig) if sig is not None else pd.Series(dtype=bool)
     thr = p[hit.reindex(p.index, fill_value=False)].max() if hit.any() else 0.05 / max(int(p.notna().sum()), 1)
     return float(-np.log10(max(thr, 1e-300)))
@@ -152,7 +152,7 @@ def track_figure(bundle, gene, mapping, trait_id, gap, title="", run_id=None, si
     without `all_chr`, only the gene's chromosome is drawn.
 
     Returns (fig, notes, all SNPs the mapping links to the gene), or (None, [reason], those SNPs or None)
-    when there is nothing to draw."""
+    when there is nothing to draw"""
     row = bundle.genes.set_index("gene").loc[gene]
     if pd.isna(row["start"]):
         return None, ["This gene has no coordinates in the annotation."], None

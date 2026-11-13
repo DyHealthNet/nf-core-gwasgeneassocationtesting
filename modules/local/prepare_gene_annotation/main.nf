@@ -1,6 +1,4 @@
-// Build a gene annotation table (gene_id, chr, start, end, strand, symbol) from
-// the GTF. The same table is consumed by PascalX (load_genome) and, after a
-// column re-ordering, by mBAT-combo (--mBAT-gene-list).
+// Gene annotation (gene_id, chr, start, end, strand, symbol) from the GTF, for PascalX, mBAT and the report
 process PREPARE_GENE_ANNOTATION {
     tag "gene_annotation"
     label 'process_low'

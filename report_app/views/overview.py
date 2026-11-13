@@ -35,7 +35,7 @@ SEARCHED = ["run_id", "run_label", "gwas", "method_label", "mapping_type", "eqtl
 
 
 def _norm(text):
-    # Labels write "Brain Cortex" where tissues say "Brain_Cortex"; match either spelling.
+    # Labels write "Brain Cortex" where tissues say "Brain_Cortex"; match either spelling
     return text.lower().replace("_", " ")
 
 
@@ -88,7 +88,7 @@ def mapping_info(r):
 
 
 def _open_compare(mapping_runs):
-    """Compare view with every run of one mapping (all methods) on one GWAS."""
+    """Compare view with every run of one mapping (all methods) on one GWAS"""
     dims = bundle.varying_dims
     first = mapping_runs.iloc[0]
     for d in dims:  # everything fixed to this mapping and GWAS; all its methods stay selected
@@ -118,7 +118,7 @@ def _dots(has):
 
 
 def _head_filters():
-    # Pure-CSS toggles (checkbox + :has below): highlighting needs no Streamlit rerun, so it is instant.
+    # Pure-CSS toggles (checkbox + :has below): highlighting needs no Streamlit rerun, so it is instant
     return '<div class="ov-dots">' + "".join(
         f'<label class="ov-hl"><input type="checkbox" class="hl-{k}"><span style="--c:{src_color[k]};'
         f'--t:{_text_on(src_color[k])}" title="Highlight runs that use {v}">{v}</span></label>'
@@ -127,15 +127,13 @@ def _head_filters():
 
 _dim_rules = "\n".join(
     f'[class*="st-key-ovgrid_"]:has(input.hl-{k}:checked) [class*="-no{k}-"] {{ opacity: 0.28; }}' for k in SOURCES)
-# Sizes in rem, taken from the content so nothing wraps or gets clipped: all filter buttons are as wide as the
-# longest source label, all method columns as wide as the longest method header, and the grid as wide as the
-# longest mapping name plus those. It is centred; on narrow screens the name column shrinks (with "…").
+# Widths in rem from the longest label, so nothing wraps
 BTN_W = 2.6
 DOTS_W = BTN_W * len(SOURCES)
 ACT_W = 1.9  # the two row actions (open in Mappings, compare), shown while hovering a row
 n_methods = runs["method_label"].nunique()
 METHOD_W = min(6.5, max(4.0, runs["method_label"].str.len().max() * 0.52 + 1.0))
-# Measured, not guessed per character: the longest name at the button font size (0.9rem = 14.4px) plus padding.
+# Measured, not guessed per character: the longest name at the button font size (0.9rem = 14.4px) plus padding
 _font = ImageFont.load_default(size=15)
 NAME_W = max(_font.getlength(mapping_info(r)[1]) for r in runs.drop_duplicates("mapping_id").itertuples()) / 16 + 1.4
 NAME_MIN = min(NAME_W, 12.0)
@@ -170,7 +168,7 @@ st.html(f"""<style>
                                     text-overflow: ellipsis; }}
 {_dim_rules}
 </style>""")
-# The filter checkboxes exist once per GWAS tab; mirror them so a filter set in one tab holds in all of them.
+# The filter checkboxes exist once per GWAS tab; mirror them so a filter set in one tab holds in all of them
 st.html("""<script>
 (function () {
   if (window.__ovHlSync) return;
@@ -199,7 +197,7 @@ st.caption("Click a source in the header to highlight the runs that use it; runs
            "global order of the sidebar, or the 'Order' choice above the tables.")
 
 def _png(gwas, mat, order, info, top):
-    """The table of one GWAS tab as an image (light colours, so it reads on any page)."""
+    """The table of one GWAS tab as an image (light colours, so it reads on any page)"""
     S, pad, row_h, gap = 2, 14, 26, 3
     font, small = ImageFont.load_default(size=13 * S), ImageFont.load_default(size=11 * S)
     src = dict(zip(SOURCES, LIGHT.categorical))
@@ -284,7 +282,7 @@ for ti, (tab, gwas) in enumerate(zip(st.tabs(gwas_list), gwas_list)):
             col.html(f'<div class="ov-head" title="{name}">{_cell(f"<b>{name}</b>")}</div>')
         for i, m in enumerate(order):
             has, name, _ = info[m]
-            # The key's "-no<source>-" tokens are what the CSS above dims on.
+            # The key's "-no<source>-" tokens are what the CSS above dims on
             flags = "".join(f"no{k}-" for k in SOURCES if not has[k])
             with st.container(key=f"ovrow-{ti}-{i}-{flags}"):
                 cols = st.columns(widths, gap="xxsmall", vertical_alignment="center")
@@ -304,7 +302,7 @@ for ti, (tab, gwas) in enumerate(zip(st.tabs(gwas_list), gwas_list)):
                     if pd.isna(v):
                         col.html(_cell("–", pal.absent))
                         continue
-                    # A number is a button: it opens Gene scores with just that method's run.
+                    # A number is a button: it opens Gene scores with just that method's run
                     shade = pal.sequential[round(v / top * (len(pal.sequential) - 1))]
                     shades.append(f'.st-key-ovnum_{ti}_{i}_{j} button '
                                   f'{{ background: {shade} !important; color: {_text_on(shade)} !important; }}')
@@ -313,7 +311,7 @@ for ti, (tab, gwas) in enumerate(zip(st.tabs(gwas_list), gwas_list)):
                         st.session_state["gs_run"] = sub.loc[(sub["mapping_id"] == m)
                                                              & (sub["method_label"] == method), "run_id"].iloc[0]
                         st.switch_page("views/gene_scores.py")
-        # Fit this tab's grid exactly, so the row hover does not stick out past the last column.
+        # Fit this tab's grid exactly, so the row hover does not stick out past the last column
         tab_w = DOTS_W + NAME_W + METHOD_W * len(mat.columns) + 2 * ACT_W + 0.1 * (len(mat.columns) + 3)
         first_act = 3 + len(mat.columns)
         grid_col = f'.st-key-ovgrid_{ti} [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]'

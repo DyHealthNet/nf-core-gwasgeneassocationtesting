@@ -1,4 +1,4 @@
-// Build the vendored PascalX, patched for CHR:POS:REF:ALT SNP ids.
+// Build the vendored PascalX, patched for CHR:POS:REF:ALT SNP ids
 process BUILD_PASCALX {
     label 'process_medium'
     conda "${projectDir}/modules/local/pascalx/environment.yml"

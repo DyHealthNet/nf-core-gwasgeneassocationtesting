@@ -1,24 +1,9 @@
 #!/usr/bin/env python3
-"""Build the nMAGMA co-expression ("TOM") SNP-to-gene annotation.
+"""nMAGMA TOM annotation (Main_script.txt, Step 2)
 
-This is nMAGMA's "Create TOM annotate files" step (Main_script.txt, Step 2),
-ported from R. The idea: genes that are strongly co-expressed in a tissue
-(topological overlap >= threshold) are treated as regulatory partners, so the
-eQTL SNPs of one gene are also assigned to the other.
-
-For every significant gene pair (g1, g2) in which at least one gene has eQTL
-SNPs, nMAGMA assigns the *union* of both genes' eQTL SNPs to *both* genes. A
-gene without eQTLs therefore gains its partner's, which is the whole point of
-the network expansion.
-
-Output is the same ``{gene_id: set(variant_id)}`` pickle the positional / eQTL /
-Hi-C mapping steps emit, so MERGE unions it with the others like any other
-mapping strategy.
-
-Gene ids: the TOM pairs come from the expression matrix and are usually gene
-SYMBOLS, whereas the rest of the pipeline is keyed by Ensembl gene id. Symbols
-are resolved against the GENCODE GTF; ids that already look like Ensembl ids are
-passed through unchanged.
+Both genes of a TOM pair get the union of their eQTL SNPs. Writes the same
+{gene_id: set(snp)} pickle as the other mappings. Gene symbols are mapped to
+Ensembl ids via the GTF
 """
 import argparse
 import pickle
@@ -52,7 +37,7 @@ def parse_args():
 
 
 def build_symbol_map(gencode_path):
-    """gene symbol -> [ensembl gene ids] from a GENCODE GTF ('gene' features)."""
+    """gene symbol -> [ensembl gene ids] from a GENCODE GTF ('gene' features)"""
     symbol_to_ids = defaultdict(list)
     known_ids = set()
     with open(gencode_path) as fh:
@@ -95,7 +80,7 @@ def main():
     ambiguous = 0
 
     def resolve(name):
-        """Gene name from the expression matrix -> list of Ensembl gene ids."""
+        """Gene name from the expression matrix -> list of Ensembl gene ids"""
         nonlocal ambiguous
         name = str(name)
         base = name.split(".", 1)[0]
@@ -109,8 +94,7 @@ def main():
             ambiguous += 1
         return ids
 
-    # nMAGMA keeps only pairs where at least one gene actually has eQTL SNPs,
-    # then gives the union of both genes' SNPs to both genes.
+    # Only pairs where at least one gene has eQTL SNPs
     gene_to_snps = defaultdict(set)
     used_pairs = 0
     for g1_name, g2_name in zip(pairs["gene1_name"], pairs["gene2_name"]):

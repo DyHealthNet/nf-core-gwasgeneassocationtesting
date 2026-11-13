@@ -379,6 +379,8 @@ page opens a gene (it sets `gene_q`), only the merge distance is restored and th
 - **automargin ignores a monospace span** (measures the default font): margins for grid labels are set from the
   length at ~8.2 px per character (`chart._grid_margins`).
 - Interior gaps cannot be sized by Plotly: the UpSet plot has a fixed width so the name gap is exact. It is computed from the longest name and the number of bars (`UPSET_MIN_WIDTH` to `UPSET_MAX_WIDTH`, 1500 px, about the content area of a wide screen); past the cap the matrix gets what the names leave.
+  Name width per character: monospace grid labels ~7.2 px at 12 px (7.6 used, wider fallback fonts exist),
+  proportional names ~5.8 px measured on Streamlit's sans font (6.2 used), plus 24 px (`plots.upset`).
 - **Heatmap clicks are not reported** by `on_select`: `plots.heatmap(clickable=True)` lays an invisible scatter
   (one point per cell, `hoverdistance=-1`) over it.
 - Square heatmap cells: `scaleanchor` + `constrain="domain"` + `constraintoward="top"` (otherwise the plot is

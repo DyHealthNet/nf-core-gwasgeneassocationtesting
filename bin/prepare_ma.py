@@ -1,28 +1,11 @@
 #!/usr/bin/env python3
 """Convert a raw GWAS summary statistics file into GCTA COJO ``.ma`` format.
 
-mBAT-combo (GCTA) needs effect sizes, which the pipeline's ``normalize`` step
-discards (it keeps only SNP id + p-value). This script therefore reads the
-*raw* GWAS file and emits the eight COJO columns:
-
-    SNP  A1  A2  freq  b  se  p  N
-
-where A1 is the *effect* allele, A2 the *other* allele and ``freq`` the frequency
-of A1.
-
-Columns are found by header name, like ``normalize`` (same aliases, see
-snp_matching), so files with different layouts can share one run; the 1-based
-``--*-col`` options are only used for fields whose header is not recognised.
-The effect allele is the one a ``<beta|effect>_<a1|a2>`` / ``<freq>_<a1|a2>``
-header names, else an ``effect_allele`` / ``a1`` column. An odds ratio is turned
-into b = ln(OR). Variants get the reference panel's id via match_to_reference,
-the same way ``normalize`` does, and strand-flipped variants get their alleles
-complemented so that GCTA and mbat_combo_fork.R align them to the panel.
-
-Variants without a usable frequency are written with freq ``NA``; the
-``fill-freq`` command replaces it by the panel frequency (from ``gcta64 --freq``)
-because GCTA and the R driver both drop SNPs whose GWAS and panel frequencies
-differ by more than 0.2.
+Reads the raw GWAS (normalize drops the effect sizes) and writes
+SNP A1 A2 freq b se p N, with A1 = effect allele. Columns by header name like
+normalize, --*-col only as fallback. OR -> b = ln(OR); ids and strand flips via
+match_to_reference. Missing freq is NA; fill-freq takes it from the panel, since
+GCTA and the R driver drop SNPs whose frequency differs from the panel's by > 0.2
 """
 import argparse
 import logging
@@ -46,11 +29,11 @@ SE_ALIASES = ["se", "stderr", "std_err", "standard_error", "se_beta", "sebeta", 
 FREQ_ALIASES = ["freq", "frq", "eaf", "af", "a1freq", "freq1", "effect_allele_freq",
                 "effect_allele_frequency"]
 # Ricopili (PGC "daner") files give the A1 frequency in controls and in cases,
-# FRQ_U_<n> / FRQ_A_<n>; controls are the better population estimate.
+# FRQ_U_<n> / FRQ_A_<n>; controls are the better population estimate
 FREQ_PREFIXES = ["frq_u_", "freq_u_", "frq_a_", "freq_a_"]
 EFFECT_ALIASES = ["effect_allele", "ea"] + ALT_ALIASES
 OTHER_ALIASES = ["other_allele", "nea", "non_effect_allele"] + REF_ALIASES
-# Column names the allele tag in "effect_a2" / "freq_a1" headers refers to.
+# Column names the allele tag in "effect_a2" / "freq_a1" headers refers to
 TAGGED_ALLELE = {"a1": ["a1", "allele1"], "a2": ["a2", "allele2"]}
 TAGGED_BETA = re.compile(r"^(?:beta|effect|b)_(a1|a2)$")
 TAGGED_OR = re.compile(r"^or_(a1|a2)$")
@@ -58,7 +41,7 @@ TAGGED_FREQ = re.compile(r"^(?:freq|frq|af|eaf)_(a1|a2)$")
 
 
 def find_tagged(headers, pattern):
-    """(index, allele tag) of the first header matching ``pattern``, else (None, None)."""
+    """(index, allele tag) of the first header matching ``pattern``, else (None, None)"""
     for i, h in enumerate(headers):
         m = pattern.match(h)
         if m:
@@ -67,7 +50,7 @@ def find_tagged(headers, pattern):
 
 
 def resolve_columns(headers, args):
-    """0-based column index per field, the effect-allele tag of beta/freq and whether b is an OR."""
+    """0-based column index per field, the effect-allele tag of beta/freq and whether b is an OR"""
     def pick(aliases, fallback, what, required=True):
         idx = find_column(headers, aliases)
         if idx is None and fallback is not None:
@@ -82,7 +65,7 @@ def resolve_columns(headers, args):
             "p": pick(PVAL_ALIASES, args.pval_col, "p-value"),
             "se": pick(SE_ALIASES, args.se_col, "standard error")}
 
-    # Effect size: a tagged header says which allele it belongs to.
+    # Effect size: a tagged header says which allele it belongs to
     is_or = False
     cols["b"], beta_tag = find_tagged(headers, TAGGED_BETA)
     if cols["b"] is None:
@@ -105,7 +88,7 @@ def resolve_columns(headers, args):
         cols["a2"] = pick([a for a in OTHER_ALIASES if a != headers[cols["a1"]]],
                           args.other_allele_col, "other allele")
 
-    # Frequency, flipped later when it belongs to the other allele.
+    # Frequency, flipped later when it belongs to the other allele
     freq_of_other = False
     cols["freq"], freq_tag = find_tagged(headers, TAGGED_FREQ)
     if cols["freq"] is not None:
@@ -116,7 +99,7 @@ def resolve_columns(headers, args):
             for prefix in FREQ_PREFIXES:
                 cols["freq"] = next((i for i, h in enumerate(headers) if h.startswith(prefix)), None)
                 if cols["freq"] is not None:
-                    # Ricopili frequencies are of A1.
+                    # Ricopili frequencies are of A1
                     freq_of_other = headers[cols["a1"]] not in TAGGED_ALLELE["a1"]
                     break
         if cols["freq"] is None:
@@ -177,7 +160,7 @@ def build(args):
             m = m[m["ref_id"].notna() & ~m["ref_id"].isin(seen)]
             m = m[~m["ref_id"].duplicated()]
             seen.update(m["ref_id"])
-            # Put strand-flipped alleles on the panel strand.
+            # Put strand-flipped alleles on the panel strand
             flip = m["strand_flipped"]
             for allele in ("a1", "a2"):
                 m.loc[flip, allele] = m.loc[flip, allele].str.translate(COMPLEMENT)
@@ -195,7 +178,7 @@ def build(args):
 
 
 def fill_freq(args):
-    """Replace freq NA by the panel frequency of A1 (gcta64 --freq: AF is of its A1)."""
+    """Replace freq NA by the panel frequency of A1 (gcta64 --freq: AF is of its A1)"""
     ma = pd.read_csv(args.ma, sep="\t", dtype={"SNP": str, "A1": str, "A2": str},
                      keep_default_na=False, na_values=["NA"])
     frq = pd.read_csv(args.frq, sep="\t", usecols=["SNP", "A1", "AF"], dtype={"SNP": str, "A1": str})
@@ -223,7 +206,7 @@ def parse_args():
     for field in ["chr", "pos", "pval", "effect-allele", "other-allele", "freq", "beta", "se"]:
         b.add_argument(f"--{field}-col", type=int, default=None,
                        help=f"1-based {field} column, used only when its header is not recognised.")
-    # Accepted for the old interface; the SNP id now comes from the reference panel.
+    # Ignored, the SNP id comes from the reference panel
     b.add_argument("--ref-col", type=int, default=None, help=argparse.SUPPRESS)
     b.add_argument("--alt-col", type=int, default=None, help=argparse.SUPPRESS)
 

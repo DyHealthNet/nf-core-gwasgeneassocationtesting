@@ -1,4 +1,4 @@
-"""Significance calls, gene sets and set comparisons."""
+"""Significance calls, gene sets and set comparisons"""
 
 from dataclasses import dataclass
 from itertools import combinations
@@ -31,7 +31,7 @@ class Significance:
 
 
 def significant(bundle, run_id, sig: Significance) -> pd.Series:
-    """Boolean per gene of one run (index = gene id)."""
+    """Boolean per gene of one run (index = gene id)"""
     p = bundle.run_scores(run_id)["p"]
     if sig.mode == "bonferroni":
         n = int(p.notna().sum())
@@ -57,7 +57,7 @@ def common_genes(bundle, run_ids):
 
 
 def gene_sets(bundle, runs: pd.DataFrame, sig: Significance, common_only: bool):
-    """{set label: set of significant genes} for the rows of ``runs`` (needs a 'set_label' column)."""
+    """{set label: set of significant genes} for the rows of ``runs`` (needs a 'set_label' column)"""
     universe = common_genes(bundle, runs["run_id"]) if common_only else None
     sets = {}
     for _, row in runs.iterrows():
@@ -74,7 +74,7 @@ def membership(sets: dict) -> pd.DataFrame:
 
 
 def intersections(sets: dict, min_size=1, max_bars=40, sort_by="size"):
-    """Exclusive intersections (UpSet semantics): each gene counted once, in its exact membership pattern."""
+    """Exclusive intersections (UpSet semantics): each gene counted once, in its exact membership pattern"""
     names = list(sets)
     mem = membership(sets)
     if mem.empty:
@@ -93,7 +93,7 @@ def intersections(sets: dict, min_size=1, max_bars=40, sort_by="size"):
 
 
 def jaccard_matrix(sets: dict) -> pd.DataFrame:
-    """Pairwise Jaccard index of the sets, via one membership matrix (fast for hundreds of sets)."""
+    """Pairwise Jaccard index of the sets, via one membership matrix (fast for hundreds of sets)"""
     names = list(sets)
     genes = {g: i for i, g in enumerate(set().union(*sets.values()))} if sets else {}
     member = np.zeros((len(names), len(genes)), dtype=np.float32)
@@ -108,7 +108,7 @@ def jaccard_matrix(sets: dict) -> pd.DataFrame:
 
 
 def zstat_table(bundle, runs: pd.DataFrame, common_only: bool) -> pd.DataFrame:
-    """Wide gene x set table of Z statistics."""
+    """Wide gene x set table of Z statistics"""
     cols = {row["set_label"]: bundle.run_scores(row["run_id"])["zstat"] for _, row in runs.iterrows()}
     wide = pd.DataFrame(cols)
     return wide.dropna() if common_only else wide
@@ -119,7 +119,7 @@ def spearman(wide: pd.DataFrame) -> pd.DataFrame:
 
 
 def topk_overlap(p_ref: pd.Series, p_other: pd.Series, ks):
-    """Share of the reference's top-k genes that are also in the other run's top-k."""
+    """Share of the reference's top-k genes that are also in the other run's top-k"""
     shared = p_ref.index.intersection(p_other.index)
     ref = p_ref.loc[shared].sort_values().index
     oth = p_other.loc[shared].sort_values().index

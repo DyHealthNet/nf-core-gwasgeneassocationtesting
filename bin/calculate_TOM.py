@@ -1,22 +1,9 @@
 #!/usr/bin/env python3
-"""Calculate a WGCNA topological overlap matrix (TOM) from a tissue expression
-matrix and extract the strongly co-expressed gene pairs (TOM >= threshold).
+"""WGCNA TOM from an expression matrix -> gene pairs with TOM >= threshold
 
-This is the Python port of nMAGMA's ``Calcu_TOM_extract_signifgenepairs.R``
-(WGCNA in R), built on PyWGCNA. It reproduces the R implementation exactly:
-on GTEx v8 Cortex with the same forced beta and cut height, both produce the
-identical 25,662 significant pairs with a TOM-value correlation of 1.0
-(max abs diff 6.6e-14, i.e. floating-point noise).
-
-Pipeline steps, mirroring the R script:
-    top-20% variance filter -> transpose (samples x genes) -> goodSamplesGenes
-    -> sample-outlier clustering (cut height) -> adjacency = |cor|^beta
-    -> TOM (unsigned, TOMDenom='min') -> upper-triangle pairs >= threshold
-
-Gene identifiers are passed through exactly as they appear in the expression
-matrix (GTEx-derived matrices are keyed by gene SYMBOL). Translation to the
-Ensembl gene ids the rest of the pipeline uses happens downstream, in
-tom_mapping.py, which resolves symbols against the GENCODE GTF.
+PyWGCNA port of nMAGMA's Calcu_TOM_extract_signifgenepairs.R (validated, see docs/validation.md):
+variance filter -> goodSamplesGenes -> outlier cut -> |cor|^beta -> TOM -> pairs
+Gene ids stay as in the matrix; tom_mapping.py maps symbols to Ensembl ids
 """
 import argparse
 import sys
@@ -75,12 +62,10 @@ def main():
         sys.exit("ERROR: no genes left after the variance filter — check --variance-quantile "
                  "and that the expression matrix has genes in rows and samples in columns.")
 
-    # PyWGCNA (like WGCNA) expects samples in rows, genes in columns.
+    # PyWGCNA (like WGCNA) expects samples in rows, genes in columns
     datExpr = expro_upper.T
 
-    # anndata must be handed to the constructor: WGCNA.__init__ requires one of
-    # anndata/geneExp/geneExpPath and raises otherwise, so assigning .geneExpr
-    # after construction is too late.
+    # WGCNA.__init__ raises without anndata
     pyWGCNA_obj = PyWGCNA.WGCNA(
         name="TOM",
         species="none",
@@ -99,9 +84,7 @@ def main():
     print(f"After preprocessing: {datExpr_df.shape[0]} samples, {datExpr_df.shape[1]} genes")
 
     # --- soft-thresholding power ---
-    # findModules() is deliberately not used: it re-runs pickSoftThreshold and
-    # overwrites the power, so it cannot honour an explicit --beta. The adjacency
-    # and TOM steps are therefore driven directly, exactly as the R script does.
+    # Not findModules(): it overwrites the power and would ignore --beta
     if args.beta is not None:
         beta = args.beta
         print(f"Using forced soft-thresholding power beta={beta}")
@@ -110,18 +93,14 @@ def main():
             datExpr_df, RsquaredCut=args.rsquared_cut,
             powerVector=pyWGCNA_obj.powers, networkType="unsigned",
         )
-        # The power is chosen here, not by PyWGCNA: its SFT.R.sq ignores the slope's
-        # sign, so a power whose connectivity distribution rises with k (slope > 0,
-        # i.e. not scale-free; typical for power 1) can "pass" the cutoff. R's WGCNA
-        # uses the signed index -sign(slope) * R^2 for both the table and the pick.
+        # Signed index -sign(slope) * R^2 like R's WGCNA; PyWGCNA ignores the sign
         sft["signed R.sq"] = -np.sign(sft["slope"]) * sft["SFT.R.sq"]
         if args.sft_out:
             sft.to_csv(args.sft_out, sep="\t", index=False)
             print(f"Wrote scale-free-topology fit table to {args.sft_out}")
         passing = sft[sft["signed R.sq"] >= args.rsquared_cut]
         if passing.empty:
-            # R's WGCNA returns NA here (and nMAGMA's script stops); PyWGCNA instead falls
-            # back to the lowest power, which links nearly every gene pair.
+            # R's WGCNA returns NA here; PyWGCNA's lowest power would link nearly every pair
             best = sft.loc[sft["signed R.sq"].idxmax()]
             fit = sft[["Power", "signed R.sq", "slope", "mean(k)"]].to_string(index=False)
             sys.exit(f"ERROR: no tested soft-thresholding power reaches the scale-free-topology "
@@ -140,8 +119,7 @@ def main():
         columns=datExpr_df.columns, index=datExpr_df.columns,
     )
     TOM_df = WGCNA.TOMsimilarity(adjacency.to_numpy(), TOMType="unsigned")
-    # TOMsimilarity() returns a frame labelled 0..n-1; findModules() relabels it
-    # with the gene names straight afterwards, so do the same here.
+    # TOMsimilarity() labels 0..n-1, set the gene names
     TOM_df.columns = datExpr_df.columns
     TOM_df.index = datExpr_df.columns
 
@@ -152,7 +130,7 @@ def main():
     vals = tom[row_idx, col_idx]
     keep = vals >= args.threshold
     row_idx, col_idx, vals = row_idx[keep], col_idx[keep], vals[keep]
-    # Stable, row-major order so reruns are byte-identical.
+    # Stable, row-major order so reruns are byte-identical
     order = np.lexsort((col_idx, row_idx))
     row_idx, col_idx, vals = row_idx[order], col_idx[order], vals[order]
 

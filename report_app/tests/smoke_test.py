@@ -43,7 +43,7 @@ def main():
 
     def confirmed(at, narrow=None):
         """What the user does on Compare: tick values in the filters (everything, or one value of `narrow`
-        = (dim, value)), then press 'Confirm selection' to draw the plots."""
+        = (dim, value)), then press 'Confirm selection' to draw the plots"""
         runs = at.session_state["bundle"].runs
         for dim in at.session_state["bundle"].varying_dims:
             values = sorted(v for v in runs[dim].unique() if v != "n/a")
@@ -74,7 +74,7 @@ def main():
     else:
         print("[skip] protein-coding genes only (bundle has no gene types)")
 
-    # Compare filters: narrow one dimension to its first value, the rest stay on all.
+    # Compare filters: narrow one dimension to its first value, the rest stay on all
     runs = fresh().session_state["bundle"].runs
     for dim in ("method_label", "gwas", "mapping_type", "eqtl_tissue"):
         at = confirmed(fresh("views/compare.py"), (dim, sorted(v for v in runs[dim].unique() if v != "n/a")[0]))
@@ -103,7 +103,7 @@ def main():
     else:
         print("[skip] locus plots (bundle has no SNP lists)")
 
-    # Global order: every grouping x sort on every page; then each plot's own "Order" set to its last option.
+    # Global order: every grouping x sort on every page; then each plot's own "Order" set to its last option
     def ordered(at, group, sort):
         at.session_state["order_group"], at.session_state["order_sort"] = group, sort
         return at.run()
@@ -138,7 +138,7 @@ def main():
         if not boxes:
             print(f"[info] {page}: no plot order shown")
 
-    # Tissue groups set by hand: move the first setting into a new group, then into another setting's group.
+    # Tissue groups set by hand: move the first setting into a new group, then into another setting's group
     from gwasreport.order import OVERRIDES
     for target in ("Test group", None):
         at = fresh("views/mappings.py")

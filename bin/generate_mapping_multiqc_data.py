@@ -28,8 +28,7 @@ except ImportError:
     from utils import string_replace_multiple, write_yaml, merge_manifest_metadata
 
 
-# Optional label (typically the trait) woven into section titles so each
-# per-trait mapping-overview report reads clearly. Set from CLI in __main__.
+# Trait label for the section titles, from the CLI
 GROUP_LABEL: Optional[str] = None
 
 
@@ -43,7 +42,7 @@ def _parent_name() -> str:
 
 
 def parse_mapping_file(file_path: Path) -> pd.DataFrame:
-    """Parse a MAGMA gene annotation file (.genes.annot)."""
+    """Parse a MAGMA gene annotation file (.genes.annot)"""
     data = []
     with open(file_path, 'r') as f:
         for line in f:
@@ -67,7 +66,7 @@ def parse_mapping_file(file_path: Path) -> pd.DataFrame:
 
 
 def _load_df(data_entry) -> pd.DataFrame:
-    """Helper to lazy load data if it's a path."""
+    """Helper to lazy load data if it's a path"""
     if isinstance(data_entry, (str, Path)):
         return parse_mapping_file(Path(data_entry))
     return data_entry
@@ -81,7 +80,7 @@ def _load_df(data_entry) -> pd.DataFrame:
 def create_snp_gene_overlap_heatmap(mapping_data: Dict[str, Dict], order: int = 2010) -> List[Dict]:
     """
     Create a heatmap showing pairwise overlap between SNPs (tab1) and genes (tab2).
-    Each cell (i, j) is the count of SNPs mapped to gene j in mapping i.
+    Each cell (i, j) is the count of SNPs mapped to gene j in mapping i
     """
     strategies = list(mapping_data.keys())
     gene_overlap_data = {mapping_data[s1]['metadata']['display_name']: {} for s1 in strategies}
@@ -167,7 +166,7 @@ def create_snp_gene_overlap_heatmap(mapping_data: Dict[str, Dict], order: int = 
 
 
 def create_snps_per_gene_boxplot(mapping_data: Dict[str, Dict], order: int = 90) -> Dict:
-    """Create SNPs per gene distribution box plot."""
+    """Create SNPs per gene distribution box plot"""
 
     plot_data = {}
     for _, sample_data in mapping_data.items():
@@ -266,7 +265,7 @@ def create_gene_snp_mapping_stats(mapping_data: Dict[str, Dict], order: int = 10
 
 
 def parse_input_files(input_files: List[Path], remove_substrings: List[str] = []) -> Dict[str, pd.DataFrame]:
-    """Parse multiple MAGMA gene annotation files (.annot)."""
+    """Parse multiple MAGMA gene annotation files (.annot)"""
     mapping_data = {}
     for f in input_files:
         f = Path(f)
@@ -293,7 +292,7 @@ def parse_input_files(input_files: List[Path], remove_substrings: List[str] = []
 
 
 def find_and_parse_files(input_dir: Path, remove_substrings: List[str] = []) -> tuple:
-    """Find and parse all GWAS result files."""
+    """Find and parse all GWAS result files"""
     mapping_data = {}
 
     # Mapping files
@@ -312,7 +311,7 @@ def find_and_parse_files(input_dir: Path, remove_substrings: List[str] = []) -> 
 
 
 def write_multiqc_files(output_dir: Path, mapping_data: Dict[str, pd.DataFrame]) -> List[Path]:
-    """Write all MultiQC custom content files."""
+    """Write all MultiQC custom content files"""
     output_dir.mkdir(parents=True, exist_ok=True)
     files = []
 

@@ -23,8 +23,7 @@ st.title("Mappings")
 st.caption("SNP-to-gene mappings independent of any GWAS: how many genes and SNPs each covers "
            "and how much they overlap.")
 
-# One mapping can be highlighted (bold in every plot below). The Overview page sets it too; the copy in
-# "_map_focus_keep" survives a visit to another page, which drops the widget's own state.
+# Highlighted mapping; "_map_focus_keep" survives other pages, the widget state does not
 colored = colour_on()
 all_ids = ordering.sort_ids(bundle, ms["mapping_id"].astype(str))
 if "map_focus" not in st.session_state:
@@ -75,15 +74,12 @@ st.dataframe(filtered[["mapping_label", "mapping_type", "eqtl_tissue", "hic_file
                  "snps_per_gene_median": st.column_config.NumberColumn("median SNPs/gene", format="%.0f"),
                  "snps_per_gene_max": "max SNPs/gene"})
 
-# Mappings are named as in the Compare view: with colours on, a name is the positional part plus coloured source
-# tags ("eQTL", "Hi-C", "TOM") in a monospace grid, the legend above a plot says which setting a colour is, and
-# the tooltips carry the full name. Colours are fixed over all filtered mappings, so a setting keeps its colour in
-# every plot; the grid columns and the legend only list what the plot's own mappings use.
+# Names as in Compare; colours fixed over all filtered mappings, so a setting keeps its colour
 all_colours = variant_colours([label[i] for i in ids]) if colored else {}
 
 
 def naming(subset):
-    """(names {mapping_id: plot label}, legend html, tooltips {plot label: full name}) of these mappings."""
+    """(names {mapping_id: plot label}, legend html, tooltips {plot label: full name}) of these mappings"""
     if not colored:
         return {i: disp[i] for i in subset}, "", None
     return mapping_grid({i: label[i] for i in subset}, focus, all_colours)

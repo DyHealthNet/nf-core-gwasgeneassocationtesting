@@ -1,13 +1,6 @@
-// mBAT-combo gene-based association test. Builds the COJO .ma input from the raw
-// GWAS (effect sizes are required and are not kept by the normalize step), then
-// scores the pipeline's .annot SNP-to-gene mapping (positional + eQTL + Hi-C),
-// like MAGMA. GCTA's --mBAT-combo cannot take custom SNP sets, so the fastBAT
-// p-value comes from GCTA's set-based --fastBAT and the mBAT + ACAT combination is
-// computed by the original authors' code (mbat_combo_fork.R) using LD from the
-// reference panel. Distal eQTL/Hi-C SNPs are handled because LD is computed from
-// genotypes, with no distance cutoff. The result is rewritten to the MAGMA
-// .genes.out column format so it is interchangeable with the other gene-scoring
-// methods downstream.
+// mBAT-combo on the .annot, from the raw GWAS (needs effect sizes). GCTA's --mBAT-combo cannot
+// take custom SNP sets, so P_fastBAT comes from set-based --fastBAT and P_mBAT + ACAT from
+// mbat_combo_fork.R
 process MBAT_COMBO {
     tag "${meta.id}"
     label 'process_medium'
@@ -26,8 +19,7 @@ process MBAT_COMBO {
 
     script:
     def bfile_prefix = bfile.find { it.name.endsWith('.bed') }.getBaseName()
-    // Columns are found by header name; these 1-based indices are only fallbacks
-    // for headers prepare_ma.py does not recognise, so unset ones are left out.
+    // Fallback column indices for unrecognised headers, unset ones left out
     def col_args = [
         'chr-col'          : params.chr_col,
         'pos-col'          : params.pos_col,
@@ -47,8 +39,7 @@ process MBAT_COMBO {
         --sep \$'${params.sep}' \\
         ${col_args}
 
-    # GCTA and the R driver drop SNPs whose GWAS frequency is missing or far from
-    # the panel's; fill the missing ones from the panel instead.
+    # Missing GWAS frequencies from the panel, else GCTA and the R driver drop the SNPs
     awk -F'\\t' 'NR > 1 && \$4 == "NA" { print \$1 }' "${meta.id}.ma" > freq_missing.snps
     if [ -s freq_missing.snps ]; then
         gcta64 \\
@@ -67,18 +58,10 @@ process MBAT_COMBO {
 
     def max_entries = params.mbat_fastbat_max_entries ?: 80000
 
-    // Score the pipeline's .annot SNP sets (eQTL/Hi-C aware). GCTA's --mBAT-combo
-    // cannot take custom SNP sets, so the fastBAT p-value comes from GCTA's
-    // set-based --fastBAT and the mBAT + ACAT combination is computed by the
-    // original authors' code (mbat_combo_fork.R) using LD from the reference panel.
     """
     ${make_ma}
 
-        # GCTA set-based fastBAT on the custom SNP sets -> P_fastBAT.
-        # Chunk by total SNP-set pair count: GCTA fastBAT allocates an LD matrix of
-        # n_entries^2 * 8 bytes where n_entries = total (SNP, gene-set) pairs found
-        # in the BED.  Chunking by unique SNPs does not control this — a SNP in k
-        # gene sets contributes k entries.  At 80K entries, the LD matrix is ~51 GB.
+        # Chunks by SNP-set pairs, LD matrix = n^2 * 8 bytes
         annot_to_gcta_setlist.py \\
             --annot "${mapping_annot}" \\
             --output sets \\
@@ -119,8 +102,7 @@ process MBAT_COMBO {
             exit 1
         fi
 
-        # mBAT (truncated-eigen quadratic form) + ACAT combine, via the authors'
-        # functions, using LD from the panel for exactly the SNPs in each set.
+        # mBAT + ACAT with the authors' functions, LD from the panel
         mbat_combo_fork.R \\
             --ma "${meta.id}.ma" \\
             --annot "${mapping_annot}" \\

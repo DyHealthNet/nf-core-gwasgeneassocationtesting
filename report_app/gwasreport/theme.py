@@ -1,4 +1,4 @@
-"""Chart palette (validated reference palette) and a shared Plotly layout."""
+"""Chart palette (validated reference palette) and a shared Plotly layout"""
 
 from dataclasses import dataclass
 
@@ -42,7 +42,7 @@ DARK = Palette(
     score="#e26aa8",
 )
 
-# Scatter-like marks (dots overlapping in 2-D) stay CVD-safe for 3 series only.
+# Scatter-like marks (dots overlapping in 2-D) stay CVD-safe for 3 series only
 MAX_SCATTER_SERIES = 3
 MAX_CATEGORICAL = len(LIGHT.categorical)
 
@@ -55,7 +55,7 @@ def palette() -> Palette:
 
 
 def color_map(levels, all_levels):
-    """Fixed colour per entity: position in the full level list, never in the filtered one."""
+    """Fixed colour per entity: position in the full level list, never in the filtered one"""
     pal = palette().categorical
     order = {lvl: i for i, lvl in enumerate(sorted(all_levels, key=str))}
     return {lvl: pal[order[lvl] % len(pal)] for lvl in levels}

@@ -1,4 +1,4 @@
-// Hi-C regions each gene is linked to, for the report's locus plot.
+// Hi-C regions per gene, for the report's locus plot
 process HIC_REGIONS {
     tag "${meta.id}"
     label 'process_medium'

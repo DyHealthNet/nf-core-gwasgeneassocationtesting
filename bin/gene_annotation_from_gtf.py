@@ -5,16 +5,9 @@ Output is a headerless TSV with one row per gene and the columns:
 
     gene_id    chr    start    end    strand    symbol
 
-The ``gene_id`` is the Ensembl identifier with the version suffix stripped, so
-that it matches the gene identifiers used by the MERGE / MAGMA steps. Only the
-autosomes (1-22) are kept, because both PascalX and mBAT-combo operate on the
-autosomes. The same file is consumed by PascalX (``load_genome``) and, after a
-column re-ordering, by mBAT-combo (``--mBAT-gene-list``).
-
-With ``--types-output`` it also writes ``gene_id  gene_type`` for every gene of
-the GTF (all chromosomes), which the report uses to restrict to protein-coding
-genes. That is a separate file because PascalX and mBAT read the annotation by
-column position.
+gene_id without version, autosomes only (PascalX and mBAT use only those).
+--types-output writes gene_id / gene_type of all genes for the report, in a separate
+file because PascalX and mBAT read the annotation by column position
 """
 import argparse
 import re
@@ -37,14 +30,14 @@ def parse_args():
 
 
 def merged_exons(gtf):
-    """Union of the exons of all transcripts of a gene: gene_id, chr, start, end, strand."""
+    """Union of the exons of all transcripts of a gene: gene_id, chr, start, end, strand"""
     ex = gtf[gtf["feature"] == "exon"].copy()
     ex["gene_id"] = ex["attribute"].str.extract(GENE_ID_RE)[0].str.split(".", n=1).str[0]
     ex["chr"] = ex["seqname"].str.replace("chr", "", regex=False)
     ex["start"] = ex["start"].astype(int)
     ex["end"] = ex["end"].astype(int)
     ex = ex.dropna(subset=["gene_id"]).sort_values(["gene_id", "start", "end"])
-    # A new block starts where an exon begins past everything seen so far in its gene.
+    # A new block starts where an exon begins past everything seen so far in its gene
     reach = ex.groupby("gene_id")["end"].cummax().shift().where(ex["gene_id"].eq(ex["gene_id"].shift()))
     ex["block"] = (ex["start"] > reach.fillna(-1)).cumsum()
     return (ex.groupby("block", sort=False)
@@ -82,7 +75,7 @@ def main():
     genes["symbol"] = genes["attribute"].str.extract(GENE_NAME_RE)[0].fillna(genes["gene_id"])
 
     out = genes[["gene_id", "chr", "start", "end", "strand", "symbol"]].dropna(subset=["gene_id"])
-    # Keep one record per gene (GENCODE genes are unique already, but guard anyway).
+    # Keep one record per gene (GENCODE genes are unique already, but guard anyway)
     out = out.drop_duplicates(subset=["gene_id"])
 
     out.to_csv(args.output, sep="\t", header=False, index=False)

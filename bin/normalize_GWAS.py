@@ -21,7 +21,7 @@ LOG_FORMAT = '%(asctime)s - %(name)s - %(levelname)s - %(message)s'
 
 def _init_worker(level):
     """Logging for worker processes: newer Pythons start them without forking, so
-    they do not inherit the parent's configuration and would drop INFO messages."""
+    they do not inherit the parent's configuration and would drop INFO messages"""
     logging.basicConfig(level=level, format=LOG_FORMAT, handlers=[logging.StreamHandler(sys.stderr)],
                         force=True)
 
@@ -30,14 +30,14 @@ def match_gwas_to_reference(gwas, bim, phenocode):
     """GWAS SNPs with the reference panel's id (see snp_matching.match_to_reference).
 
     P-values carry no direction, so neither an allele swap nor a strand flip
-    changes them.
+    changes them
     """
     merged = match_to_reference(gwas, bim, phenocode)
     out = merged.loc[merged["ref_id"].notna(), ["ref_id", "p"]].rename(columns={"ref_id": "snpid"})
     dups = out.duplicated("snpid")
     if dups.any():
         # Two GWAS rows can describe the same reference variant (e.g. a strand
-        # duplicate); keep the first, as MAGMA would only use one anyway.
+        # duplicate); keep the first, as MAGMA would only use one anyway
         logger.warning(f"{phenocode}: {int(dups.sum())} GWAS rows map to an already used "
                        f"reference SNP and were dropped")
         out = out[~dups]
@@ -53,7 +53,7 @@ def process_and_normalize(file_path,
     Always writes into the current working directory (CWD).
     Outputs only SNPID and P-value. With a reference .bim, SNPID is the
     reference panel's own id for the variant (see match_to_reference);
-    without one it is CHR:POS:REF:ALT built from the given columns.
+    without one it is CHR:POS:REF:ALT built from the given columns
     """
     logger.info(f"Processing {phenocode}: {file_path}")
     norm_filepath = os.path.join(os.getcwd(), str(phenocode) + ".tsv")
@@ -103,7 +103,7 @@ def process_and_normalize(file_path,
         # Convert -log10(p) to p-value
         df["p"] = 10 ** (-df["p"])
 
-    # The id the old code wrote, CHR:POS:REF:ALT from the given columns.
+    # CHR:POS:REF:ALT from the given columns
     df["snpid"] = df["chr"] + ":" + df["pos"].astype(str) + ":" + df["a2"] + ":" + df["a1"]
 
     if bim_path:

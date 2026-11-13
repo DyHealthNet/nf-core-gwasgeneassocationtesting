@@ -1,5 +1,4 @@
-// Meta-analyse one scoring method's results of several GWAS on the same mapping
-// (a samplesheet row with a list of GWAS files) with MAGMA's gene meta-analysis.
+// magma --meta over one method's per-GWAS results of a multi-GWAS row
 process GENE_META {
     tag "${meta.id}"
     label 'process_low'

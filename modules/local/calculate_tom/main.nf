@@ -1,12 +1,5 @@
-// nMAGMA co-expression network step 1: compute a WGCNA topological overlap
-// matrix (TOM) from a tissue expression matrix and extract the strongly
-// co-expressed gene pairs (TOM >= threshold).
-//
-// Runs once per unique (expression matrix x beta x threshold) combination — the
-// TOM is independent of the GWAS and of the eQTL settings, and it is the
-// expensive half of the network step (a ~11k-gene TOM is a dense 11k x 11k
-// matrix), so it is deliberately separated from TOM_MAPPING to be computed once
-// and reused across every trait and eQTL configuration that references it.
+// nMAGMA step 1: WGCNA TOM from an expression matrix -> gene pairs with TOM >= threshold
+// Independent of GWAS and eQTL, so computed once per matrix x beta x threshold
 process CALCULATE_TOM {
     tag "${meta.id}"
     label 'process_high'
@@ -22,9 +15,7 @@ process CALCULATE_TOM {
     path "versions.yml",                                     emit: versions
 
     script:
-    // beta is optional: when the samplesheet leaves it empty, calculate_TOM.py
-    // picks the lowest power whose signed scale-free fit -sign(slope) * R^2
-    // reaches the cutoff, and stops when none does.
+    // Empty beta: calculate_TOM.py picks the power from --tom_rsquared_cut
     def beta_arg = meta.beta ? "--beta ${meta.beta}" : ""
     """
     calculate_TOM.py \\

@@ -24,7 +24,7 @@ KEPT = ["gene_q", "lookup_match", "lookup_gwas", "lookup_track_method", "lookup_
 
 def _reference():
     """(name, gene ids, {gene id: weight}) of the reference list in use, else None. As on the Reference page:
-    the list loaded there, or the first one given at start."""
+    the list loaded there, or the first one given at start"""
     loaded, weights = st.session_state.get("ref_genes"), st.session_state.get("ref_weights", {})
     if loaded is None and "ref_genes" not in st.session_state:
         presets = configured_lists()
@@ -44,7 +44,7 @@ def _suggestions(_bundle, root, n_scores, sig, reference, code_version):
 
 
 def _open(pill_key, table):
-    """A suggestion was clicked: show that gene in the run that suggested it."""
+    """A suggestion was clicked: show that gene in the run that suggested it"""
     i = st.session_state.get(pill_key)
     st.session_state[pill_key] = None
     if i is None:
@@ -58,7 +58,7 @@ def _open(pill_key, table):
 
 
 def suggestion_panel(gwas):
-    """The suggestions for one GWAS: one row of gene pills per category."""
+    """The suggestions for one GWAS: one row of gene pills per category"""
     ref = _reference()
     table = _suggestions(bundle, str(bundle.root), len(bundle.scores), sig, ref[1] if ref else None,
                          (Path(__file__).parent.parent / "gwasreport" / "suggest.py").stat().st_mtime)

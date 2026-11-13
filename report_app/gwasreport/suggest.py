@@ -1,4 +1,4 @@
-"""Genes worth a look in Gene lookup: a few per GWAS and category, each with the run that shows why."""
+"""Genes worth a look in Gene lookup: a few per GWAS and category, each with the run that shows why"""
 
 import pandas as pd
 
@@ -31,7 +31,7 @@ COLUMNS = ["gwas", "category", "gene", "method_label", "mapping_id"]
 
 
 def _long(bundle, sig):
-    """One row per (run, gene) with the run's settings and whether the gene is significant in it."""
+    """One row per (run, gene) with the run's settings and whether the gene is significant in it"""
     runs = bundle.runs
     if not runs["method"].str.startswith("baseline").all():
         runs = runs[~runs["method"].str.startswith("baseline")]
@@ -50,7 +50,7 @@ def _long(bundle, sig):
 
 
 def _baseline(long):
-    """Positional-only mapping per GWAS: U10D10 when there is one, else the first in the usual order."""
+    """Positional-only mapping per GWAS: U10D10 when there is one, else the first in the usual order"""
     out = {}
     for gwas, d in long[~long["ext"]].groupby("gwas"):
         labels = d.drop_duplicates("mapping_id").set_index("mapping_id")["mapping_label"]
@@ -60,7 +60,7 @@ def _baseline(long):
 
 
 def _pick(cands, n, used):
-    """Up to n rows of `cands` (best first): genes not used yet, one per mapping before any second one."""
+    """Up to n rows of `cands` (best first): genes not used yet, one per mapping before any second one"""
     out, maps = [], set()
     for spread in (True, False):
         for r in cands.itertuples(index=False):
@@ -75,14 +75,14 @@ def _pick(cands, n, used):
 
 
 def _tokens(d):
-    """mapping_id -> its extension settings {(source, tissue)} of the GWAS rows `d`."""
+    """mapping_id -> its extension settings {(source, tissue)} of the GWAS rows `d`"""
     return {m: frozenset((src, row[col]) for src, col in SOURCE_COLS.items() if row[col] != "n/a")
             for m, row in d.drop_duplicates("mapping_id").set_index("mapping_id").iterrows()}
 
 
 def _gained_by(d, src):
     """Rows significant in a mapping with source `src` where the same mapping without it (same positional
-    window and other extensions) is not, by Z gain (best first)."""
+    window and other extensions) is not, by Z gain (best first)"""
     tokens = _tokens(d)
     window = d.drop_duplicates("mapping_id").set_index("mapping_id")["pos_window"]
     key = {(window[m], t): m for m, t in tokens.items()}
@@ -100,7 +100,7 @@ def _gained_by(d, src):
 
 
 def _gained(d, base, reference=None):
-    """Extension rows significant where the baseline is not, by Z gain (best first)."""
+    """Extension rows significant where the baseline is not, by Z gain (best first)"""
     b = d[d["mapping_id"] == base][["method_label", "gene", "z", "sig"]].rename(columns={"z": "z0", "sig": "sig0"})
     e = d[d["ext"] & d["sig"]].merge(b, on=["method_label", "gene"], how="left")
     e = e[e["sig0"].ne(True)]
@@ -110,7 +110,7 @@ def _gained(d, base, reference=None):
 
 
 def _lost(d, base, reference):
-    """Extension rows not significant where the baseline is, for reference genes, by Z loss."""
+    """Extension rows not significant where the baseline is, for reference genes, by Z loss"""
     b = d[(d["mapping_id"] == base) & d["sig"] & d["gene"].isin(reference)][["method_label", "gene", "z"]]
     e = d[d["ext"] & ~d["sig"]].merge(b.rename(columns={"z": "z0"}), on=["method_label", "gene"])
     return e.assign(score=e["z0"] - e["z"]).sort_values("score", ascending=False)
@@ -118,7 +118,7 @@ def _lost(d, base, reference):
 
 def _tissue(d, base):
     """Genes whose significant mappings all share one tissue of a source that was also tried in other tissues;
-    the row of the strongest significant run per gene."""
+    the row of the strongest significant run per gene"""
     tokens = _tokens(d)
     tried = {}  # source -> the tissues it is used with in this GWAS
     for toks in tokens.values():
@@ -135,7 +135,7 @@ def _tissue(d, base):
 
 
 def _methods(d):
-    """Rows significant with one method where another method on the same mapping is not, by Z difference."""
+    """Rows significant with one method where another method on the same mapping is not, by Z difference"""
     left = d[d["sig"]]
     right = d[~d["sig"] & d["z"].notna()][["mapping_id", "gene", "method_label", "z"]]
     pairs = left.merge(right, on=["mapping_id", "gene"], suffixes=("", "_other"))
@@ -144,14 +144,14 @@ def _methods(d):
 
 
 def _missed(d, reference):
-    """Reference genes scored but never significant: their strongest run, closest to significance first."""
+    """Reference genes scored but never significant: their strongest run, closest to significance first"""
     hit = set(d.loc[d["sig"], "gene"])
     r = d[d["gene"].isin(reference) & ~d["gene"].isin(hit) & d["z"].notna()]
     return r.loc[r.groupby("gene")["z"].idxmax()].sort_values("z", ascending=False) if len(r) else r
 
 
 def _new(d, reference):
-    """Genes outside the reference significant in at least half the runs: most often, then strongest, first."""
+    """Genes outside the reference significant in at least half the runs: most often, then strongest, first"""
     r = d[~d["gene"].isin(reference)]
     share = r.groupby("gene")["sig"].mean()
     keep = share[share >= 0.5].index
@@ -164,7 +164,7 @@ def _new(d, reference):
 
 def suggestions(bundle, sig, reference=None, per=3) -> pd.DataFrame:
     """gwas, category (key of CATEGORIES), gene, method_label, mapping_id: up to `per` genes per GWAS and
-    category, each gene at most once per GWAS. reference: set of gene ids, or None for no list."""
+    category, each gene at most once per GWAS. reference: set of gene ids, or None for no list"""
     long = _long(bundle, sig)
     base = _baseline(long)
     rows = []

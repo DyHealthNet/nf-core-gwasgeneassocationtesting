@@ -92,7 +92,7 @@ def parse_args():
 def translate_b38_to_b37(variant_ids, lookup_path):
     """GTEx v8 variant ids (chr1_123_A_G_b38) -> the b37 ids GTEx lists for them.
 
-    Variants without a b37 position (not lifted over) come back as NaN.
+    Variants without a b37 position (not lifted over) come back as NaN
     """
     needed = set(variant_ids.unique())
     found = []
@@ -108,7 +108,7 @@ def translate_b38_to_b37(variant_ids, lookup_path):
 
 
 def ids_to_reference(variant_ids, bim_path):
-    """GTEx b37 variant ids (1_123_A_G) -> the reference .bim's id for the same variant."""
+    """GTEx b37 variant ids (1_123_A_G) -> the reference .bim's id for the same variant"""
     parts = variant_ids.str.split("_", expand=True)
     df = pd.DataFrame({
         "chr": clean_chr(parts[0]),

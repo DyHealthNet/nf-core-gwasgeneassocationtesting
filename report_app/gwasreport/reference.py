@@ -3,7 +3,7 @@
 The comparison is between two runs of the same GWAS and method: a baseline mapping and another one. Genes the
 other run calls significant and the baseline does not are "gained", the reverse "lost". Gained genes that are
 in the reference count for the other mapping, but only beyond chance: the expected number is the gained genes
-times the reference's share of all genes both runs scored.
+times the reference's share of all genes both runs scored
 """
 
 import argparse
@@ -19,7 +19,7 @@ import pandas as pd
 
 from .stats import significant
 
-# Header names that mark the gene column of a table, in order of preference.
+# Header names that mark the gene column of a table, in order of preference
 GENE_COLUMNS = ("gene", "symbol", "gene_symbol", "gene_name", "hgnc_symbol", "ensembl", "ensembl_id", "name",
                 "ensembl_gene_id", "gene_id")
 
@@ -28,7 +28,7 @@ LIST_SUFFIXES = (".txt", ".csv", ".scv", ".tsv", ".tab")
 
 
 def _data_lines(data):
-    """Keep a commented gene-column header while discarding ordinary comments."""
+    """Keep a commented gene-column header while discarding ordinary comments"""
     text = data.decode("utf-8-sig", errors="replace")
     lines = []
     for line in text.splitlines():
@@ -47,7 +47,7 @@ def _data_lines(data):
 
 def configured_lists():
     """{name: path} of the reference lists given at start: `--reference <file or folder>` after the app's `--`,
-    or the GWAS_REPORT_REFERENCE environment variable. A folder offers every list file in it."""
+    or the GWAS_REPORT_REFERENCE environment variable. A folder offers every list file in it"""
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument("--reference")
     args, _ = parser.parse_known_args(sys.argv[1:])
@@ -63,12 +63,12 @@ def configured_lists():
 
 
 def tokens(text):
-    """Gene names from free text: separated by whitespace, commas or semicolons."""
+    """Gene names from free text: separated by whitespace, commas or semicolons"""
     return [t.strip('"\'') for t in re.split(r"[\s,;]+", text) if t.strip('"\'')]
 
 
 def read_table(data: bytes):
-    """Gene names from an uploaded file: one per line, or a CSV / TSV with a gene column (else the first)."""
+    """Gene names from an uploaded file: one per line, or a CSV / TSV with a gene column (else the first)"""
     lines = _data_lines(data)
     if not lines:
         return []
@@ -85,7 +85,7 @@ def read_table(data: bytes):
 
 
 def read_weights(data: bytes):
-    """Read numeric values from an explicit weight column, keyed by the reference gene name."""
+    """Read numeric values from an explicit weight column, keyed by the reference gene name"""
     lines = _data_lines(data)
     if not lines:
         return {}
@@ -112,7 +112,7 @@ def read_weights(data: bytes):
 
 
 def match_weights(weights, genes: pd.DataFrame):
-    """Match weights with the same symbol and Ensembl rules as the reference list."""
+    """Match weights with the same symbol and Ensembl rules as the reference list"""
     ids = set(genes["gene"])
     by_symbol = genes.groupby(genes["symbol"].str.upper())["gene"].agg(list).to_dict()
     result = {}
@@ -124,7 +124,7 @@ def match_weights(weights, genes: pd.DataFrame):
 
 
 def match(names, genes: pd.DataFrame):
-    """(set of gene ids, names not found): names are symbols or Ensembl ids (a version suffix is dropped)."""
+    """(set of gene ids, names not found): names are symbols or Ensembl ids (a version suffix is dropped)"""
     ids = set(genes["gene"])
     by_symbol = genes.groupby(genes["symbol"].str.upper())["gene"].agg(list).to_dict()
     found, missing = set(), []
@@ -146,7 +146,7 @@ def _log_comb(n, k):
 
 
 def hypergeom_sf(k, total, hits, draws):
-    """P(X >= k) for X the reference genes among `draws` genes drawn from `total`, of which `hits` are in it."""
+    """P(X >= k) for X the reference genes among `draws` genes drawn from `total`, of which `hits` are in it"""
     lo, hi = max(k, draws - (total - hits), 0), min(hits, draws)
     if k <= 0:
         return 1.0
@@ -161,7 +161,7 @@ def hypergeom_sf(k, total, hits, draws):
 def gained_lost(bundle, base_run, run, sig, reference):
     """Genes gained and lost by `run` against `base_run`, on the genes both scored; also the pool a gain can come
     from (genes both scored that the baseline does not call significant) and how many of those are in the
-    reference."""
+    reference"""
     sig_base, sig_run = significant(bundle, base_run, sig), significant(bundle, run, sig)
     shared = sig_base.index.intersection(sig_run.index)
     sig_base, sig_run = sig_base.loc[shared], sig_run.loc[shared]
@@ -172,7 +172,7 @@ def gained_lost(bundle, base_run, run, sig, reference):
 
 
 def _test(found, drawn, total, hits):
-    """Expected count, enrichment and one-sided p of `found` reference genes among `drawn` genes."""
+    """Expected count, enrichment and one-sided p of `found` reference genes among `drawn` genes"""
     expected = drawn * hits / total if total else float("nan")
     return expected, found / expected if expected else float("nan"), hypergeom_sf(found, total, hits, drawn)
 
@@ -180,7 +180,7 @@ def _test(found, drawn, total, hits):
 def summary(bundle, runs: pd.DataFrame, base_run, sig, reference):
     """One row per run, two views. sig_*: its significant genes among all genes it scored (no baseline).
     gained_*: the genes it calls significant and the baseline does not, tested among the genes both scored that
-    the baseline does not call significant (`open`, `ref_open` of them in the reference); lost_*: the reverse."""
+    the baseline does not call significant (`open`, `ref_open` of them in the reference); lost_*: the reverse"""
     rows = []
     for run in runs["run_id"]:
         mask = significant(bundle, run, sig)
@@ -202,7 +202,7 @@ def summary(bundle, runs: pd.DataFrame, base_run, sig, reference):
 
 
 def _quantile(q, total, hits, draws):
-    """Smallest k with P(X <= k) >= q, X as in `hypergeom_sf`."""
+    """Smallest k with P(X <= k) >= q, X as in `hypergeom_sf`"""
     lo, hi = max(0, draws - (total - hits)), min(hits, draws)
     cdf = 0.0
     for i in range(lo, hi + 1):
@@ -214,7 +214,7 @@ def _quantile(q, total, hits, draws):
 
 def chance_band(total, hits, max_draws, points=80, level=0.90):
     """Where chance puts the number of reference genes among n genes drawn from `total` (`hits` of them in the
-    reference), for n from 0 to `max_draws`: (n, lower, upper) of the central `level` range."""
+    reference), for n from 0 to `max_draws`: (n, lower, upper) of the central `level` range"""
     tail = (1 - level) / 2
     ns = sorted({round(max_draws * i / points) for i in range(points + 1)})
     return (ns, [_quantile(tail, total, hits, n) for n in ns], [_quantile(1 - tail, total, hits, n) for n in ns])
@@ -223,7 +223,7 @@ def chance_band(total, hits, max_draws, points=80, level=0.90):
 def coverage(bundle, run_ids, sig, reference):
     """One row per run, no mapping baseline: its significant genes, how many are reference genes, and the
     enrichment over chance among all genes it scored (the same numbers as the `sig_*` columns of `summary`,
-    without the slower exact test, for the cross-GWAS / cross-method overview)."""
+    without the slower exact test, for the cross-GWAS / cross-method overview)"""
     rows = []
     for run in run_ids:
         mask = significant(bundle, run, sig)

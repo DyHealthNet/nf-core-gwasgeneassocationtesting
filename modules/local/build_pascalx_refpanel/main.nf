@@ -1,7 +1,4 @@
-// Build a PascalX reference panel from PLINK 1000 Genomes data. PascalX expects
-// per-chromosome tped.gz files which it parses into a binary database on first
-// load; we convert with PLINK and pre-parse here so the (expensive) build is
-// cached as a pipeline output and reused by every PascalX scoring run.
+// PascalX reference panel from the PLINK panel, built once and reused by every PascalX run
 process BUILD_PASCALX_REFPANEL {
     tag "pascalx_refpanel"
     label 'process_high'
@@ -26,7 +23,7 @@ process BUILD_PASCALX_REFPANEL {
     python -c 'from PascalX import refpanel'
     mkdir -p pascalx_refpanel
 
-    # Recode each autosome to transposed, 1/2-coded genotypes (PascalX tped input).
+    # PascalX tped input, 1/2-coded
     for chr in \$(seq 1 22); do
         plink \\
             --bfile "${bfile_prefix}" \\
@@ -36,7 +33,7 @@ process BUILD_PASCALX_REFPANEL {
         gzip -f "pascalx_refpanel/EUR.chr\${chr}.tped"
     done
 
-    # Parse the tped.gz files into PascalX's binary database (.db / .idx.gz).
+    # tped.gz -> .db / .idx.gz
     pascalx_build_refpanel.py \\
         --prefix pascalx_refpanel/EUR \\
         --parallel ${task.cpus}

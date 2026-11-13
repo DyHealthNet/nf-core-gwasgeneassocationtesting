@@ -78,8 +78,7 @@ st.caption(f"{total:,} {scope} scored in this run, {int(t['sig'].sum()):,} signi
            f"Showing the {min(n, total):,} with the lowest p; the CSV has all {total:,}. "
            "Click a gene symbol or ID to open it in Gene lookup.")
 shown = t.head(n)[["symbol", "gene", "chr", "start", "nsnps", "zstat", "p", "q", "sig"]]
-# Selecting a single cell (no row-checkbox column) tells us which gene was clicked.
-# The two clickable columns are drawn in the link colour (the grid only knows cell text colours).
+# Single-cell selection tells which gene was clicked; clickable columns in the link colour
 event = st.dataframe(link_style(shown), hide_index=True, width="stretch", height=420, key=f"gs_tbl_{run}",
                      on_select="rerun", selection_mode="single-cell", column_config={
     "p": st.column_config.NumberColumn(format="%.2e"),

@@ -1,6 +1,4 @@
-// Build MultiQC custom-content YAMLs for ONE per-trait mapping-overview report:
-// pairwise SNP/gene overlap heatmaps + SNPs-per-gene distribution + a summary
-// table, comparing the mapping strategies (.annot files) that this trait uses.
+// MultiQC YAMLs for the mapping overview of one trait (overlaps, SNPs per gene, summary)
 process GENERATE_MAPPING_MULTIQC {
     tag "${meta.id}"
     label 'process_medium'

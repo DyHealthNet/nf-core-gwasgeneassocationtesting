@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
-"""Collect gene scores, mapping statistics and run metadata into a Parquet
-bundle that the Streamlit report (report_app/) reads.
-
-Every gene-score file is named ``<method>_<hash>.genes.out``; the hash is the
-suffix of an analysis id in magma_analyses_manifest.csv and is shared by all
-methods scored on the same (trait x mapping) combination.
-"""
+"""Gene scores, mapping statistics and run metadata as the Parquet bundle for report_app/"""
 
 import argparse
 import datetime as dt
@@ -75,7 +69,7 @@ def parse_args():
 # --------------------------------------------------------------------------- #
 
 def norm_isf(p):
-    """Inverse survival function of the standard normal (Acklam's approximation, |err| < 1.2e-9)."""
+    """Inverse survival function of the standard normal (Acklam's approximation, |err| < 1.2e-9)"""
     a = [-3.969683028665376e+01, 2.209460984245205e+02, -2.759285104469687e+02,
          1.383577518672690e+02, -3.066479806614716e+01, 2.506628277459239e+00]
     b = [-5.447609879822406e+01, 1.615858368580409e+02, -1.556989798598866e+02,
@@ -103,7 +97,7 @@ def norm_isf(p):
 
 
 def lambda_gc(pvals):
-    """Genomic inflation: median 1-df chi-square of the p-values over its null median."""
+    """Genomic inflation: median 1-df chi-square of the p-values over its null median"""
     p = pvals[np.isfinite(pvals) & (pvals > 0) & (pvals <= 1)]
     if p.size == 0:
         return np.nan
@@ -120,7 +114,7 @@ def file_stem(name):
 
 
 def gwas_lookup(samplesheet):
-    """gwas_phenocode -> GWAS name (gwas_label if set, else the GWAS file stem)."""
+    """gwas_phenocode -> GWAS name (gwas_label if set, else the GWAS file stem)"""
     ss = pd.read_csv(samplesheet, dtype=str)
     label = ss["gwas_label"] if "gwas_label" in ss else pd.Series("", index=ss.index)
     label = label.fillna("").str.strip()
@@ -166,8 +160,7 @@ def load_manifest(path, samplesheet, tissue_map):
     man["mapping_type"] = man.apply(mapping_type, axis=1)
     man["mapping_label"] = drop_uniform_hic_anchor(man).apply(lambda r: build_strategy_name(r.to_dict()), axis=1)
     man["tissue"] = man.apply(tissue_of, axis=1)
-    # eQTL + Hi-C rows name one tissue twice (Brain_Cortex / Dorsolateral_Prefrontal_Cortex);
-    # dedupe the groups so they compare with single-source rows of the same group.
+    # eQTL + Hi-C rows can name one tissue group twice
     man["tissue_group"] = man["tissue"].map(lambda t: " / ".join(dict.fromkeys(
         tissue_map.get(part, part) for part in t.split(" / "))))
     man["pos_window"] = np.where(
@@ -180,7 +173,7 @@ def load_manifest(path, samplesheet, tissue_map):
 
 def read_order(path):
     """analysis_id -> first samplesheet row (1-based; a duplicated row keeps its first place). Empty without a
-    file, so `sheet_row` is then NaN everywhere."""
+    file, so `sheet_row` is then NaN everywhere"""
     if not path:
         return pd.Series(dtype=float)
     order = pd.read_csv(path)
@@ -266,7 +259,7 @@ def build_genes(annotation_path, score_coords, types_path=None):
 # --------------------------------------------------------------------------- #
 
 def iter_annot(path):
-    """Yield (gene, [snps]) per line of a MAGMA .annot file."""
+    """Yield (gene, [snps]) per line of a MAGMA .annot file"""
     with open(path) as fh:
         for line in fh:
             if not line.strip() or line.startswith("#"):
@@ -279,14 +272,14 @@ def iter_annot(path):
 
 
 def pair_keys(genes, snps):
-    """One uint64 hash per (gene, SNP) pair."""
+    """One uint64 hash per (gene, SNP) pair"""
     g = pd.util.hash_array(np.asarray(genes, dtype=object))
     s = pd.util.hash_array(np.asarray(snps, dtype=object))
     return g ^ (s * np.uint64(0x9E3779B97F4A7C15))
 
 
 class SourcePairs:
-    """Sorted pair keys of each per-source pickle (gene -> SNPs), loaded once per source."""
+    """Sorted pair keys of each per-source pickle (gene -> SNPs), loaded once per source"""
 
     def __init__(self, sources_dir):
         self.files = {f.stem: f for f in sources_dir.glob("*.pkl")} if sources_dir and sources_dir.is_dir() else {}
@@ -306,7 +299,7 @@ class SourcePairs:
 
 
 def source_mask(keys, sources, pairs):
-    """SOURCE_BITS of each pair: which of the mapping's sources contain it."""
+    """SOURCE_BITS of each pair: which of the mapping's sources contain it"""
     mask = np.zeros(len(keys), dtype=np.uint8)
     for col, bit in SOURCE_BITS.items():
         sid = sources.get(col)
@@ -319,7 +312,7 @@ def source_mask(keys, sources, pairs):
 
 def collect_mappings(annot_files, snp_lists_path=None, sources_of=None, pairs=None):
     """sources_of: mapping_id -> {merge-manifest column: source id}; with `pairs` (SourcePairs)
-    gene_snps.parquet gets a `source` bitmask (SOURCE_BITS) per pair."""
+    gene_snps.parquet gets a `source` bitmask (SOURCE_BITS) per pair"""
     gene_rows, stats, snp_sets, gene_sets = [], [], {}, {}
     writer = None
     with_source = bool(sources_of) and pairs is not None and bool(pairs.files)
@@ -401,7 +394,7 @@ def build_exons(path, genes):
 
 
 def read_merge_manifest(path):
-    """mapping_id -> {source column: source id}, SKIP_* left out."""
+    """mapping_id -> {source column: source id}, SKIP_* left out"""
     if not path or not path.exists():
         return {}
     man = pd.read_csv(path, dtype=str)
@@ -411,7 +404,7 @@ def read_merge_manifest(path):
 
 
 def build_hic_regions(regions_dir, genes):
-    """Hi-C regions per (Hi-C mapping, gene) from the HIC_REGIONS tables, or None without any."""
+    """Hi-C regions per (Hi-C mapping, gene) from the HIC_REGIONS tables, or None without any"""
     files = sorted(regions_dir.glob("*.regions.tsv")) if regions_dir and regions_dir.is_dir() else []
     parts = []
     for f in files:
@@ -429,7 +422,7 @@ def build_hic_regions(regions_dir, genes):
 
 
 def write_snp_pvalues(snp_lists_path, gwas_dir, gwas_keys, out_path):
-    """GWAS p-value of every mapped SNP, one row per (GWAS, SNP)."""
+    """GWAS p-value of every mapped SNP, one row per (GWAS, SNP)"""
     mapped = []
     for batch in pq.ParquetFile(snp_lists_path).iter_batches(columns=["snp"], batch_size=5_000_000):
         mapped.append(np.unique(pd.util.hash_array(batch.column(0).to_numpy(zero_copy_only=False))))
@@ -496,7 +489,7 @@ def main():
     mapping_meta = mapping_meta.assign(
         hic_id=mapping_meta["mapping_id"].map(lambda m: sources_of.get(m, {}).get("hic_mapping_id")))
     mapping_stats = mapping_meta.merge(mapping_stats, on="mapping_id", how="right")
-    # A mapping stands where its first samplesheet row stands (several GWAS can share it).
+    # A mapping stands where its first samplesheet row stands (several GWAS can share it)
     mapping_stats["sheet_row"] = mapping_stats["mapping_id"].map(runs.groupby("mapping_id")["sheet_row"].min())
 
     outputs = {

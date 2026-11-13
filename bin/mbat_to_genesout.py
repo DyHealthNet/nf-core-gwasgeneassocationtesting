@@ -1,17 +1,7 @@
 #!/usr/bin/env python3
-"""Convert a GCTA mBAT-combo result into MAGMA ``.genes.out`` format.
+"""Convert a .gene.assoc.mbat table into MAGMA ``.genes.out`` format
 
-GCTA writes ``{prefix}.gene.assoc.mbat`` with (when ``--mBAT-print-all-p`` is used)
-the mBAT, fastBAT and mBAT-combo p-values per gene. We keep the combined
-mBAT-combo p-value and rewrite the table into the shared MAGMA column layout so
-that the downstream MultiQC / summary steps treat every gene-scoring method the
-same way:
-
-    GENE  CHR  START  STOP  NSNPS  NPARAM  N  ZSTAT  P
-
-Column names in the GCTA output have changed slightly across versions, so the
-relevant columns are matched case-insensitively / by fuzzy name rather than by
-fixed position.
+Keeps P_mBATcombo. Columns are matched by name, since GCTA versions name them slightly differently
 """
 import argparse
 
@@ -37,7 +27,7 @@ def load_positions(annotation):
 
 
 def find_col(columns, *candidates):
-    """Return the first column whose lowercased name contains any candidate."""
+    """Return the first column whose lowercased name contains any candidate"""
     lowered = {c.lower(): c for c in columns}
     for cand in candidates:
         for low, original in lowered.items():
@@ -56,7 +46,7 @@ def main():
     c_start = find_col(cols, "start")
     c_end = find_col(cols, "end", "stop")
     c_nsnp = find_col(cols, "no.snp", "nsnp", "no_snp", "numsnp")
-    # Prefer the combined mBAT-combo p-value, fall back to a generic p-value column.
+    # Prefer the combined mBAT-combo p-value, fall back to a generic p-value column
     c_p = find_col(cols, "p_mbatcombo", "mbatcombo") or find_col(cols, "pvalue", "p_value") or find_col(cols, "p")
 
     if c_gene is None or c_p is None:
@@ -73,7 +63,7 @@ def main():
     })
     out["NPARAM"] = out["NSNPS"]
 
-    # Set-list output has no position columns; fill them from the gene annotation.
+    # Positions from the gene annotation, set-list output lacks them
     if args.annotation and (not c_chr or not c_start or not c_end):
         pos = load_positions(args.annotation)
         joined = out[["GENE"]].join(pos, on="GENE")

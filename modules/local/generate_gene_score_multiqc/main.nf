@@ -1,8 +1,5 @@
-// Build MultiQC custom-content YAMLs for ONE gene-score comparison report.
-// meta.report_type selects the report family:
-//   'by_tool'    -> scoring tool fixed, mapping strategies compared (samples = mappings)
-//   'by_mapping' -> mapping strategy fixed, scoring tools compared  (samples = tools)
-// meta.group_label is the human label of the fixed dimension (used in titles).
+// MultiQC YAMLs for one gene-score report; meta.report_type is
+// 'by_tool' (mappings compared) or 'by_mapping' (tools compared)
 process GENERATE_GENE_SCORE_MULTIQC {
     tag "${meta.id}"
     label 'process_medium'

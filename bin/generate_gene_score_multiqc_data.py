@@ -29,10 +29,7 @@ except ImportError:
     from utils import string_replace_multiple, write_yaml, map_gene_symbols, merge_manifest_metadata, hic_anchor_tag
 
 
-# Report context, set once from CLI args in __main__. Each report is a single
-# MultiQC run for one (trait x fixed dimension) group:
-#   * 'by_tool'    -> one tool, mapping strategies compared
-#   * 'by_mapping' -> one mapping strategy, scoring tools compared
+# Report context from the CLI: 'by_tool' (mappings compared) or 'by_mapping' (tools compared)
 REPORT_TYPE: Optional[str] = None
 GROUP_LABEL: Optional[str] = None
 
@@ -42,18 +39,18 @@ GROUP_LABEL: Optional[str] = None
 # =============================================================================
 
 def parse_gene_scores(file_path: Path) -> pd.DataFrame:
-    """Parse a MAGMA gene scores file (.genes.out)."""
+    """Parse a MAGMA gene scores file (.genes.out)"""
     return pd.read_csv(file_path, sep=r'\s+', comment='#')
 
 def _slug(text: str) -> str:
-    """Filesystem/id-safe slug."""
+    """Filesystem/id-safe slug"""
     return re.sub(r'[^0-9A-Za-z]+', '_', str(text)).strip('_').lower() or 'group'
 
 def get_parent_info(metadata: Dict):
     """Build the MultiQC parent-section id, name and description for this report.
 
     All sections within one report share a single parent so they collapse into
-    one accordion whose title states the fixed dimension being held constant.
+    one accordion whose title states the fixed dimension being held constant
     """
     trait_id = metadata.get('trait_id', 'unknown_trait')
     trait_name = str(trait_id).replace('_', ' ').title()
@@ -91,7 +88,7 @@ def get_parent_info(metadata: Dict):
 
 
 def create_zscore_distribution_boxplot(samples_data: Dict[str, Dict], order: int = 1035) -> Dict:
-    """Creates a boxplot showing the distribution of Z-statistics per strategy."""
+    """Creates a boxplot showing the distribution of Z-statistics per strategy"""
     data = {}
     for _, sample_data in samples_data.items():
         print("Sample data:")
@@ -128,7 +125,7 @@ def create_zscore_distribution_boxplot(samples_data: Dict[str, Dict], order: int
 
 def create_unique_n_bonferroni_genes_bargraph(samples_data: Dict[str, Dict], thresholds: Union[List[float], int] = [0.01, 0.05], order: int = 120) -> Dict:
     """
-    Creates a bar plot showing the number of significant and non-significant genes across multiple p-value thresholds.
+    Creates a bar plot showing the number of significant and non-significant genes across multiple p-value thresholds
     """
     if isinstance(thresholds, int):
         min_p_local = {}
@@ -214,7 +211,7 @@ def create_coverage_vs_significance_plot(samples_data: Dict[str, Dict], order: i
     Significant genes as a function of coverage. Mimics A) from https://doi.org/10.1038/s41467-019-11174-1
     """
     def merge_intervals(intervals):
-        """Calculate total non-redundant base pairs covered by all features."""
+        """Calculate total non-redundant base pairs covered by all features"""
         if not intervals:
             return 0
         intervals.sort(key=lambda x: x[0])
@@ -228,7 +225,7 @@ def create_coverage_vs_significance_plot(samples_data: Dict[str, Dict], order: i
         return sum(end - start for start, end in merged)
 
     def get_color(val, values):
-        """Generate a color between Blue (low) and Red (high) based on value position. Split scale by len(values) stops and assign colors to its positions."""
+        """Generate a color between Blue (low) and Red (high) based on value position. Split scale by len(values) stops and assign colors to its positions"""
         if not values:
             return "#337ab7"  # default blue
         values = sorted(set(values))
@@ -325,7 +322,7 @@ def create_coverage_vs_significance_plot(samples_data: Dict[str, Dict], order: i
 
 
 def create_correlation_heatmap(samples_data: Dict[str, Dict], order: int = 100) -> Dict:
-    """Create correlation heatmap of gene scores between samples."""
+    """Create correlation heatmap of gene scores between samples"""
     # Use display_name for the keys
     sample_mapping = {k: v['metadata']['display_name'] for k, v in samples_data.items()}
     sample_display_names = list(sample_mapping.values())
@@ -372,7 +369,7 @@ def create_correlation_heatmap(samples_data: Dict[str, Dict], order: int = 100) 
 
 
 def create_zstat_comparison_table(samples_data: Dict[str, Dict], top_n: int = 50, p_threshold: float = 1.0, order: int = 90) -> Optional[Dict]:
-    """Create a table comparing top N genes by Z-statistic across samples."""
+    """Create a table comparing top N genes by Z-statistic across samples"""
     z_series = []
     for _, data in samples_data.items():
         df = data['data']
@@ -435,7 +432,7 @@ def create_zstat_comparison_table(samples_data: Dict[str, Dict], top_n: int = 50
 def create_zstat_comparison_scatterplot_tabs(samples_data: Dict[str, Dict], order: int = 80) -> Optional[Dict]:
     """
     Generates a SINGLE scatterplot configuration with SWITCHABLE data sets (Buttons).
-    Groups samples by strategy and compares different window sizes.
+    Groups samples by strategy and compares different window sizes
     """
 
     # Group samples by strategy (everything except pos_up/pos_down)
@@ -578,7 +575,7 @@ def create_zstat_comparison_scatterplot_tabs(samples_data: Dict[str, Dict], orde
 def create_pvalue_scatterplot_max_selected(samples_data: Dict[str, Dict], order: int = 70) -> Optional[Dict]:
     """
     Generates a scatterplot for the pair of samples with the MAXIMUM difference in window size.
-    Plots Z-STATISTICS instead of P-values.
+    Plots Z-STATISTICS instead of P-values
     """
 
     # Group samples by strategy
@@ -684,7 +681,7 @@ def create_pvalue_scatterplot_max_selected(samples_data: Dict[str, Dict], order:
 
 
 def create_combined_gene_score_csv(gene_scores_data: Dict[str, Dict], output_dir: Path) -> Dict:
-    """Create a combined CSV file of gene scores for all samples."""
+    """Create a combined CSV file of gene scores for all samples"""
     combined_df = pd.DataFrame()
     
     for _, sample_data in gene_scores_data.items():
@@ -706,13 +703,13 @@ def create_combined_gene_score_csv(gene_scores_data: Dict[str, Dict], output_dir
 # =============================================================================
 
 def natural_sort_key(s):
-    """Key for natural sorting (e.g., '2' < '10')."""
+    """Key for natural sorting (e.g., '2' < '10')"""
     return [int(text) if text.isdigit() else text.lower()
             for text in re.split('([0-9]+)', s)]
 
 
 def parse_input_files(input_files: List[Path], remove_substrings: List[str] = ['.genes']) -> Dict[str, pd.DataFrame]:
-    """Parse all provided input files directly (no directory search)."""
+    """Parse all provided input files directly (no directory search)"""
     gene_scores_data = {}
     
     for f in input_files:
@@ -740,7 +737,7 @@ def parse_input_files(input_files: List[Path], remove_substrings: List[str] = ['
 
 
 def find_and_parse_files(input_dir: Path, remove_substrings: List[str] = ['.genes']) -> Dict[str, pd.DataFrame]:
-    """Find and parse all result files in a directory (legacy mode)."""
+    """Find and parse all result files in a directory (legacy mode)"""
     # Find all .genes.out files in the directory
     input_files = list(input_dir.rglob("*.genes.out"))
     print(f"Found {len(input_files)} .genes.out files in {input_dir}")
@@ -753,7 +750,7 @@ def write_multiqc_files(output_dir: Path, gene_scores_data: Dict[str, Dict],
 
     Plots that only make sense when the mapping window varies (coverage-vs-
     significance, window-size scatterplots) are skipped for 'by_mapping' reports,
-    where the mapping is held constant and only the scoring tool varies.
+    where the mapping is held constant and only the scoring tool varies
     """
     output_dir.mkdir(parents=True, exist_ok=True)
     files = []
@@ -763,13 +760,13 @@ def write_multiqc_files(output_dir: Path, gene_scores_data: Dict[str, Dict],
         print("No gene scores data provided for MultiQC file generation.")
         return files
 
-    # Plots relevant to every report type (comparing whatever the samples are).
+    # Plots relevant to every report type (comparing whatever the samples are)
     files.extend(write_yaml(create_zscore_distribution_boxplot(gene_scores_data, order=1060), f'{output_dir}/zscore_distribution_boxplot_mqc.yaml') or [])
     files.extend(write_yaml(create_unique_n_bonferroni_genes_bargraph(gene_scores_data, thresholds=[0.01, 0.05], order=1050), f'{output_dir}/unique_significant_genes_mqc.yaml') or [])
     files.extend(write_yaml(create_correlation_heatmap(gene_scores_data, order=1030), f'{output_dir}/correlation_heatmap_mqc.yaml') or [])
     files.extend(write_yaml(create_zstat_comparison_table(gene_scores_data, top_n=50, order=1020), f'{output_dir}/zstat_comparison_mqc.yaml') or [])
 
-    # Window-size-specific plots: only meaningful when the mapping strategy varies.
+    # Window-size-specific plots: only meaningful when the mapping strategy varies
     if report_type != 'by_mapping':
         files.extend(write_yaml(create_coverage_vs_significance_plot(gene_scores_data, order=1040), f'{output_dir}/coverage_vs_significance_mqc.yaml') or [])
         files.extend(write_yaml(create_zstat_comparison_scatterplot_tabs(gene_scores_data, order=1010), f'{output_dir}/zstat_comparison_scatterplots_tabs_mqc.yaml') or [])
@@ -877,7 +874,7 @@ if __name__ == "__main__":
                        help='Run MultiQC after generating files')
     args = parser.parse_args()
 
-    # Report context consumed by get_parent_info (module-level; one report per run).
+    # Report context consumed by get_parent_info (module-level; one report per run)
     REPORT_TYPE = args.report_type
     GROUP_LABEL = args.group_label
     

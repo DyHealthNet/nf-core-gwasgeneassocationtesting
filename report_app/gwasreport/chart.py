@@ -1,4 +1,4 @@
-"""One way to show a Plotly figure: a title row with download and fullscreen buttons, then the chart."""
+"""One way to show a Plotly figure: a title row with download and fullscreen buttons, then the chart"""
 
 import itertools
 import re
@@ -9,7 +9,7 @@ import streamlit as st
 from .theme import palette
 
 _ids = itertools.count()
-# The hover toolbar is off: download and fullscreen live in the title row instead.
+# The hover toolbar is off: download and fullscreen live in the title row instead
 CONFIG = {"displayModeBar": False}
 
 
@@ -21,7 +21,7 @@ def _top_margin(fig):
     """Top margin once the in-plot title (about 54px) is gone, with a row of room per legend line.
 
     The legend sits above the plot; long names wrap onto several rows, which would otherwise
-    run into the data.
+    run into the data
     """
     names = [_plain(t.name) for t in fig.data if t.name and t.showlegend is not False]
     if fig.layout.legend.orientation == "v" or fig.layout.legend.yanchor == "top":
@@ -34,7 +34,7 @@ def _hover_names(fig, full):
     """Show each set's full description (`full`: label -> text) in the tooltips of the traces that name sets.
 
     Axis tick labels cannot have tooltips in Plotly, so the data marks carry them: bars, heatmap cells,
-    boxes and lines."""
+    boxes and lines"""
     for t in fig.data:
         if t.type == "bar" and t.orientation == "h" and t.y is not None and all(y in full for y in t.y):
             t.hovertext = [full[y] for y in t.y]
@@ -61,7 +61,7 @@ def _label_hover(fig, full):
     """Row labels that show the set's full description when hovered.
 
     Plotly has no tooltips on tick labels, but annotations do (`hovertext`), so for horizontal bars and
-    heatmaps the left-hand tick labels are replaced by annotations drawn at the same place."""
+    heatmaps the left-hand tick labels are replaced by annotations drawn at the same place"""
     for t in fig.data:
         if t.type == "box" and t.orientation == "h":
             labels = [t.y0 for t in fig.data if t.type == "box"]
@@ -83,7 +83,7 @@ def _grid_margins(fig):
 
     Plotly's automargin measures a label in its default font and ignores the monospace span, so it leaves
     too little room. For those labels the margin is set from their length instead, at 8.2 px per
-    character (7.2 in the usual fonts, with slack for wider fallbacks)."""
+    character (7.2 in the usual fonts, with slack for wider fallbacks)"""
     ys, xs = [], []
     for t in fig.data:
         if t.type in ("bar", "heatmap") and t.y is not None and getattr(t, "orientation", "h") != "v":
@@ -107,7 +107,7 @@ def _grid_margins(fig):
 
 def _legend_room(fig, top):
     """A legend beside the plot must never scroll: if it is taller than the plot, white space is added
-    below the plot (taller figure, same plot area) and the page scrolls instead."""
+    below the plot (taller figure, same plot area) and the page scrolls instead"""
     if fig.layout.legend.orientation != "v":
         return
     entries = [t for t in fig.data if t.name and t.showlegend is not False]
@@ -123,7 +123,7 @@ def _legend_room(fig, top):
 
 
 def prepare(fig, legend="", hover=None, legend_right=False, legend_left=False):
-    """The figure as `chart` shows it, and its top margin (also used to check layouts with kaleido)."""
+    """The figure as `chart` shows it, and its top margin (also used to check layouts with kaleido)"""
     fig = go.Figure(fig)
     if hover:
         _hover_names(fig, hover)
@@ -137,8 +137,7 @@ def prepare(fig, legend="", hover=None, legend_right=False, legend_left=False):
         if room + 4 > top:  # a tall legend makes the figure taller, not the plot area smaller
             fig.update_layout(height=(fig.layout.height or 450) + room + 4 - top)
             top = room + 4
-        # A long setting name can be wider than the labels: widen the left margin rather than cut it off
-        # (~7 px per character in the 12 px sans font).
+        # Widen the margin for long setting names (~7 px per character)
         wide = max(len(_plain(line)) for line in legend.split("<br>")) * 7 + 16
         if wide > (fig.layout.margin.l or 0):
             fig.update_layout(margin=dict(l=wide))
@@ -161,7 +160,7 @@ def chart(container, fig, filename=None, legend="", hover=None, legend_right=Fal
     The PNG keeps the title and gets the theme's surface colour as background, so it reads on a white
     page or a slide. `legend` (colour keys) is centred over the plot area; with `legend_right` it ends at
     the plot's right edge and grows left over the axis labels instead (a narrow plot with long labels); with
-    `legend_left` it sits over the row labels, ending at the plot's left edge, level with the trace legend.
+    `legend_left` it sits over the row labels, ending at the plot's left edge, level with the trace legend
     """
     title = _plain(fig.layout.title.text) if fig.layout.title else ""
     fig, top = prepare(fig, legend, hover, legend_right, legend_left)
@@ -186,7 +185,7 @@ def chart(container, fig, filename=None, legend="", hover=None, legend_right=Fal
     with container.container(horizontal=True, vertical_alignment="center",
                              horizontal_alignment="distribute" if title else "right"):
         if title:
-            # An empty block as wide as the two buttons on the right keeps the title centred.
+            # An empty block as wide as the two buttons on the right keeps the title centred
             st.html('<div style="width:5.2rem"></div>')
             st.html(f'<div style="text-align:center;font-weight:600;font-size:1.05rem">{title}</div>')
         with st.container(horizontal=True, horizontal_alignment="right"):

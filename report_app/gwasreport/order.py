@@ -3,7 +3,7 @@ override ("Global" or the plot's own metric / clustering).
 
 The global order is chosen in the sidebar in two steps: a grouping (none / tissue / positional window) and a
 sort inside it (samplesheet / extensions / mapping size). Everything is computed once per bundle from the run
-columns, not from the mapping names.
+columns, not from the mapping names
 """
 
 import re
@@ -15,14 +15,14 @@ import streamlit as st
 
 GROUPS = {"none": "No grouping", "tissue": "Tissue", "window": "Positional window"}
 SORTS = {"extension": "Extensions", "sheet": "Samplesheet", "size": "Mapping size"}  # the first is the default
-# Extension columns, in the order a mapping's tissue is taken from (TOM always comes with eQTL).
+# Extension columns, in the order a mapping's tissue is taken from (TOM always comes with eQTL)
 SOURCES = {"eqtl_tissue": "eQTL", "hic_file": "Hi-C", "tom_expr": "TOM"}
 TAG_OF = {"eqtl_tissue": "EQTL", "hic_file": "HIC", "tom_expr": "TOM"}  # their tag in mapping names
 METHOD_ORDER = ["MAGMA", "PascalX", "mBAT-combo", "mBAT", "fastBAT"]
 GLOBAL = "global"
 CLUSTER = "cluster"
 INF = float("inf")
-# Words that say what kind of data a setting is, not which tissue: never used to match tissues.
+# Words that say what kind of data a setting is, not which tissue: never used to match tissues
 _STOP = {"hic", "eqtl", "eqtls", "tom", "nmagma", "signifgenepairs", "expression", "gtex", "v8", "gene", "genes",
          "independent", "log2cpm", "the", "and"}
 
@@ -39,13 +39,13 @@ def _overrides():
 
 
 def _cache(bundle):
-    """Cached tables of this bundle under the current hand-set tissue groups (they change groups, order, colours)."""
+    """Cached tables of this bundle under the current hand-set tissue groups (they change groups, order, colours)"""
     sig = frozenset(_overrides().items())
     return bundle.__dict__.setdefault("_order_cache", {}).setdefault(sig, {})
 
 
 def _value(col, v):
-    """The setting as one comparable string, None when the mapping has none."""
+    """The setting as one comparable string, None when the mapping has none"""
     if v is None or (isinstance(v, float) and np.isnan(v)):
         return None
     s = str(v).strip()
@@ -57,12 +57,12 @@ def _value(col, v):
 
 
 def has_sheet(bundle):
-    """True when the bundle knows the samplesheet row of its runs (built with report_order.csv)."""
+    """True when the bundle knows the samplesheet row of its runs (built with report_order.csv)"""
     return "sheet_row" in bundle.runs and bundle.runs["sheet_row"].notna().any()
 
 
 def mappings(bundle):
-    """One row per mapping_id: label, window, extension settings, samplesheet row, size, the GWAS using it."""
+    """One row per mapping_id: label, window, extension settings, samplesheet row, size, the GWAS using it"""
     c = _cache(bundle)
     if "maps" in c:
         return c["maps"]
@@ -88,7 +88,7 @@ def mappings(bundle):
 
 
 def _words(text):
-    """Lower-case words of a setting; CamelCase and digits are split ('PacreaticIslets' -> pacreatic, islets)."""
+    """Lower-case words of a setting; CamelCase and digits are split ('PacreaticIslets' -> pacreatic, islets)"""
     text = re.sub(r"([a-z])([A-Z])", r"\1 \2", str(text))
     return {w for w in re.split(r"[^a-z0-9]+", text.lower()) if len(w) >= 3 and w not in _STOP and not w.isdigit()}
 
@@ -111,7 +111,7 @@ def tissue_groups(bundle):
     Groups are ranked by how many GWAS use them (more first), then by samplesheet position, then by name.
 
     Returns (group of each node {(column, value): group id}, table with one row per setting: group (rank), name,
-    n_gwas, source, setting, setting_gwas, how, col, value, auto (the automatic group name), manual)."""
+    n_gwas, source, setting, setting_gwas, how, col, value, auto (the automatic group name), manual)"""
     c = _cache(bundle)
     if "groups" in c:
         return c["groups"]
@@ -164,7 +164,7 @@ def tissue_groups(bundle):
                         link(a, b, "used together in a mapping")
 
     def unmatched(col, other):
-        """Settings of `col` whose group has no setting of `other` yet."""
+        """Settings of `col` whose group has no setting of `other` yet"""
         with_other = {find(n) for n in by_source[other]}
         return [n for n in by_source[col] if find(n) not in with_other]
 
@@ -227,7 +227,7 @@ def tissue_groups(bundle):
 
 
 def _mapping_table(bundle):
-    """mappings() plus the sort parts every order uses: extension key and tissue group rank."""
+    """mappings() plus the sort parts every order uses: extension key and tissue group rank"""
     c = _cache(bundle)
     if "table" in c:
         return c["table"]
@@ -252,7 +252,7 @@ def _mapping_table(bundle):
 # --------------------------------------------------------------------------- #
 
 def choice(bundle):
-    """(group, sort) as chosen in the sidebar; samplesheet falls back to extensions in an older bundle."""
+    """(group, sort) as chosen in the sidebar; samplesheet falls back to extensions in an older bundle"""
     group = st.session_state.get("order_group", "none")
     sort = st.session_state.get("order_sort") or "extension"
     if sort == "sheet" and not has_sheet(bundle):
@@ -266,7 +266,7 @@ def describe(bundle):
 
 
 def sidebar(bundle):
-    """The sidebar's order section (under "Visualisation")."""
+    """The sidebar's order section (under "Visualisation")"""
     sorts = [s for s in SORTS if s != "sheet" or has_sheet(bundle)]
     if st.session_state.get("order_sort") not in sorts:
         st.session_state["order_sort"] = sorts[0]
@@ -285,7 +285,7 @@ def sidebar(bundle):
 
 
 def _apply_edits(key, table):
-    """on_change of the tissue editor: its edited group names become hand-set groups."""
+    """on_change of the tissue editor: its edited group names become hand-set groups"""
     hand = _overrides()
     for row, change in st.session_state[key].get("edited_rows", {}).items():
         if "group" not in change:
@@ -308,7 +308,7 @@ def _reset_groups():
 
 def tissue_editor(bundle):
     """Sidebar expander: every eQTL / Hi-C / TOM setting with its tissue group, the group editable by hand.
-    Groups drive the tissue grouping, the tie order of the extension sort and the tag colours."""
+    Groups drive the tissue grouping, the tie order of the extension sort and the tag colours"""
     _, table = tissue_groups(bundle)
     if table.empty:
         return
@@ -347,7 +347,7 @@ def _key(m, group, sort):
 
 
 def rank(bundle, group=None, sort=None):
-    """{mapping_id: position} in the global order (or the given one)."""
+    """{mapping_id: position} in the global order (or the given one)"""
     g, s = choice(bundle)
     group, sort = group or g, sort or s
     c = _cache(bundle)
@@ -359,7 +359,7 @@ def rank(bundle, group=None, sort=None):
 
 
 def label_rank(bundle):
-    """{mapping label: position}: for places keyed by the label (several ids can share one label)."""
+    """{mapping label: position}: for places keyed by the label (several ids can share one label)"""
     maps = mappings(bundle)
     out = {}
     for mid, k in rank(bundle).items():
@@ -379,7 +379,7 @@ def sort_labels(bundle, labels):
 
 
 def method_key(method):
-    """MAGMA, PascalX, mBAT-combo, mBAT, fastBAT, then other methods, then the baseline scoring methods."""
+    """MAGMA, PascalX, mBAT-combo, mBAT, fastBAT, then other methods, then the baseline scoring methods"""
     m = str(method)
     if m in METHOD_ORDER:
         return (0, METHOD_ORDER.index(m), m)
@@ -391,7 +391,7 @@ def methods(values):
 
 
 def gwas(bundle, values):
-    """GWAS in samplesheet order (their first row), else alphabetical."""
+    """GWAS in samplesheet order (their first row), else alphabetical"""
     values = list(dict.fromkeys(values))
     if not has_sheet(bundle):
         return sorted(values)
@@ -400,7 +400,7 @@ def gwas(bundle, values):
 
 
 def sort_runs(bundle, runs, by=("gwas", "mapping", "method")):
-    """`runs` (with gwas, mapping_id, method_label) sorted level by level in `by`."""
+    """`runs` (with gwas, mapping_id, method_label) sorted level by level in `by`"""
     r = rank(bundle)
     g = {v: k for k, v in enumerate(gwas(bundle, runs["gwas"]))}
     keys = {"gwas": runs["gwas"].map(g),
@@ -413,7 +413,7 @@ def sort_runs(bundle, runs, by=("gwas", "mapping", "method")):
 def setting_rank(bundle):
     """{(tag, detail as in mapping names): sort key} of every eQTL / Hi-C / TOM setting: its tissue group's rank,
     then how many GWAS use the setting, then its samplesheet row. Colours are handed out in this order, so the
-    tissues used most get the first colours and matched tissues (eQTL Cortex, Hi-C DLPFC) share one."""
+    tissues used most get the first colours and matched tissues (eQTL Cortex, Hi-C DLPFC) share one"""
     c = _cache(bundle)
     if "settings" in c:
         return c["settings"]
@@ -447,7 +447,7 @@ def n_extensions(row):
 
 def more_extended(bundle, row_a, row_b):
     """(fewer, more): the two runs ordered so that `more` has more extensions (eQTL / Hi-C / TOM), then the larger
-    positional window, then the later place in the global order. ΔZ is Z(more) − Z(fewer)."""
+    positional window, then the later place in the global order. ΔZ is Z(more) − Z(fewer)"""
     def key(row):
         window = sum(float(row.get(c)) for c in ("pos_up", "pos_down") if pd.notna(row.get(c)))
         return (n_extensions(row), window, rank(bundle).get(str(row["mapping_id"]), 0), method_key(row["method_label"]))
@@ -460,7 +460,7 @@ def more_extended(bundle, row_a, row_b):
 
 def cluster_order(sim: pd.DataFrame):
     """Leaf order of an average-linkage clustering of a similarity matrix (1 = same; distance 1 − similarity).
-    Merged clusters are joined at their closest ends, so neighbours in the order are similar."""
+    Merged clusters are joined at their closest ends, so neighbours in the order are similar"""
     ids = list(sim.index)
     n = len(ids)
     if n < 3:
@@ -490,7 +490,7 @@ def cluster_order(sim: pd.DataFrame):
 
 
 def order_choice(container, key, metric_names=(), cluster_names=(), help=None):
-    """The selectbox of a plot's own order; returns the picked option (for `apply_order`)."""
+    """The selectbox of a plot's own order; returns the picked option (for `apply_order`)"""
     bundle = st.session_state.get("bundle")
     options = [GLOBAL, *metric_names, *(f"{CLUSTER}:{c}" for c in cluster_names)]
     if st.session_state.get(key) not in options:
@@ -510,7 +510,7 @@ def order_choice(container, key, metric_names=(), cluster_names=(), help=None):
 def apply_order(picked, ids, metrics=None, clusters=None):
     """`ids` (in global order) in the order `picked`: GLOBAL, a name in `metrics` ({name: {id: value}}, largest
     first, ties and missing values in global order) or 'cluster:<name>' of `clusters` ({name: similarity
-    DataFrame over ids})."""
+    DataFrame over ids})"""
     ids = list(ids)
     if picked == GLOBAL or picked is None:
         return ids
@@ -526,6 +526,6 @@ def apply_order(picked, ids, metrics=None, clusters=None):
 
 def plot_order(container, key, ids, metrics=None, clusters=None, help=None):
     """A plot's own "Order" choice: Global (the sidebar's), one of `metrics` or a clustering of one of
-    `clusters` (see apply_order). `ids` come in global order; returns them in the chosen one."""
+    `clusters` (see apply_order). `ids` come in global order; returns them in the chosen one"""
     picked = order_choice(container, key, list(metrics or {}), list(clusters or {}), help)
     return apply_order(picked, ids, metrics, clusters)

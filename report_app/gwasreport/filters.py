@@ -1,4 +1,4 @@
-"""Shared widgets: significance settings, cascading run filters, URL state."""
+"""Shared widgets: significance settings, cascading run filters, URL state"""
 
 import pandas as pd
 import streamlit as st
@@ -11,7 +11,7 @@ ANY = "(any)"
 
 
 def seed(key, default, parse=str):
-    """Initialise session state from the URL (?key=value) once, else from default."""
+    """Initialise session state from the URL (?key=value) once, else from default"""
     if key in st.session_state:
         return
     raw = st.query_params.get(key)
@@ -25,7 +25,7 @@ def seed(key, default, parse=str):
 
 
 def publish(*keys):
-    """Mirror widget state into the URL so the current view can be bookmarked."""
+    """Mirror widget state into the URL so the current view can be bookmarked"""
     for key in keys:
         val = st.session_state.get(key)
         if val is None:
@@ -35,14 +35,14 @@ def publish(*keys):
 
 def restore(*keys):
     """Widget values kept by `keep` on an earlier visit of the page, for widgets whose key Streamlit dropped
-    when another page was shown. Call before the widgets; a value another page set on purpose stays."""
+    when another page was shown. Call before the widgets; a value another page set on purpose stays"""
     for key in keys:
         if key not in st.session_state and f"_kept_{key}" in st.session_state:
             st.session_state[key] = st.session_state[f"_kept_{key}"]
 
 
 def keep(*keys):
-    """Copy widget values to plain session keys, which survive a page switch (widget keys do not)."""
+    """Copy widget values to plain session keys, which survive a page switch (widget keys do not)"""
     for key in keys:
         if key in st.session_state:
             st.session_state[f"_kept_{key}"] = st.session_state[key]
@@ -53,7 +53,7 @@ def _bool(v):
 
 
 def gene_universe_sidebar(bundle) -> bool:
-    """'Protein-coding genes only' switch; returns whether it is on."""
+    """'Protein-coding genes only' switch; returns whether it is on"""
     seed("coding_only", False, _bool)
     st.sidebar.header("Genes")
     st.sidebar.toggle(
@@ -74,7 +74,7 @@ def gene_universe_sidebar(bundle) -> bool:
 
 
 def significance_sidebar() -> tuple:
-    """Global significance controls; returns (Significance, common_genes_only)."""
+    """Global significance controls; returns (Significance, common_genes_only)"""
     seed("sig_mode", "bonferroni", lambda v: v if v in MODES else "bonferroni")
     seed("sig_alpha", 0.05, lambda v: min(ALPHAS, key=lambda a: abs(a - float(v))))
     seed("sig_top_n", 100, int)
@@ -96,7 +96,7 @@ def significance_sidebar() -> tuple:
 def cascade(runs: pd.DataFrame, dims: dict, key_prefix, skip=(), defaults=None, container=None):
     """One select box per dimension, each limited to values left by the ones before it.
 
-    Returns the filtered runs and the chosen values ({dim: value or ANY}).
+    Returns the filtered runs and the chosen values ({dim: value or ANY})
     """
     container = container or st
     defaults = defaults or {}
@@ -154,7 +154,7 @@ def multicheck(label, options, key, default=None, format_func=str, max_selection
     Streamlit's own multi-select drops chosen options from its list; this one keeps the full list in
     a popover, ticks what is selected and unticks to remove. `groups` ({name: options}) add
     "all <name>" buttons that add those options. The selection lives in st.session_state[key] (a list in
-    option order), like the multiselect it replaces.
+    option order)
     """
     options = list(options)
     if key not in st.session_state:
@@ -192,15 +192,13 @@ def cascade_multi(runs: pd.DataFrame, dims: dict, key_prefix):
 
     Everything starts selected ("all"); a dimension that is still "all" stays "all" when an earlier
     filter narrows its options. Returns the filtered runs and the names of dimensions with nothing
-    selected (the caller should ask for at least one).
+    selected (the caller should ask for at least one)
     """
     cols = st.columns(min(len(dims), 4) or 1)
     empty = []
     for i, (dim, label) in enumerate(dims.items()):
         options = sorted(runs[dim].unique(), key=lambda v: (v == NA, v))
-        # "n/a" means the setting does not apply to that run (e.g. no tissue for a positional-only mapping).
-        # Mapping type already decides which of those runs are in, so it is no choice here: those runs pass
-        # every filter of such a setting, and the setting is hidden when no run has a value for it.
+        # "n/a" (setting does not apply) is decided by mapping type, so those runs always pass
         applies = dim not in ("gwas", "method_label", "mapping_type")
         if applies:
             options = [o for o in options if o != NA]

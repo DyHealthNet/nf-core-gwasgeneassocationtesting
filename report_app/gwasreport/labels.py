@@ -1,4 +1,4 @@
-"""Mapping names for plots: parts coloured by source, optionally bold."""
+"""Mapping names for plots: parts coloured by source, optionally bold"""
 
 import re
 
@@ -8,7 +8,7 @@ from . import order
 from .data import PARAM_DIMS
 from .theme import palette
 
-# Run columns that describe the mapping (as opposed to the GWAS and the method).
+# Run columns that describe the mapping (as opposed to the GWAS and the method)
 MAPPING_DIMS = ("mapping_type", "eqtl_tissue", "hic_file", *PARAM_DIMS)
 
 
@@ -17,12 +17,12 @@ def plain(text):
 
 
 def colour_on():
-    """Whether the sidebar's "Colour mapping parts" switch is on (drawn by app.py on every page)."""
+    """Whether the sidebar's "Colour mapping parts" switch is on (drawn by app.py on every page)"""
     return st.session_state.get("map_color_parts", True)
 
 
 def visualisation_sidebar(bundle):
-    """The sidebar's "Visualisation" section, the same on every page: colour switch and the global order."""
+    """The sidebar's "Visualisation" section, the same on every page: colour switch and the global order"""
     st.sidebar.header("Visualisation")
     st.sidebar.toggle("Colour mapping parts", value=True, key="map_color_parts",
                       help="Colour the parts of a mapping name by source: positional black, eQTL blue, "
@@ -31,7 +31,7 @@ def visualisation_sidebar(bundle):
 
 
 def style_mapping(text, colored, bold=False):
-    """HTML for a Plotly label: 'U0D0 EQTL x HIC y TOM z' with each source's part coloured."""
+    """HTML for a Plotly label: 'U0D0 EQTL x HIC y TOM z' with each source's part coloured"""
     if colored:
         pal = palette()
         colors = {"pos": pal.ink, "EQTL": pal.categorical[0], "HIC": pal.categorical[1],
@@ -46,7 +46,7 @@ SOURCE_TAG = {"EQTL": "eQTL", "HIC": "Hi-C", "TOM": "TOM"}
 
 
 def source_parts(text):
-    """{'EQTL': 'Brain Cortex', 'HIC': 'U0D0 Liver'}: what each source of a mapping name specifies."""
+    """{'EQTL': 'Brain Cortex', 'HIC': 'U0D0 Liver'}: what each source of a mapping name specifies"""
     out = {}
     for part in re.split(r"\s(?=(?:EQTL|HIC|TOM)\s)", text)[1:]:
         key, rest = part.split(" ", 1)
@@ -59,7 +59,7 @@ def variant_colours(mapping_labels):
 
     Every source numbers its settings the same way, in the global tissue order (`order.setting_rank`): the first
     gets the palette's first colour (blue), the second the next, and so on. Which source a colour belongs to is
-    told by the tag it colours."""
+    told by the tag it colours"""
     pal = palette().categorical
     found = {}
     for label in mapping_labels:
@@ -67,8 +67,7 @@ def variant_colours(mapping_labels):
             found.setdefault(key, set()).add(detail)
     bundle = st.session_state.get("bundle")
     rank = order.setting_rank(bundle) if bundle is not None else {}
-    # In the tissue order (most-used tissue first; matched eQTL / Hi-C / TOM settings at the same place), so the
-    # same tissue gets the same colour in every source; unknown settings after them, alphabetically.
+    # Tissue order, so one tissue has the same colour in every source; unknown settings last
     return {(key, detail): pal[j % len(pal)]
             for key in SOURCE_TAG
             for j, detail in enumerate(sorted(found.get(key, []),
@@ -82,7 +81,7 @@ def grid_labels(rows):
     """Plot labels that line up as a grid: rows are lists of cells (text, colour or None), one cell per
     column, '' for a column the row has nothing in. Cells are padded to the column's widest text and shown
     in a monospace font, so the columns stay aligned in axis labels and legends, and every row keeps all
-    its separators:  'MAGMA • U0D0 • eQTL • Hi-C •      • Cortex'."""
+    its separators:  'MAGMA • U0D0 • eQTL • Hi-C •      • Cortex'"""
     widths = [max(len(r[c][0]) for r in rows) for c in range(len(rows[0]))] if rows else []
     out = []
     for r in rows:
@@ -99,7 +98,7 @@ def variant_legend(colours, width=110):
 
     One line per source (eQTL, Hi-C, TOM); a source with many settings continues on a further line once a
     line passes `width` characters, so nothing is cut off at the plot's edge. It becomes an annotation above
-    the plot, so the PNG download and the fullscreen view carry it too."""
+    the plot, so the PNG download and the fullscreen view carry it too"""
     lines = []
     for key, tag in SOURCE_TAG.items():
         rows, row, used = [], [], len(tag) + 1
@@ -121,7 +120,7 @@ def variant_legend(colours, width=110):
 
 def legend_blocks(labels, colours=None):
     """HTML legend for a column beside a plot: per source (eQTL, Hi-C, TOM) a block with its name centred
-    above one line per setting. labels: the mapping labels the plot shows; colours as in mapping_grid."""
+    above one line per setting. labels: the mapping labels the plot shows; colours as in mapping_grid"""
     colours = colours or variant_colours(labels)
     used = {(k, d) for lbl in labels for k, d in source_parts(lbl).items()}
     blocks = []
@@ -140,7 +139,7 @@ def mapping_grid(labels, focus=None, colours=None, legend_width=110, positional_
     source tags in a monospace grid. Returns (names {id: plot label}, legend html, tooltips {plot label:
     full name}). labels: {id: mapping label}, in plot order; colours: variant_colours of a larger set, so a
     setting keeps its colour across plots (default: of these mappings). `focus` is drawn bold;
-    legend_width: characters per legend line (narrow for a plot in a column)."""
+    legend_width: characters per legend line (narrow for a plot in a column)"""
     ids = list(labels)
     colours = colours or variant_colours(labels.values())
     src = {i: source_parts(labels[i]) for i in ids}
@@ -156,7 +155,7 @@ def mapping_grid(labels, focus=None, colours=None, legend_width=110, positional_
 
 
 def full_name(lead, mapping, rest):
-    """One-line hover text of a set: 'MAGMA · U0D0 · eQTL Brain Cortex · Hi-C U0D0 Liver · GWAS'."""
+    """One-line hover text of a set: 'MAGMA · U0D0 · eQTL Brain Cortex · Hi-C U0D0 Liver · GWAS'"""
     parts = re.split(r"\s(?=(?:EQTL|HIC|TOM)\s)", mapping)
     return " \u00b7 ".join([*lead, parts[0], *(f"{SOURCE_TAG[k]} {d}" for k, d in source_parts(mapping).items()),
                            *rest])
@@ -164,7 +163,7 @@ def full_name(lead, mapping, rest):
 
 def link_style(df, columns=("symbol", "gene")):
     """A Styler that shows the clickable columns in the link colour: the table grid draws only cell text
-    colours (no underline, no HTML), and combining-character underlines come out as broken lines."""
+    colours (no underline, no HTML), and combining-character underlines come out as broken lines"""
     if df.size > 250_000:  # Pandas' Styler refuses (and is slow beyond) this many cells: plain table then
         return df
     colour = palette().categorical[0]
@@ -178,7 +177,7 @@ EXTENSION, NOTHING = "Extension data", "Nothing"
 
 
 def _mix(hex_colour, toward, share):
-    """`hex_colour` with `share` of it kept and the rest taken from `toward` (a lighter or darker shade)."""
+    """`hex_colour` with `share` of it kept and the rest taken from `toward` (a lighter or darker shade)"""
     a = [int(hex_colour[k:k + 2], 16) for k in (1, 3, 5)]
     b = [int(toward[k:k + 2], 16) for k in (1, 3, 5)]
     return "#" + "".join(f"{round(x * share + y * (1 - share)):02x}" for x, y in zip(a, b))
@@ -190,7 +189,7 @@ def mapping_styles(runs, varying, colour_by, shape_by, shade=False):
     Any setting that differs between the sets (`varying`: {run column: label}, the label being what
     `colour_by` / `shape_by` name) can drive the colour (one hue per value) or the shape (one shape per
     value). "Extension data" is a shape choice of its own: one shape per distinct eQTL / Hi-C / TOM setting. With `shade`, the colour of a set is lighter for a small positional window and darker for a
-    large one, within its hue."""
+    large one, within its hue"""
     pal = palette()
     extension = [" · ".join(f"{SOURCE_TAG[k]} {d}" for k, d in source_parts(m).items()) or "no extension"
                  for m in runs["mapping_label"]]
@@ -203,7 +202,7 @@ def mapping_styles(runs, varying, colour_by, shape_by, shade=False):
         return [str(v) for v in runs[dim]] if dim else ["all"] * len(runs)
 
     colour_keys, shape_keys = keys(colour_by), keys(shape_by)
-    # Legend entries (and so the hues) follow the global order: a value stands where its first set stands.
+    # Legend entries (and so the hues) follow the global order: a value stands where its first set stands
     bundle = st.session_state.get("bundle")
     rank = order.rank(bundle) if bundle is not None and "mapping_id" in runs else {}
     place = [rank.get(str(m), len(rank)) for m in runs["mapping_id"]] if rank else [0] * len(runs)

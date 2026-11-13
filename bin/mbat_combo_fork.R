@@ -1,30 +1,12 @@
 #!/usr/bin/env Rscript
-# =============================================================================
-# mBAT-combo on a custom SNP-to-gene mapping (fork of the original implementation)
-# =============================================================================
-#
-# GCTA's `--mBAT-combo` only accepts gene *coordinates* (`--mBAT-gene-list`) and
-# assigns SNPs by a physical window, so it cannot represent the distal / many-to-
-# many eQTL and Hi-C links carried in this pipeline's `.annot`. To run mBAT-combo
-# on those explicit SNP sets we reuse the *original authors' statistical code* and
-# replace only the data plumbing (their window-based snp2gene and precomputed-LD
-# I/O):
-#
-#   * P_fastBAT : computed by the official GCTA binary via set-based
-#                 `--fastBAT --fastBAT-set-list` (handles distal SNPs; LD from
-#                 the reference genotypes, no distance cutoff).
-#   * P_mBAT    : the truncated-eigendecomposition quadratic form, computed by the
-#                 authors' `mbat_SVD()` from z = beta/se and the LD matrix R of the
-#                 set's SNPs (here R = cor() of the reference genotypes for exactly
-#                 the SNPs in the set).
-#   * P_mBATcombo: ACAT combination of the two, via the authors' `ACATO()`.
-#
-# The three functions below (ACATO, mbat_SVD, allele_flip_gwas_beta) are taken
-# VERBATIM from Share-AL-work/mBAT.combo (R/ACATO.R, R/mbat_SVD.R,
-# R/allele_flip_gwas_beta.R; author: Ang Li, ang.li@uq.edu.au). Upstream does not
-# declare an explicit licence — see the note in the pipeline docs. Only the driver
-# at the bottom (custom-set handling + BEDMatrix LD) is new.
-# =============================================================================
+# mBAT-combo on the pipeline's .annot SNP sets. GCTA --mBAT-combo only takes gene
+# windows, so it cannot use distal eQTL / Hi-C SNPs
+#   P_fastBAT   from GCTA --fastBAT-set-list
+#   P_mBAT      mbat_SVD() with LD = cor() of the panel genotypes of the set
+#   P_mBATcombo ACATO() of both
+# ACATO, mbat_SVD and allele_flip_gwas_beta are verbatim from Share-AL-work/mBAT.combo
+# (Ang Li); upstream has no explicit licence, see docs. Only the driver is new
+# Details and speedups: docs/pascalx_mbat_combo_internals.md
 
 suppressMessages({
   library(optparse)
@@ -124,11 +106,11 @@ allele_flip_gwas_beta <-function(gwas,info_LD,no_AF) {
 }
 
 # =============================================================================
-# DRIVER (new): custom-set mBAT-combo
+# DRIVER (new)
 # =============================================================================
 
 parse_annot <- function(path) {
-  # MAGMA .annot: gene <tab> chr:start:end <tab> snp1 <tab> snp2 ...  (# comments)
+  # gene <tab> chr:start:end <tab> snp1 <tab> snp2 ...
   sets <- list()
   con <- file(path, "r")
   on.exit(close(con))
@@ -164,7 +146,7 @@ main <- function() {
   names(gwas) <- c("snp", "A1", "A2", "AF1", "beta", "se", "P", "N")
 
   fb <- data.table::fread(opt$fastbat)
-  # set-based fastBAT output has a "Set" column (= gene id).
+  # set-based fastBAT has a "Set" column (= gene id)
   if (!"Set" %in% names(fb) && "Gene" %in% names(fb)) data.table::setnames(fb, "Gene", "Set")
 
   ga <- data.table::fread(opt$annotation,
@@ -185,7 +167,7 @@ main <- function() {
     geno <- as.matrix(BM[, idx, drop = FALSE])
     colnames(geno) <- snps
     af_counted <- colMeans(geno, na.rm = TRUE) / 2
-    # A1Freq = frequency of bim A1; geno may count A1 or A2 (uniform convention).
+    # A1Freq = frequency of bim A1; geno counts A1 or A2
     a1freq <- if (counts_a1) af_counted else 1 - af_counted
 
     info_LD <- data.frame(ID = snps, A1 = bim$A1[idx], A2 = bim$A2[idx],
@@ -200,8 +182,6 @@ main <- function() {
     fb_call <- fb[fb$Set == ID, ]
     if (nrow(fb_call) == 0) next
 
-    # LD among the (allele-aligned, position-sorted) SNPs. cor() is invariant to
-    # the uniform A1/A2 coding choice, so it matches the z allele alignment.
     gf <- geno[, gwas_final$snp, drop = FALSE]
     R <- cor(gf)
     eig <- eigen(R, symmetric = TRUE)

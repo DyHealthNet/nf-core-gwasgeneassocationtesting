@@ -1,16 +1,7 @@
 #!/usr/bin/env python3
-"""Convert a MAGMA ``.annot`` file into a GCTA set-list.
+"""Convert a MAGMA ``.annot`` into GCTA set-list chunks for --fastBAT-set-list
 
-GCTA's set-based fastBAT / mBAT-combo (``--fastBAT-set-list``) takes an explicit
-set of SNPs per gene instead of gene coordinates, so it includes the distal
-eQTL / Hi-C SNPs that a positional window (``--mBAT-gene-list``) would miss. The
-LD between the listed SNPs is computed from the reference genotypes, so distance
-to the gene body is irrelevant.
-
-Input ``.annot`` line:  ``gene_id <tab> chr:start:end <tab> snp1 <tab> snp2 ...``
-(``#`` comment lines are skipped).
-
-Output GCTA set format::
+Output format::
 
     ENSG001
     1:1500:A:G
@@ -51,7 +42,7 @@ def parse_args():
 
 
 def load_ma_snps(ma_path):
-    """Return the set of SNP IDs (first column) in a GCTA .ma file, skipping the header."""
+    """Return the set of SNP IDs (first column) in a GCTA .ma file, skipping the header"""
     snps = set()
     with open(ma_path) as fin:
         next(fin, None)  # header
@@ -67,7 +58,7 @@ def iter_sets(annot_path, keep=None, min_snps=1):
 
     If ``keep`` is given (a set of SNP IDs), each gene's SNPs are filtered to that
     set and genes left with fewer than ``min_snps`` SNPs are skipped. This drops
-    the sets that would otherwise make GCTA fastBAT abort with std::bad_alloc.
+    the sets that would otherwise make GCTA fastBAT abort with std::bad_alloc
     """
     for line in open(annot_path):
         if line.startswith("#"):
@@ -107,7 +98,7 @@ def make_entry_chunks(sets, max_entries):
     contributes k entries. This function limits the total entry count directly.
 
     A single gene whose SNPs alone exceed the limit is emitted as its own chunk
-    rather than being silently dropped.
+    rather than being silently dropped
     """
     chunk = []
     total = 0
@@ -125,7 +116,7 @@ def make_entry_chunks(sets, max_entries):
 
 
 def make_snp_chunks(sets, max_snps):
-    """Yield lists of (gene, snps), each with at most max_snps unique SNPs."""
+    """Yield lists of (gene, snps), each with at most max_snps unique SNPs"""
     chunk = []
     seen = set()
     for gene, snps in sets:

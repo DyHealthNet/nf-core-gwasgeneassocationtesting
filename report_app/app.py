@@ -2,7 +2,7 @@
 
 Run:  streamlit run <app folder>/app.py -- --data <outdir>/report_data
   or: streamlit run <app folder>/app.py -- --data-zip <path>/data.zip
-Add `--reference <file or folder>` to offer reference gene lists on the Reference comparison page.
+Add `--reference <file or folder>` to offer reference gene lists on the Reference comparison page
 """
 
 import sys
@@ -30,7 +30,7 @@ st.html("""<style>
 
 
 def bundle_source():
-    """Pick the data folder: configured path, or an uploaded bundle .zip."""
+    """Pick the data folder: configured path, or an uploaded bundle .zip"""
     configured = configured_data_dir()
     with st.sidebar.expander("Data source", expanded=configured is None):
         upload = st.file_uploader("Upload a report_data .zip", type="zip",
@@ -47,7 +47,7 @@ def bundle_source():
 
 root = bundle_source()
 if root is None:
-    # The uploader can report nothing for one run right after a page switch; keep the folder in use.
+    # The uploader can report nothing for one run right after a page switch; keep the folder in use
     root = st.session_state.get("_report_root")
 if root is not None:
     st.session_state["_report_root"] = root

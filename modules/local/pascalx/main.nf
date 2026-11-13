@@ -1,15 +1,5 @@
-// PascalX gene scoring. Aggregates SNP p-values to gene-level p-values using LD
-// from a reference panel. Output is rewritten to the MAGMA .genes.out column
-// format so it is interchangeable with the other gene-scoring methods downstream.
-//
-// Two SNP-to-gene modes, selected with --pascalx_mode:
-//   * 'mapping' (default): score exactly the SNP-to-gene assignment the pipeline
-//     built (positional + eQTL + Hi-C), handed over as the merged .annot file —
-//     the same input MAGMA and mBAT-combo get, so all three are directly
-//     comparable on identical SNP sets.
-//   * 'native': let PascalX do its own positional-window assignment instead. The
-//     workflow then only feeds it window-only samplesheet rows, since PascalX's
-//     window logic cannot represent eQTL or Hi-C links.
+// PascalX gene scoring. --pascalx_mode 'mapping' scores the merged .annot (like MAGMA),
+// 'native' uses PascalX's own window (window-only rows)
 process PASCALX {
     tag "${meta.id}"
     label 'process_xhigh'
@@ -30,8 +20,7 @@ process PASCALX {
     def mode_arg = params.pascalx_mode == 'mapping' ?
         "--mapping-annot ${mapping_annot}" :
         "--window ${meta.window ?: 0}"
-    // cupy replaces numpy for the per-gene linear algebra; the accelerator
-    // request is attached in conf/modules.config when params.pascalx_gpu is set.
+    // GPU request is set in conf/modules.config
     def gpu_arg = params.pascalx_gpu ? "--gpu" : ""
     def gpu_check = params.pascalx_gpu ? '''
     if [ -n "${CONDA_PREFIX:-}" ] && [ -d "$CONDA_PREFIX/targets/x86_64-linux" ]; then

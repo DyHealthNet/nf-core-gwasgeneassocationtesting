@@ -1,10 +1,4 @@
-// Simple SNP-p-value aggregation baselines: each gene's score is computed from
-// the p-values of the SNPs annotated to it, with no LD correction. Which
-// aggregation is used comes from meta.method (see params.baseline_methods) —
-// 'meanchi2' (MAGMA-lite), 'fisher', 'minp' (Sidak) or 'meanp' (naive mean).
-// Several can be enabled at once; each runs as its own task and is reported as
-// its own tool. Output uses the MAGMA gene-level format so it is directly
-// comparable to the other scoring methods.
+// Baselines without LD correction; meta.method = meanchi2, fisher, minp (Sidak) or meanp
 process MEAN_SNP_PVALUE {
     tag "${meta.id}"
     label 'process_low'

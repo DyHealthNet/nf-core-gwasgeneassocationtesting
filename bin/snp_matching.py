@@ -7,7 +7,7 @@ allele columns only match where that source happens to list the alleles in the
 same order as the .bim, so variants are matched on chromosome, position and the
 *set* of their two alleles instead.
 
-Used by normalize_GWAS.py, prepare_ma.py and eQTL-mapping.py.
+Used by normalize_GWAS.py, prepare_ma.py and eQTL-mapping.py
 """
 import logging
 
@@ -19,7 +19,7 @@ COMPLEMENT = str.maketrans("ACGT", "TGCA")
 KEYS = ["chr", "pos", "lo", "hi"]
 
 # Lower-case GWAS header names per field, in order of preference. Shared by
-# normalize_GWAS.py and prepare_ma.py so both read the same columns of a file.
+# normalize_GWAS.py and prepare_ma.py so both read the same columns of a file
 CHR_ALIASES = ["hg19chr", "chr", "chrom", "chromosome"]
 POS_ALIASES = ["bp", "pos", "position", "pos_grch37", "base_pair_location"]
 REF_ALIASES = ["a2", "ref", "reference", "allele2", "other_allele", "nea", "non_effect_allele"]
@@ -28,7 +28,7 @@ PVAL_ALIASES = ["pval", "p", "p-value", "pvalue", "p_value", "p.val", "p.value"]
 
 
 def find_column(headers, aliases):
-    """Index of the first alias found in ``headers`` (lower-cased names), else None."""
+    """Index of the first alias found in ``headers`` (lower-cased names), else None"""
     for alias in aliases:
         if alias in headers:
             return headers.index(alias)
@@ -36,18 +36,18 @@ def find_column(headers, aliases):
 
 
 def allele_key(a, b):
-    """Order-independent key for an allele pair: the two alleles sorted."""
+    """Order-independent key for an allele pair: the two alleles sorted"""
     swap = a > b
     return a.where(~swap, b), b.where(~swap, a)
 
 
 def clean_chr(chrom):
-    """'chr1' / '1' -> '1'; 'X' -> '23', the code the reference .bim uses."""
+    """'chr1' / '1' -> '1'; 'X' -> '23', the code the reference .bim uses"""
     return chrom.astype(str).str.strip().str.replace("chr", "", regex=False).replace({"X": "23"})
 
 
 def load_reference(bim_path):
-    """Read the .bim as chr, pos, allele key (lo, hi) and ref_id."""
+    """Read the .bim as chr, pos, allele key (lo, hi) and ref_id"""
     logger.info(f"Loading reference SNPs from {bim_path}")
     bim = pd.read_csv(bim_path, sep=r"\s+", header=None, usecols=[0, 1, 3, 4, 5],
                       names=["chr", "ref_id", "pos", "b1", "b2"],
@@ -72,14 +72,14 @@ def match_to_reference(df, bim, label):
     order does not matter. SNVs that still do not match are retried on the other
     strand (both alleles complemented); A/T and C/G SNPs are never flipped because
     their strand cannot be told apart. Column ``strand_flipped`` marks the rows
-    matched on the other strand. Logs how many matched in which way.
+    matched on the other strand. Logs how many matched in which way
     """
     df = df.copy()
     df["lo"], df["hi"] = allele_key(df["a1"], df["a2"])
     merged = df.merge(bim, on=KEYS, how="left")
     hit = merged["ref_id"].notna()
 
-    # Retry unmatched non-palindromic SNVs on the other strand.
+    # Retry unmatched non-palindromic SNVs on the other strand
     snv = merged["a1"].str.len().eq(1) & merged["a2"].str.len().eq(1)
     palindromic = merged["a1"].str.translate(COMPLEMENT).eq(merged["a2"])
     retry = ~hit & snv & ~palindromic

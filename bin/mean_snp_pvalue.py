@@ -32,14 +32,14 @@ def clamp_p(p):
 # --- baseline methods: each takes a list of SNP p-values, returns (p_gene, zstat) ---
 
 def score_meanp(pvals):
-    """Naive mean of raw p-values. Not a calibrated p-value, kept for backward compat."""
+    """Naive mean of raw p-values. Not a calibrated p-value, kept for backward compat"""
     p_gene = float(np.mean(pvals))
     zstat = float(-norm.ppf(clamp_p(p_gene)))
     return p_gene, zstat
 
 
 def score_minp(pvals):
-    """Sidak-corrected minimum p-value. Assumes independent SNPs."""
+    """Sidak-corrected minimum p-value. Assumes independent SNPs"""
     n = len(pvals)
     p_min = clamp_p(min(pvals))
     p_gene = clamp_p(1.0 - (1.0 - p_min) ** n)
@@ -48,7 +48,7 @@ def score_minp(pvals):
 
 
 def score_fisher(pvals):
-    """Fisher's combined test: -2*sum(log(p)) ~ chi2(2n) under H0/independence."""
+    """Fisher's combined test: -2*sum(log(p)) ~ chi2(2n) under H0/independence"""
     n = len(pvals)
     stat = -2.0 * sum(np.log(clamp_p(p)) for p in pvals)
     p_gene = clamp_p(float(chi2.sf(stat, df=2 * n)))
@@ -58,7 +58,7 @@ def score_fisher(pvals):
 
 def score_meanchi2(pvals):
     """MAGMA-lite: mean of squared Z per SNP, no LD correction.
-    Sum of n iid 1-df chi2 ~ chi2(n), so mean*n ~ chi2(n)."""
+    Sum of n iid 1-df chi2 ~ chi2(n), so mean*n ~ chi2(n)"""
     n = len(pvals)
     chi2_vals = [norm.ppf(1.0 - clamp_p(p) / 2.0) ** 2 for p in pvals]
     stat = sum(chi2_vals)  # ~ chi2(n) under independence

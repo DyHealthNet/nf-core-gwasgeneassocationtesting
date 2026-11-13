@@ -1,11 +1,4 @@
-// nMAGMA co-expression network step 2: turn co-expressed gene pairs into a
-// SNP-to-gene annotation by propagating eQTL SNPs across those pairs.
-//
-// For every significant pair (g1, g2) with at least one eQTL SNP between them,
-// both genes receive the union of both genes' eQTL SNPs — so a gene with no
-// eQTLs of its own inherits its co-expressed partner's, which is the point of
-// the network expansion. Emits the same {gene_id: set(snps)} pickle as the
-// positional / eQTL / Hi-C steps, so MERGE unions it like any other mapping.
+// nMAGMA step 2: both genes of a TOM pair get the union of their eQTL SNPs
 process TOM_MAPPING {
     tag "${meta.id}"
     label 'process_medium'

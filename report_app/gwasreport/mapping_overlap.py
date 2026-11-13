@@ -1,4 +1,4 @@
-"""SNP overlap outside each mapped gene's body."""
+"""SNP overlap outside each mapped gene's body"""
 
 import numpy as np
 import pandas as pd
@@ -9,7 +9,7 @@ def mapping_pair_jaccard(path, genes, mapping_ids, *, exclude_body=False, pairs=
     """Return Jaccard indices for gene-SNP pairs or SNPs, and the excluded unknown-coordinate pair count.
 
     A SNP is retained for a mapping if at least one of its mapped genes is on another chromosome or has a
-    gene body that does not contain it. Pairs with unknown gene or SNP coordinates are excluded.
+    gene body that does not contain it. Pairs with unknown gene or SNP coordinates are excluded
     """
     coords = genes.drop_duplicates("gene").set_index("gene")[["chr", "start", "end"]]
     coords = coords.copy()

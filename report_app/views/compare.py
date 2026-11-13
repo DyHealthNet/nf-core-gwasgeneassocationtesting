@@ -54,17 +54,13 @@ if set(confirmed) != set(pick_ids):
 
 runs = bundle.runs[bundle.runs["run_id"].isin(confirmed)].copy()
 varying = [d for d in dims if runs[d].nunique() > 1]
-# A set is named by what differs between the sets: the mapping (as its full name, parts coloured by
-# source) when any mapping setting varies, plus GWAS and/or method when those vary.
+# A set is named by what differs between the sets
 with_mapping = any(d in MAPPING_DIMS for d in varying)
 others = [d for d in varying if d not in MAPPING_DIMS]
-# The method always comes first, then the mapping, then whatever else differs (the GWAS).
+# The method always comes first, then the mapping, then whatever else differs (the GWAS)
 lead_dims = [d for d in others if d == "method_label"]
 rest_dims = [d for d in others if d != "method_label"]
-# With colours on, a plot label only names the source ("eQTL", "Hi-C") and the colour says which eQTL / Hi-C /
-# TOM setting it is; the legend above the plots spells that out. The labels line up as a grid: one column per
-# part, so a set without eQTL leaves that column empty. Labels must stay unique per run (they key the
-# plots' data), so labels that still collide get invisible zero-width spaces.
+# Labels key the plots' data, so colliding ones get zero-width spaces
 colours = variant_colours(runs["mapping_label"]) if colored and with_mapping else {}
 shown = lambda row, dim_list: [str(row[d]) for d in dim_list if str(row[d]) not in ("n/a", "none")]
 plain_names, html_names, name_parts, full = [], [], {}, []
@@ -91,12 +87,12 @@ seen = {}
 for i, name in enumerate(html_names):
     seen[name] = seen.get(name, -1) + 1
     html_names[i] = name + "\u200b" * seen[name]
-# What every plot gets: the colour legend above it, and the full description of a set in its tooltips.
+# What every plot gets: the colour legend above it, and the full description of a set in its tooltips
 clean = dict(zip(plain_names, full))  # readable one-line name of each set, for selectors and axis titles
 legend = variant_legend(colours) if colours else ""
 full_of = dict(zip(html_names, full)) if colours else None
 runs["set_plain"], runs["set_label"] = plain_names, html_names
-# Order: per method (fixed method order), then GWAS (samplesheet order), then the sidebar's global mapping order.
+# Order: per method (fixed method order), then GWAS (samplesheet order), then the sidebar's global mapping order
 runs = ordering.sort_runs(bundle, runs, ("method", "gwas", "mapping"))
 
 if len(runs) < 2:
@@ -119,7 +115,7 @@ def cchart(container, fig, **kwargs):
 
 @st.cache_data(show_spinner="Computing set statistics…", max_entries=6)
 def set_stats(_bundle, run_ids, sig, common_only, coding):
-    """Gene sets, Z table and the two similarity matrices of these runs, keyed by run id."""
+    """Gene sets, Z table and the two similarity matrices of these runs, keyed by run id"""
     sub = _bundle.runs.set_index("run_id", drop=False).loc[list(run_ids)].copy()
     sub["set_label"] = sub["run_id"]
     sets = gene_sets(_bundle, sub, sig, common_only)
@@ -140,8 +136,7 @@ cchart(st, plots.counts_bar(bar_order, [sizes[k] for k in bar_order],
                                  f"Significant genes per set ({sig.describe()})"),
                 width="stretch")
 
-# A click on a similarity cell sends the user to the Z scatter tab with that pair; the tab and the two axis
-# selectors are set here, before they exist in this run (a widget's state cannot change after that).
+# Click on a similarity cell -> Z scatter of that pair; set before the widgets exist
 if "cmp_zx" not in st.session_state or st.session_state["cmp_zx"] not in picked:
     st.session_state["cmp_zx"], st.session_state["cmp_zy"] = picked[0], picked[1]
 goto = st.session_state.pop("_cmp_goto", None)
@@ -161,7 +156,7 @@ def _short(name, expand=()):
 
     'MAGMA · U0D0 EQTL Brain Cortex HIC U0D0 Liver' -> 'MAGMA · U0D0 · eQTL · Hi-C'. The table cannot wrap
     headers, so tissues and parameters stay in the tooltip (the full name). Sources in `expand` keep their
-    detail ('eQTL Brain Cortex'), used where two sets would otherwise get the same header.
+    detail ('eQTL Brain Cortex'), used where two sets would otherwise get the same header
     """
     lead, mapping, rest = name_parts[name]
     parts = re.split(r"\s(?=(?:EQTL|HIC|TOM)\s)", mapping)
@@ -172,13 +167,11 @@ def _short(name, expand=()):
 
 
 def _segments(name):
-    """{'EQTL': 'eQTL Brain Cortex', ...}: the mapping's source parts, by source."""
+    """{'EQTL': 'eQTL Brain Cortex', ...}: the mapping's source parts, by source"""
     return {key: f"{SOURCE_SHORT[key]} {detail}" for key, detail in source_parts(name_parts[name][1]).items()}
 
 
-# Column headers per set. Sets that shorten to the same text (e.g. two eQTL tissues) show the part that
-# differs in their header ('U0D0 · eQTL Brain Cortex'); a table header is a single plain line, so there is
-# no colour or wrapping to use. Zero-width spaces only guard against any remaining identical headers.
+# Headers that would be equal show the differing part ('U0D0 · eQTL Brain Cortex')
 shorts = {n: _short(n) for n in runs["set_plain"]}
 headers = {}
 for short in dict.fromkeys(shorts.values()):
@@ -195,14 +188,14 @@ for short in dict.fromkeys(shorts.values()):
 
 
 def _px(chars):
-    """Pixel width for a column that must show `chars` characters plus the header's menu/sort icon."""
+    """Pixel width for a column that must show `chars` characters plus the header's menu/sort icon"""
     return int(chars * 6.3) + 40
 
 
 def p_columns(table):
     """Column settings: each column exactly as wide as its title (or its longest cell, if wider), so the
     header never gets cut; the table scrolls sideways when that adds up to more than the page. The full
-    set name is the p column's tooltip."""
+    set name is the p column's tooltip"""
     full = {h: n for n, h in headers.items()}
     config = {}
     for c in table.columns:
@@ -220,7 +213,7 @@ def p_columns(table):
 
 
 def gene_table(table, key):
-    """Gene table whose symbol / ID cells open the gene in Gene lookup when clicked."""
+    """Gene table whose symbol / ID cells open the gene in Gene lookup when clicked"""
     flat = table.reset_index()
     flat = flat[["symbol", "gene", *[c for c in flat.columns if c not in ("symbol", "gene")]]]
     shown = link_style(flat)
@@ -233,7 +226,7 @@ def gene_table(table, key):
 
 
 def open_gene(gene):
-    """Gene lookup on `gene` in the first run of the table (column order) that scored it."""
+    """Gene lookup on `gene` in the first run of the table (column order) that scored it"""
     st.session_state["gene_q"] = gene
     st.session_state["lookup_match"] = gene
     for run in runs["run_id"]:
@@ -246,10 +239,8 @@ def open_gene(gene):
     st.switch_page("views/gene_lookup.py")
 
 
-# With exactly two runs the tables get their Z difference, to find the genes the change between the two runs moves
-# most: always Z of the run with more extensions minus Z of the one with fewer (then larger minus smaller window,
-# then later minus earlier in the global order), so the sign does not depend on the order chosen.
-# On Z, not p: p near 0 has no usable scale (see REPORT.md, Z vs p).
+# Two runs: Z difference, more extensions minus fewer (then larger window, then later in the order),
+# so the sign does not depend on the choice. Z, not p (REPORT.md, Z vs p)
 DIFF = "ΔZ"
 diff_runs = ordering.more_extended(bundle, runs.iloc[0], runs.iloc[1]) if len(runs) == 2 else None
 diff_pair = [r["set_plain"] for r in diff_runs] if diff_runs else None
@@ -294,7 +285,7 @@ with tab_upset:
                                "text/csv")
 
 def z_scatter_section(a, b, key):
-    """The Z scatter of two sets (given by plain name): points open their gene in Gene lookup."""
+    """The Z scatter of two sets (given by plain name): points open their gene in Gene lookup"""
     run_a = runs.loc[runs["set_plain"] == a, "run_id"].iloc[0]
     run_b = runs.loc[runs["set_plain"] == b, "run_id"].iloc[0]
     # readable, black names here (no colour tags): the axis titles and legend entries name the sets
@@ -321,8 +312,7 @@ with tab_sim:
                                     help="Both heatmaps use this order. Global: the sidebar's order. Clustering: "
                                          "sets with similar results next to each other.")
     jac, rho = (m.reindex(index=sim_order, columns=sim_order) for m in (jac, rho))
-    # Square cells, as wide as the page allows: side by side while the matrices are small, one under the
-    # other from 14 sets on (names and cells would get too small in half the width).
+    # Side by side up to 13 sets, below each other from 14 on
     slots = st.columns(2) if len(sets) < 14 else [st, st]
     plain_of = dict(zip(runs["set_label"], runs["set_plain"]))
     clicked = []
@@ -373,19 +363,19 @@ with tab_topk:
     st.caption("For each k: the share of the reference's k best genes that are also among "
                "the other set's k best, counted over genes both runs scored.")
 
-# Plotly's own legend click hides the entry; this script dims it to 50 % instead. See coverage_highlight.js.
+# Plotly's own legend click hides the entry; this script dims it to 50 % instead. See coverage_highlight.js
 HIGHLIGHT_JS = "<script>" + (Path(__file__).parent.parent / "gwasreport" / "coverage_highlight.js").read_text() + "</script>"
 
 
 def series_dims_for(join_by):
-    """Run columns that must match for two sets to share a line when joining by `join_by`."""
+    """Run columns that must match for two sets to share a line when joining by `join_by`"""
     skip = ("eqtl_tissue", "hic_file", "tom_expr") if join_by == EXTENSION \
         else tuple(d for d in varying if dims[d] == join_by)
     return ["run_id"] if join_by == NOTHING else [d for d in bundle.dims if d not in skip]
 
 
 def n_lines(join_by):
-    """How many lines the plot would draw: groups of at least two sets that match apart from `join_by`."""
+    """How many lines the plot would draw: groups of at least two sets that match apart from `join_by`"""
     keys = pd.Series(["|".join(str(row[d]) for d in series_dims_for(join_by)) for _, row in runs.iterrows()])
     return int((keys.value_counts() > 1).sum())
 
@@ -398,8 +388,7 @@ with tab_cov:
                              index=colour_options.index("Mapping type") if "Mapping type" in colour_options else 0)
     shape_by = c2.selectbox("Shape by", [EXTENSION, NOTHING, *varying_labels], key="cmp_cov_shape",
                             help="Extension data: one shape per eQTL / Hi-C / TOM setting.")
-    # The tissues of eQTL, Hi-C and TOM change together (one tissue per set), so they are joined as one
-    # choice, "Extension data", not one source at a time.
+    # eQTL, Hi-C and TOM tissues as one choice, "Extension data"
     ext_dims = ("eqtl_tissue", "hic_file", "tom_expr")
     join_options = [o for o in [*[dims[d] for d in varying if d not in ext_dims], EXTENSION]
                     if n_lines(o)] + [NOTHING]  # only what draws at least one line with the current sets
@@ -415,7 +404,7 @@ with tab_cov:
                       help="Within each colour, a larger positional window is drawn darker.")
     hexes, symbols, colour_keys, shape_keys, colour_legend, shape_legend = mapping_styles(
         runs, {d: dims[d] for d in varying}, colour_by, shape_by, shade)
-    # Sets that are identical apart from the chosen setting form one series (one line).
+    # Sets that are identical apart from the chosen setting form one series (one line)
     series_dims = series_dims_for(join_by)
     cov = pd.DataFrame({
         "label": runs["set_label"].to_numpy(),
