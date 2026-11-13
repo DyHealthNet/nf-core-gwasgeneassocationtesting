@@ -106,28 +106,32 @@ def main():
         beta = args.beta
         print(f"Using forced soft-thresholding power beta={beta}")
     else:
-        beta, sft = WGCNA.pickSoftThreshold(
+        _, sft = WGCNA.pickSoftThreshold(
             datExpr_df, RsquaredCut=args.rsquared_cut,
             powerVector=pyWGCNA_obj.powers, networkType="unsigned",
         )
+        # The power is chosen here, not by PyWGCNA: its SFT.R.sq ignores the slope's
+        # sign, so a power whose connectivity distribution rises with k (slope > 0,
+        # i.e. not scale-free; typical for power 1) can "pass" the cutoff. R's WGCNA
+        # uses the signed index -sign(slope) * R^2 for both the table and the pick.
+        sft["signed R.sq"] = -np.sign(sft["slope"]) * sft["SFT.R.sq"]
         if args.sft_out:
             sft.to_csv(args.sft_out, sep="\t", index=False)
             print(f"Wrote scale-free-topology fit table to {args.sft_out}")
-        # WGCNA returns the largest tested power when nothing clears the cutoff,
-        # which would otherwise silently look like a successful fit.
-        try:
-            best_r2 = float(sft.loc[sft["Power"] == beta, "SFT.R.sq"].iloc[0])
-        except (KeyError, IndexError):
-            best_r2 = float("nan")
-        if not (best_r2 >= args.rsquared_cut):
+        passing = sft[sft["signed R.sq"] >= args.rsquared_cut]
+        if passing.empty:
             # R's WGCNA returns NA here (and nMAGMA's script stops); PyWGCNA instead falls
             # back to the lowest power, which links nearly every gene pair.
-            fit = sft[["Power", "SFT.R.sq", "mean(k)"]].to_string(index=False)
+            best = sft.loc[sft["signed R.sq"].idxmax()]
+            fit = sft[["Power", "signed R.sq", "slope", "mean(k)"]].to_string(index=False)
             sys.exit(f"ERROR: no tested soft-thresholding power reaches the scale-free-topology "
-                     f"R^2 cutoff ({args.rsquared_cut}); the best is R^2={best_r2:.3f}. Set the "
-                     f"power explicitly with the samplesheet column tom_beta (or lower "
+                     f"R^2 cutoff ({args.rsquared_cut}); the best is signed R^2="
+                     f"{best['signed R.sq']:.3f} at power {int(best['Power'])}. Set the power "
+                     f"explicitly with the samplesheet column tom_beta (or lower "
                      f"--tom_rsquared_cut). Fit per power:\n{fit}")
-        print(f"Auto-selected soft-thresholding power beta={beta} (R^2={best_r2:.3f})")
+        beta = int(passing["Power"].iloc[0])
+        print(f"Auto-selected soft-thresholding power beta={beta} "
+              f"(signed R^2={passing['signed R.sq'].iloc[0]:.3f})")
 
     # --- adjacency + TOM ---
     print(f"Calculating adjacency (power={beta}) and TOM...")

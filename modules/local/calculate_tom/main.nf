@@ -22,9 +22,9 @@ process CALCULATE_TOM {
     path "versions.yml",                                     emit: versions
 
     script:
-    // beta is optional: when the samplesheet leaves it empty, WGCNA picks the
-    // soft-thresholding power itself (and calculate_TOM.py warns if no power
-    // actually reaches the scale-free-topology R^2 cutoff).
+    // beta is optional: when the samplesheet leaves it empty, calculate_TOM.py
+    // picks the lowest power whose signed scale-free fit -sign(slope) * R^2
+    // reaches the cutoff, and stops when none does.
     def beta_arg = meta.beta ? "--beta ${meta.beta}" : ""
     """
     calculate_TOM.py \\
