@@ -46,7 +46,7 @@ and gene scores feed straight into downstream network analyses such as the
    - **SNP-p-value baselines** (mean-χ², Fisher, Šidák min-p, mean-p — several at once)
 5. Summarise and compare everything with [MultiQC](http://multiqc.info/)
 
-See [SNP-to-gene mappings and gene-scoring methods](docs/mapping_strategies_and_scoring.md)
+See [mapping strategies](docs/mapping_strategies.md) and [scoring methods](docs/scoring_methods.md)
 for the samplesheet columns, the co-expression network step, how to enable several
 baselines, and how to switch PascalX between its native window mode and the pipeline's
 mapping mode.
@@ -143,6 +143,8 @@ MultiQC reports.
 --run_magma                       # MAGMA (default: on)
 --run_pascalx                     # PascalX
 --run_mbat_combo                  # mBAT-combo (GCTA)
+--run_fastbat                     # fastBAT, one part of mBAT-combo (from the same task)
+--run_mbat                        # mBAT, the other part of mBAT-combo (from the same task)
 --baseline_methods meanchi2         # SNP-p-value baselines (one or more, comma-separated)
 ```
 
@@ -194,7 +196,7 @@ the result into different statistics, so each keeps its own native default:
 
 For the full picture — how each mapping works, the co-expression network step in detail,
 and the expression-matrix format — see
-**[SNP-to-gene mappings and gene-scoring methods](docs/mapping_strategies_and_scoring.md)**,
+**[mapping strategies](docs/mapping_strategies.md)** and **[scoring methods](docs/scoring_methods.md)**,
 plus the [usage documentation](docs/usage.md) and the
 [parameter documentation](https://nf-co.re/gwasgeneassociationtesting/parameters).
 
@@ -208,7 +210,7 @@ Results are written to `--outdir`, one subdirectory per step:
 | `pos/`, `eqtl/`, `hic/` | Per-strategy SNP-to-gene pickles + a manifest of the parameters behind each id |
 | `tom/` | Co-expressed gene pairs (`<id>.signifgenepairs.txt`), the scale-free-topology fit table (`<id>.sft.tsv`, when beta is auto-selected), the propagated annotation pickle, and `tom_manifest.csv` |
 | `merge/` | The merged `<mapping_id>.annot` per unique mapping combination, plus `merged_mappings_manifest.csv` linking each mapping id back to its component strategies |
-| `magma/`, `pascalx/`, `mbat_combo/`, `mean_snp_pvalue/` | Gene scores as `<tool>_<hash>.genes.out`, all in the MAGMA column layout (`GENE CHR START STOP NSNPS NPARAM N ZSTAT P`) |
+| `magma/`, `pascalx/`, `mbat_combo/`, `fastbat/`, `mbat/`, `mean_snp_pvalue/` | Gene scores as `<tool>_<hash>.genes.out`, all in the MAGMA column layout (`GENE CHR START STOP NSNPS NPARAM N ZSTAT P`) |
 | `summaries/` | Per-result top-gene tables and headline statistics |
 | `gene_annotation/`, `pascalx_refpanel/` | Derived reference data built once and reused (gene annotation from the GTF; PascalX panel when not supplied) |
 | `multiqc/` | One HTML per report group (see below) |

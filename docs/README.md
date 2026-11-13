@@ -1,10 +1,28 @@
 # nf-core/gwasgeneassociationtesting: Documentation
 
-The nf-core/gwasgeneassociationtesting documentation is split into the following pages:
+The documentation is split by topic. Each page marks what is **Required** (the step does not run without it), what is **Recommended** (the default or the tested choice) and what is **Optional**.
 
-- [Usage](usage.md)
-  - An overview of how the pipeline works, how to run it and a description of all of the different command-line flags.
-- [Output](output.md)
-  - An overview of the different results produced by the pipeline and how to interpret them.
+## Using the pipeline
 
-You can find a lot more documentation about installing, configuring and running nf-core pipelines on the website: [https://nf-co.re](https://nf-co.re)
+- [Usage](usage.md): requirements, recommended settings, the samplesheet (columns, consistency check, meta-analysis), the interactive report, and running with Nextflow.
+- [Output](output.md): the result directories and how to read them.
+
+## Methods
+
+- [Mapping strategies](mapping_strategies.md): how SNPs are assigned to genes (positional, eQTL, Hi-C, TOM/nMAGMA), including the TOM soft-thresholding power.
+- [Scoring methods](scoring_methods.md): MAGMA, PascalX, mBAT-combo and the baselines. Covers requirements and parameters, the PascalX MAF benchmark, why the methods score different genes, and how well they agree.
+- [PascalX and mBAT-combo internals](pascalx_mbat_combo_internals.md): how the two methods work step by step, with the reasons behind the speedups.
+
+## Quality and operations
+
+- [Validation](validation.md): what has been checked against the original tools, which changes alter results on purpose, and what is still open.
+- [nMAGMA reproduction](nmagma_reproduction.md) (in German): the paper compared with our run, and the remaining differences.
+- [Resources and troubleshooting](resources_and_troubleshooting.md): run time and memory per step, the cluster configuration, and known problems with their fixes.
+- [Roadmap](roadmap.md): planned work (containers, faster report build).
+
+## For contributors
+
+- [Contributing](CONTRIBUTING.md): nf-core contribution guidelines.
+- New results from experiments, benchmarks or validations go into the page whose **topic** they belong to, with the date, the data set, the numbers and a recommendation. Do not create one page per experiment.
+
+You can find more about installing, configuring and running nf-core pipelines on the website: [https://nf-co.re](https://nf-co.re)

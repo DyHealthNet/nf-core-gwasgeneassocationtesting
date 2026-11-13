@@ -6,53 +6,122 @@
 
 ## Introduction
 
-<!-- TODO nf-core: Add documentation about anything specific to running your pipeline. For general topics, please point to (and add to) the main nf-core website. -->
+The pipeline takes GWAS summary statistics and computes gene-level association scores:
+
+1. it normalizes the GWAS files;
+2. it assigns SNPs to genes with one or more mappings (positional, eQTL, Hi-C, TOM);
+3. it scores the genes with one or more methods (MAGMA, PascalX, mBAT-combo, baselines);
+4. it compares everything in MultiQC and in an interactive report.
+
+The pipeline is meant to work with little effort. Every adjustable value has a sensible default, and only the points under **Required** have to be provided.
+
+| Label | Meaning |
+|---|---|
+| **Required** | The pipeline, or the step concerned, does not run without it. It stops with a `FATAL` message. |
+| **Recommended** | The default or the tested choice. Change it only for a reason. |
+| **Optional** | Additional features or fine-tuning. |
+
+Further pages:
+
+- [mapping_strategies.md](mapping_strategies.md): the SNP-to-gene mappings;
+- [scoring_methods.md](scoring_methods.md): the gene-scoring methods;
+- [validation.md](validation.md): validation;
+- [resources_and_troubleshooting.md](resources_and_troubleshooting.md): resources and known problems.
+
+## Requirements
+
+### Required for every run
+
+| What | Parameter / column | Notes |
+|---|---|---|
+| Samplesheet | `--input` | See below. |
+| Output directory | `--outdir` | |
+| Reference panel (BIM) | `--bim_file` | SNP ids and alleles of the reference. Every GWAS and eQTL variant is matched against it. |
+| Gene annotation (GTF) | `--gtf_file` | GENCODE v19 (hg19). The pipeline builds `gene_annotation.tsv` from it (autosomes only). |
+| PLINK panel | `--bfile_dir` | `.bed/.bim/.fam` for the LD of MAGMA, PascalX and mBAT. |
+| A gene-scoring method | `--run_magma` (on by default) | At least one method must be on. |
+| MAGMA binary | `bin/magma` on `PATH` | MAGMA is licensed and not in a container. It is also needed for meta rows when `--run_magma false`. |
+
+On the exbio cluster, `custom_nextflow.config` sets the reference paths. It also sets the column indexes for GTEx and the prebuilt environments.
+
+### Required for single steps
+
+| Step | Required |
+|---|---|
+| eQTL mapping | `--gene_id_col`, `--var_id_col`; for GTEx v8 (hg38) also `--gtex_lookup_table` |
+| TOM mapping | `eqtl_tissue_file` in the same row; either `tom_expression_file` or `tom_pairs_file`, not both |
+| PascalX | `--run_pascalx` (the pipeline builds PascalX itself); for `--pascalx_gpu`, a CUDA node |
+| mBAT-combo, fastBAT, mBAT | `--run_mbat_combo`, `--run_fastbat`, `--run_mbat` (any combination; one MBAT_COMBO task computes all three); a raw GWAS with effect allele, other allele, beta (or OR), SE and p |
+| Meta-analysis (several GWAS per row) | MAGMA (GENE_META uses `magma --meta`) |
+
+### Recommended
+
+| Setting | Recommendation | Reason |
+|---|---|---|
+| Positional window | 0 kb / 0 kb | Standard for MAGMA and nMAGMA; larger windows bring in neighbouring signal |
+| `tom_beta` | leave empty (automatic); set it only where the pipeline stops | See [mapping_strategies.md](mapping_strategies.md#soft-thresholding-power-tom_beta) |
+| `--pascalx_mode` | `mapping` | The same SNP sets as MAGMA and mBAT |
+| `--pascalx_maf` | 0.05 | Lower values make the scores unstable ([benchmark](scoring_methods.md#pascalx-maf-benchmark)) |
+| Comparing methods | on the gene intersection only | The methods score different genes ([details](scoring_methods.md#which-genes-each-method-scores)) |
+| Parameters | through `-params-file` | Booleans on the command line fail in nf-schema |
 
 ## Samplesheet input
 
-You will need to create a samplesheet describing each GWAS and the SNP-to-gene mapping
-strategies to run on it. Specify its location with:
+You need a samplesheet that describes each GWAS and the SNP-to-gene mappings to run on it. Pass its location with:
 
 ```bash
 --input '[path to samplesheet file]'
 ```
 
-Each **row** is one (GWAS × mapping-strategy) combination. The same GWAS may appear on
-several rows with different mapping columns filled in — that is how mapping strategies
-are compared. Rows sharing the same mapping parameters are deduplicated internally, so
-an expensive mapping is computed once and reused.
+Each **row** is one combination of GWAS × mapping.
 
-A mapping strategy is enabled simply by filling in its columns and skipped by leaving
-them empty. Only `gwas_phenocode`, `gwas_file` and `num_samples` are required.
+- **Comparing mappings:** the same GWAS can appear in several rows with different mapping columns. That is how mappings are compared.
+- **Switching a mapping on:** fill in its columns. Leave them empty to skip it.
+- **Reuse:** rows with the same mapping parameters share one mapping, which is computed once.
 
 ```csv title="samplesheet.csv"
 gwas_phenocode,gwas_file,num_samples,pos_window_up,pos_window_down,eqtl_tissue_file,tom_expression_file,tom_beta
-atrial_fibrillation,/data/afib.tbl,1030836,10000,10000,,,
-atrial_fibrillation,/data/afib.tbl,1030836,10000,10000,/data/Brain.signif_variant_gene_pairs.txt.gz,,
-atrial_fibrillation,/data/afib.tbl,1030836,10000,10000,/data/Brain.signif_variant_gene_pairs.txt.gz,/data/GTEx_v8_Cortex_Expression.txt,24
+atrial_fibrillation,/data/afib.tbl,1030836,0,0,,,
+atrial_fibrillation_eqtl,/data/afib.tbl,1030836,0,0,/data/Brain_Cortex.v8.signif_variant_gene_pairs.txt.gz,,
+atrial_fibrillation_eqtl_tom,/data/afib.tbl,1030836,0,0,/data/Brain_Cortex.v8.signif_variant_gene_pairs.txt.gz,/data/GTEx_v8_Cortex_Expression.txt,18
 ```
 
 | Column | Required | Description |
 | --- | --- | --- |
-| `gwas_phenocode` | yes | Trait label; identifies the GWAS across rows and reports. |
-| `gwas_label` | no | Name of the GWAS in the interactive report; rows of one GWAS should share it. Defaults to the GWAS file name. |
-| `gwas_file` | yes | Path to the GWAS summary statistics file, or a list of files for a meta-analysis (see below). |
-| `num_samples` | yes | GWAS sample size, passed to the gene-scoring tools; one per file for a list. |
-| `pos_window_up` / `pos_window_down` | no | Enables **positional** mapping: bp window up/downstream of the gene. |
-| `eqtl_tissue_file` | no | Enables **eQTL** mapping: tissue eQTL file (e.g. GTEx `signif_variant_gene_pairs`). GTEx v8 files (hg38) need `--gtex_lookup_table`, which translates their variants to hg19. |
-| `eqtl_pval_thresh` / `eqtl_tss_thresh` | no | Optional eQTL filters (p-value, distance to TSS). |
-| `hic_path` | no | Enables **Hi-C** mapping: `.bedpe` of chromatin interactions. |
-| `hic_max_interaction_distance`, `min_hic_score`, `hic_promoter_upstream`, `hic_promoter_downstream`, `hic_resolution` | no | Optional Hi-C parameters. |
-| `hic_anchor` | no | Gene regions the other Hi-C anchor must overlap to link a SNP to a gene: `promoter` (default, 2 kb upstream of each TSS), `exon`, or `both` (as in H-MAGMA). Empty rows use `--hic_anchor` (default `promoter`), so the column is only needed to mix anchor types: rows that differ only here are separate mappings, so one run can compare them; see `assets/samplesheet_hic_anchor.csv`. Names tag the anchor (`Liver+exon`, `Liver exon-only`) only when it differs between runs. |
-| `tom_expression_file` | no | Enables the **TOM / nMAGMA co-expression** mapping: a genes × samples expression matrix of the tissue, with all genes (the pipeline keeps the top 20% most variable genes itself). Requires `eqtl_tissue_file` on the same row. |
-| `tom_pairs_file` | no | Ready-made co-expression network instead of `tom_expression_file`: a gene-pair list (`gene1_name`, `gene2_name`, `tom_val`), e.g. nMAGMA's published `*_signifgenepairs.txt`. The TOM calculation is skipped and the pairs are used as given. |
-| `tom_threshold` | no | Minimum topological overlap for a co-expressed pair (default `--tom_threshold`, 0.15). |
-| `tom_beta` | no | WGCNA soft-thresholding power; chosen automatically when empty. |
+| `gwas_phenocode` | **yes** | Name of the row; identifies the analysis in all reports. |
+| `gwas_file` | **yes** | Path to the GWAS summary statistics, or a list of files for a meta-analysis (see below). |
+| `num_samples` | **yes** | GWAS sample size (N), passed to the gene-scoring methods. A list needs one value per file. |
+| `gwas_label` | no | Name of the GWAS in the report. Every row of one GWAS must use the same label. Defaults to the file name. |
+| `pos_window_up` / `pos_window_down` | no | Turns on **positional** mapping: the window in bp upstream and downstream of the gene. |
+| `eqtl_tissue_file` | no | Turns on **eQTL** mapping, e.g. GTEx `signif_variant_gene_pairs`. GTEx v8 needs `--gtex_lookup_table`. |
+| `eqtl_pval_thresh` / `eqtl_tss_thresh` | no | eQTL filters (p-value, distance to the TSS). |
+| `hic_path` | no | Turns on **Hi-C** mapping: a `.bedpe` file of chromatin contacts. |
+| `hic_max_interaction_distance`, `min_hic_score`, `hic_promoter_upstream`, `hic_promoter_downstream`, `hic_resolution` | no | Hi-C parameters. |
+| `hic_anchor` | no | `promoter` (default, 2 kb upstream of each TSS), `exon` or `both` (as in H-MAGMA). Empty rows use `--hic_anchor`. Rows that differ only here are separate mappings and can be compared in one run (`assets/samplesheet_hic_anchor.csv`). |
+| `tom_expression_file` | no | Turns on the **TOM / nMAGMA** mapping: an expression matrix (genes × samples, all genes). **Requires `eqtl_tissue_file`.** |
+| `tom_pairs_file` | no | A finished co-expression network instead of `tom_expression_file` (`gene1_name`, `gene2_name`, `tom_val`). |
+| `tom_threshold` | no | Minimum TOM for a pair (default `--tom_threshold`, 0.15). |
+| `tom_beta` | no | WGCNA power; chosen automatically when empty. |
 
-GWAS and eQTL variants are matched to the reference panel (`--bim_file`) on chromosome,
-position and allele pair, so the allele order of the input files does not matter. The
-NORMALIZE and EQTL_MAPPING logs report how many variants matched as-is, after swapping
-the alleles, after a strand flip, or not at all.
+GWAS and eQTL variants are matched to the panel (`--bim_file`) by chromosome, position and allele pair, so the allele order in the input files does not matter.
+
+### Samplesheet check
+
+Before the first task, `checkSamplesheet()` stops with `FATAL: the samplesheet is inconsistent` when:
+
+1. several rows get the same analysis id (phenocode + sample sizes + mapping) but point to different GWAS files;
+2. one set of files carries several `gwas_label`s;
+3. one `gwas_label` is used for several sets of files.
+
+Rows that are exact duplicates only produce a warning and run once. Further checks stop with `FATAL` when:
+
+- the number of files and the number of `num_samples` values differ;
+- a value of `num_samples` is not a positive integer;
+- a TOM row has no eQTL file.
+
+**Recommended:** check the samplesheet by hand before every run as well. The automatic check finds contradictions between rows, but it does not check whether a value is correct, for example whether `num_samples` is the right N.
+
+Why the check exists: on 2026-11-11, single-GWAS rows carried the file list of the meta row by mistake. Their ids collided, and the run crashed only after days, in BUILD_REPORT_DATA (`unhashable type: 'Series'`).
 
 ### Meta-analysis of several GWAS
 
@@ -63,23 +132,20 @@ gwas_phenocode,gwas_label,gwas_file,num_samples,pos_window_up,pos_window_down
 PGC_meta_Positional,PGC1+PGC2,"[/data/pgc1.txt.gz,/data/pgc2.gz]","[32143,82315]",0,0
 ```
 
-The brackets need quotes in a CSV; `/data/pgc1.txt.gz;/data/pgc2.gz` and `32143;82315`
-work without them. Each GWAS is scored on the row's mapping by every enabled method, and
-the results are combined per method with `magma --meta genes=`: per gene, a
-sample-size-weighted Z (`sum sqrt(N_i) Z_i / sqrt(sum N_i)`, with `Z_i` from the gene's
-p-value). MAGMA must be available even when another scoring method is selected.
-MAGMA requires positive `NSNPS` and `NPARAM`; zero placeholders in the input are
-replaced by 1 in temporary copies, so these counts in the meta-analysis output
-can include placeholder values and must not be interpreted as measured counts.
-The source results are unchanged. The row appears
-in all reports as one GWAS (`gwas_label`, by default the file names joined with `+`).
-When a single-GWAS row already scores the same file with the same sample size and
-mapping, its result is reused.
+Lists in square brackets need quotes in a CSV. Alternatively `/data/pgc1.txt.gz;/data/pgc2.gz` and `32143;82315` work without them.
 
-See [SNP-to-gene mappings and gene-scoring methods](mapping_strategies_and_scoring.md)
-for what each strategy does, how to select gene-scoring methods (including running
-several baselines at once), and how to switch PascalX between its native window mode
-and the pipeline's mapping mode.
+**How the results are combined:**
+
+- Each GWAS is scored with the row's mapping by every enabled method.
+- Per method, `magma --meta genes=` combines the results: per gene, a Z weighted by sample size (`sum sqrt(N_i) Z_i / sqrt(sum N_i)`).
+- **MAGMA must be available for this even if another method is chosen.**
+- If a single-GWAS row already scores the same file with the same N and mapping, its result is reused.
+
+**`NSNPS` and `NPARAM` in the meta output:** MAGMA requires positive values for both. A 0 in the input is therefore replaced by 1 in temporary copies, so these two columns in the meta output are not measured values. The source results stay unchanged.
+
+**In the reports** the row appears as one GWAS (`gwas_label`; by default the file names joined with `+`).
+
+**Recommended:** the single-GWAS rows of a meta-analysis carry only their own file and their own N, never the list of the meta row.
 
 ## Interactive report
 
