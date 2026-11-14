@@ -33,9 +33,21 @@ export PATH="$PATH:/opt/mambaforge/bin"
 # `--help` run); pass RESUME_SESSION=<id> to resume a specific run.
 RESUME_SESSION="${RESUME_SESSION:-}"
 
+# Seqera Platform live monitoring: token from env or a private file (never in the repo)
+SEQERA_TOKEN_FILE="$HOME/.nextflow/seqera_token"
+if [[ -z "${TOWER_ACCESS_TOKEN:-}" && -r "$SEQERA_TOKEN_FILE" ]]; then
+    TOWER_ACCESS_TOKEN="$(tr -d '[:space:]' < "$SEQERA_TOKEN_FILE")"
+    export TOWER_ACCESS_TOKEN
+fi
+TOWER_ARGS=()
+if [[ -n "${TOWER_ACCESS_TOKEN:-}" ]]; then
+    TOWER_ARGS=(-with-tower)
+fi
+
 /nfs/home/students/l.sima/.conda/envs/magma/bin/nextflow run . \
     -profile conda,slurm \
     --input assets/samplesheet_short.csv \
     --outdir results \
     -resume $RESUME_SESSION \
+    ${TOWER_ARGS[@]+"${TOWER_ARGS[@]}"} \
     -c "$REPO/custom_nextflow.config"
