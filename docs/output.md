@@ -35,7 +35,7 @@ Every method writes the same columns as MAGMA's `.genes.out` (`GENE CHR START ST
 |---|---|
 | `magma/` | `magma_<id>.genes.out` and `magma_analyses_manifest.csv`. One row per analysis, with trait, GWAS, N, mapping id and mapping parameters; this is the key to all ids |
 | `pascalx/` | `pascalx_<id>.genes.out` (same `<id>` as the MAGMA analysis) |
-| `mbat_combo/` | `mbat_<id>.genes.out` (P = P_mBATcombo, only with `--run_mbat_combo`) and `mbat_<id>.gene.assoc.mbat` (all three p-values: P_fastBAT, P_mBAT, P_mBATcombo) |
+| `mbat_combo/` | `mbat_<id>.gene.assoc.mbat` (MBAT_COMBO: all three p-values P_fastBAT, P_mBAT, P_mBATcombo with Chisq_fastBAT, Chisq_mBAT, No.SNPs, No.Eigenvalues, TopSNP; whenever one of the three tools is on) and `mbat_<id>.genes.out` (MBAT_TO_GENESOUT, P = P_mBATcombo, only with `--run_mbat_combo`). The `.ma` of PREPARE_MA is not published |
 | `fastbat/` | `fastbat_<id>.genes.out` (P = P_fastBAT, with `--run_fastbat`) |
 | `mbat/` | `mbat-only_<id>.genes.out` (P = P_mBAT, with `--run_mbat`) |
 | `build_pascalx/`, `pascalx_refpanel/` | The PascalX build that was created and the converted reference panel. Pass the panel with `--pascalx_refpanel_dir` to reuse it |

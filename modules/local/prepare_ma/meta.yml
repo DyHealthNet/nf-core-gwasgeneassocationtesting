@@ -1,0 +1,56 @@
+name: prepare_ma
+description: |
+  Convert a raw GWAS summary statistics file into GCTA COJO .ma format
+  (SNP A1 A2 freq b se p N) with the SNP ids of the PLINK reference panel, as input
+  for MBAT_COMBO. Columns are found by header name; a missing frequency is written
+  as NA and filled from the panel by mbat_combo.py.
+keywords:
+  - gwas
+  - summary statistics
+  - cojo
+  - effect size
+  - harmonisation
+tools:
+  - prepare_ma.py:
+      description: Pipeline script (bin/prepare_ma.py, MIT)
+      homepage: https://github.com/nf-core/gwasgeneassociationtesting
+      licence:
+        - "MIT"
+      args_id: "$args"
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map with id (ma_<hash> of GWAS key and sample size) and num_samples
+          (GWAS sample size, passed as --num-samples via ext.args)
+    - gwas_file:
+        type: file
+        description: Raw GWAS summary statistics with alleles, effect size (beta or OR), SE and p value; optionally gzipped
+        pattern: "*"
+        ontologies: []
+  - bim:
+      type: file
+      description: PLINK .bim of the reference panel whose SNP ids the .ma uses
+      pattern: "*.bim"
+      ontologies: []
+output:
+  ma:
+    - - meta:
+          type: map
+          description: Groovy Map as in the input
+      - "*.ma":
+          type: file
+          description: Tab-separated GCTA COJO file SNP A1 A2 freq b se p N (A1 = effect allele)
+          pattern: "*.ma"
+          ontologies: []
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+        ontologies:
+          - edam: http://edamontology.org/format_3750
+authors:
+  - "@nf-core/gwasgeneassociationtesting"
+maintainers:
+  - "@nf-core/gwasgeneassociationtesting"

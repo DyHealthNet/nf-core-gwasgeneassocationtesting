@@ -19,7 +19,9 @@ include { PREPARE_GENE_ANNOTATION     } from '../modules/local/prepare_gene_anno
 include { BUILD_PASCALX_REFPANEL      } from '../modules/local/build_pascalx_refpanel/main'
 include { BUILD_PASCALX               } from '../modules/local/build_pascalx/main'
 include { PASCALX                     } from '../modules/local/pascalx/main'
+include { PREPARE_MA                  } from '../modules/local/prepare_ma/main'
 include { MBAT_COMBO                  } from '../modules/local/mbat_combo/main'
+include { MBAT_TO_GENESOUT            } from '../modules/local/mbat_to_genesout/main'
 include { BUILD_REPORT_DATA           } from '../modules/local/build_report_data/main'
 include { GENERATE_MAPPING_MULTIQC    } from '../modules/local/generate_mapping_multiqc/main'
 include { GENERATE_GENE_SCORE_MULTIQC } from '../modules/local/generate_gene_score_multiqc/main'
@@ -42,7 +44,7 @@ workflow GWASGENEASSOCIATIONTESTING {
     multiqc_config
     multiqc_logo
     multiqc_methods_description
-    outdir
+    _outdir
 
     main:
 
@@ -100,7 +102,7 @@ workflow GWASGENEASSOCIATIONTESTING {
             eqtl_base = eqtl_file.simpleName
             pval = row.eqtl_pval_thresh?.toString()?.trim() ?: ""
             tss  = row.eqtl_tss_thresh?.toString()?.trim()  ?: ""
-            def eqtl_sig = [eqtl_file.simpleName, pval, tss].findAll { it }.join('_')
+            def eqtl_sig = [eqtl_file.simpleName, pval, tss].findAll { v -> v }.join('_')
             eqtl_id = "eqtl_${eqtl_sig.md5().substring(0, 6)}"
         }
 
@@ -121,7 +123,7 @@ workflow GWASGENEASSOCIATIONTESTING {
             h_anchor = row.hic_anchor?.toString()?.trim()?.toLowerCase()    ?:
                        params.hic_anchor?.toString()?.trim()?.toLowerCase() ?: ""
             if (h_anchor == "promoter") h_anchor = ""
-            def hic_sig = [hic_file.baseName, h_dist, h_score, h_up, h_down, h_res, h_anchor].findAll { it }.join('_')
+            def hic_sig = [hic_file.baseName, h_dist, h_score, h_up, h_down, h_res, h_anchor].findAll { v -> v }.join('_')
             hic_id = "hic_${hic_sig.md5().substring(0, 6)}"
         }
 
@@ -151,7 +153,7 @@ workflow GWASGENEASSOCIATIONTESTING {
             tom_thresh = tom_given ? "" : (row.tom_threshold?.toString()?.trim() ?: params.tom_threshold.toString())
             tom_beta   = tom_given ? "" : (row.tom_beta?.toString()?.trim() ?: "")
             // TOM is deduplicated apart from the TOM x eQTL propagation
-            def tom_sig = [tom_given ? 'pairs' : '', tom_base, tom_thresh, tom_beta].findAll { it }.join('_')
+            def tom_sig = [tom_given ? 'pairs' : '', tom_base, tom_thresh, tom_beta].findAll { v -> v }.join('_')
             tom_id      = "tom_${tom_sig.md5().substring(0, 6)}"
             tommap_id   = "tommap_${"${tom_id}_${eqtl_id}".md5().substring(0, 6)}"
         }
@@ -193,8 +195,8 @@ workflow GWASGENEASSOCIATIONTESTING {
         ]
     }
 
-    // Single-GWAS rows plus the meta parts no single row scores (see linkMetaParts)
-    ch_raw_input = ch_parsed_rows.toList().flatMap { rows -> linkMetaParts(rows) }
+    // Every process reads ch_raw_input, so checkSamplesheet stops before any task starts
+    ch_raw_input = ch_parsed_rows.toList().flatMap { rows -> checkSamplesheet(rows); linkMetaParts(rows) }
 
     // One normalisation per GWAS file
     ch_normalize_params          = ch_raw_input
@@ -217,26 +219,26 @@ workflow GWASGENEASSOCIATIONTESTING {
     // =========================================================================
 
     ch_positional_mapping_params
-        .filter { it.id != "SKIP_POS" }
+        .filter { meta -> meta.id != "SKIP_POS" }
         .map { meta -> "${meta.id},${meta.up},${meta.down}" }
         .collectFile(name: 'positional_mapping_manifest.csv', storeDir: "${params.outdir}/pos",
                      newLine: true, sort: true, seed: "id,pos_window_up,pos_window_down")
 
     ch_eqtl_mapping_params
-        .filter { meta, f -> meta.id != "SKIP_EQTL" }
+        .filter { meta, _f -> meta.id != "SKIP_EQTL" }
         .map { meta, f -> "${meta.id},${meta.tissue},${meta.pval},${meta.tss},${f.name}" }
         .collectFile(name: 'eqtl_mapping_manifest.csv', storeDir: "${params.outdir}/eqtl",
                      newLine: true, sort: true, seed: "id,tissue,pval,tss,original_eqtl_file")
 
     ch_hic_mapping_params
-        .filter { meta, f -> meta.id != "SKIP_HIC" }
+        .filter { meta, _f -> meta.id != "SKIP_HIC" }
         .map { meta, f -> "${meta.id},${meta.hic},${meta.dist},${meta.score},${meta.up},${meta.down},${meta.res},${meta.anchor ?: 'promoter'},${f.name}" }
         .collectFile(name: 'hic_mapping_manifest.csv', storeDir: "${params.outdir}/hic",
                      newLine: true, sort: true,
                      seed: "id,hic_file,hic_max_interaction_distance,min_hic_score,hic_promoter_upstream,hic_promoter_downstream,hic_resolution,hic_anchor,original_hic_file")
 
     ch_tom_params
-        .filter { meta, f -> meta.id != "SKIP_TOM" }
+        .filter { meta, _f -> meta.id != "SKIP_TOM" }
         .map { meta, f -> "${meta.id},${meta.expr},${meta.threshold},${meta.beta},${f.name}" }
         .collectFile(name: 'tom_manifest.csv', storeDir: "${params.outdir}/tom",
                      newLine: true, sort: true, seed: "id,expression_matrix,tom_threshold,tom_beta,original_expression_file")
@@ -271,8 +273,8 @@ workflow GWASGENEASSOCIATIONTESTING {
     NORMALIZE(ch_normalize_params, bim_file)
     ch_versions = ch_versions.mix(NORMALIZE.out.versions.first())
 
-    ch_positional_mapping_params.branch {
-        skip: it.id.startsWith("SKIP")
+    ch_positional_mapping_params.branch { meta ->
+        skip: meta.id.startsWith("SKIP")
         run:  true
     }.set { pos_branches }
 
@@ -281,8 +283,8 @@ workflow GWASGENEASSOCIATIONTESTING {
     ch_pos_skip   = pos_branches.skip.map { meta -> tuple(meta, []) }
     ch_pos_res    = ch_pos_active.mix(ch_pos_skip)
 
-    ch_eqtl_mapping_params.branch {
-        skip: it[0].id.startsWith("SKIP")
+    ch_eqtl_mapping_params.branch { row ->
+        skip: row[0].id.startsWith("SKIP")
         run:  true
     }.set { eqtl_branches }
 
@@ -290,23 +292,23 @@ workflow GWASGENEASSOCIATIONTESTING {
     def gtex_lookup = params.gtex_lookup_table ? file(params.gtex_lookup_table, checkIfExists: true) : []
     ch_eqtl_active = EQTL_MAPPING(eqtl_branches.run, bim_file, gtex_lookup).eqtl_mapping_output
     ch_versions    = ch_versions.mix(EQTL_MAPPING.out.versions.first())
-    ch_eqtl_skip   = eqtl_branches.skip.map { meta, f -> tuple(meta, []) }
+    ch_eqtl_skip   = eqtl_branches.skip.map { meta, _f -> tuple(meta, []) }
     ch_eqtl_res    = ch_eqtl_active.mix(ch_eqtl_skip)
 
-    ch_hic_mapping_params.branch {
-        skip: it[0].id.startsWith("SKIP")
+    ch_hic_mapping_params.branch { row ->
+        skip: row[0].id.startsWith("SKIP")
         run:  true
     }.set { hic_branches }
 
     ch_hic_active = HIC_MAPPING(hic_branches.run, bim_file, gtf_file).hic_mapping_output
     ch_versions   = ch_versions.mix(HIC_MAPPING.out.versions.first())
-    ch_hic_skip   = hic_branches.skip.map { meta, f -> tuple(meta, []) }
+    ch_hic_skip   = hic_branches.skip.map { meta, _f -> tuple(meta, []) }
     ch_hic_res    = ch_hic_active.mix(ch_hic_skip)
 
     // TOM: one network per expression matrix, one propagation per TOM x eQTL
-    ch_tom_params.branch {
-        skip:  it[0].id.startsWith("SKIP")
-        given: it[0].given     // tom_pairs_file
+    ch_tom_params.branch { row ->
+        skip:  row[0].id.startsWith("SKIP")
+        given: row[0].given     // tom_pairs_file
         run:   true
     }.set { tom_branches }
 
@@ -314,7 +316,7 @@ workflow GWASGENEASSOCIATIONTESTING {
     ch_versions  = ch_versions.mix(CALCULATE_TOM.out.versions.first())
 
     ch_tom_map_input = ch_tom_map_params
-        .filter { it.id != "SKIP_TOM" }
+        .filter { meta -> meta.id != "SKIP_TOM" }
         .map { m -> [ m.tom_id, m ] }
         .combine( ch_tom_pairs.map { meta, f -> [ meta.id, f ] }, by: 0 )
         .map { _id, m, pairs -> [ m.eqtl_id, m, pairs ] }
@@ -323,7 +325,7 @@ workflow GWASGENEASSOCIATIONTESTING {
 
     ch_tom_active = TOM_MAPPING(ch_tom_map_input).tom_mapping_output
     ch_versions   = ch_versions.mix(TOM_MAPPING.out.versions.first())
-    ch_tom_skip   = ch_tom_map_params.filter { it.id == "SKIP_TOM" }.map { meta -> tuple(meta, []) }
+    ch_tom_skip   = ch_tom_map_params.filter { meta -> meta.id == "SKIP_TOM" }.map { meta -> tuple(meta, []) }
     ch_tom_res    = ch_tom_active.mix(ch_tom_skip)
 
     // =========================================================================
@@ -333,13 +335,13 @@ workflow GWASGENEASSOCIATIONTESTING {
     ch_merge_input = ch_merge_params
         .map { m -> [ m.pos_id, m ] }
         .combine( ch_pos_res.map { m, f -> [ m.id, f ] }, by: 0 )
-        .map { id, m, p -> [ m.eqtl_id, m, p ] }
+        .map { _id, m, p -> [ m.eqtl_id, m, p ] }
         .combine( ch_eqtl_res.map { m, f -> [ m.id, f ] }, by: 0 )
-        .map { id, m, p, e -> [ m.hic_id, m, p, e ] }
+        .map { _id, m, p, e -> [ m.hic_id, m, p, e ] }
         .combine( ch_hic_res.map { m, f -> [ m.id, f ] }, by: 0 )
-        .map { id, m, p, e, h -> [ m.tommap_id, m, p, e, h ] }
+        .map { _id, m, p, e, h -> [ m.tommap_id, m, p, e, h ] }
         .combine( ch_tom_res.map { m, f -> [ m.id, f ] }, by: 0 )
-        .map { id, m, p, e, h, t -> [ m, p, e, h, t ] }
+        .map { _id, m, p, e, h, t -> [ m, p, e, h, t ] }
 
     MERGE(ch_merge_input)
     ch_versions = ch_versions.mix(MERGE.out.versions.first())
@@ -348,8 +350,11 @@ workflow GWASGENEASSOCIATIONTESTING {
     // 4. GENE SCORING
     // =========================================================================
 
-    if (!params.run_magma && !params.baseline_methods && !params.run_pascalx && !params.run_mbat_combo) {
-        error "FATAL: At least one gene-scoring method must be enabled. Set --run_magma, --baseline_methods, --run_pascalx or --run_mbat_combo."
+    // fastBAT and mBAT are parts of mBAT-combo, all three come from MBAT_COMBO
+    def run_mbat_task = params.run_mbat_combo || params.run_fastbat || params.run_mbat
+    if (!params.run_magma && !params.baseline_methods && !params.run_pascalx && !run_mbat_task) {
+        error "FATAL: At least one gene-scoring method must be enabled. Set --run_magma, --baseline_methods, " +
+              "--run_pascalx, --run_mbat_combo, --run_mbat or --run_fastbat."
     }
     if (params.run_pascalx && !(params.pascalx_mode in ['native', 'mapping'])) {
         error "FATAL: --pascalx_mode must be 'native' (PascalX's own positional window) or " +
@@ -359,9 +364,9 @@ workflow GWASGENEASSOCIATIONTESTING {
     ch_scoring_input = ch_magma_params
         .map { m -> [ m.gwas_key, m ] }
         .combine( NORMALIZE.out.norm_output.map { m, f -> [ m.phenocode, f ] }, by: 0 )
-        .map { id, m, gwas -> [ m.mapping_id, m, gwas ] }
+        .map { _id, m, gwas -> [ m.mapping_id, m, gwas ] }
         .combine( MERGE.out.final_mapping_output.map { m, f -> [ m.mapping_id, f ] }, by: 0 )
-        .map { id, m, gwas, annot -> [ m, gwas, annot ] }
+        .map { _id, m, gwas, annot -> [ m, gwas, annot ] }
 
     ch_gene_scores = channel.empty()
 
@@ -392,7 +397,7 @@ workflow GWASGENEASSOCIATIONTESTING {
         .flatMap { row -> [ row.gwas_keys, row.gwas_files ].transpose() }
         .unique()
 
-    if (params.run_pascalx || params.run_mbat_combo || !params.skip_streamlit_report) {
+    if (params.run_pascalx || run_mbat_task || !params.skip_streamlit_report) {
         PREPARE_GENE_ANNOTATION(gtf_file)
         ch_versions        = ch_versions.mix(PREPARE_GENE_ANNOTATION.out.versions)
         // Value channel, so it reaches every scoring task
@@ -434,19 +439,44 @@ workflow GWASGENEASSOCIATIONTESTING {
         ch_gene_scores = ch_gene_scores.mix(PASCALX.out.genes_out)
     }
 
-    if (params.run_mbat_combo) {
+    // PREPARE_MA per GWAS x sample size, then one MBAT_COMBO task per GWAS x mapping
+    // gives all three p-values; MBAT_TO_GENESOUT writes each reported one as .genes.out
+    // The MBAT_COMBO id stays mbat_<hash> whichever is reported, so -resume reuses it
+    if (run_mbat_task) {
         ch_mbat_bfiles = channel.fromPath("${params.bfile_dir}/*.{bed,bim,fam}").collect()
+        ch_mbat_bim    = channel.fromPath("${params.bfile_dir}/*.bim").first()
+
+        ch_ma_input = ch_magma_params
+            .map { m -> [ m.gwas_key, [ id: maId(m), num_samples: m.num_samples ] ] }
+            .unique()
+            .combine( ch_trait_raw, by: 0 )
+            .map { _key, mm, raw -> [ mm, raw ] }
+        PREPARE_MA(ch_ma_input, ch_mbat_bim)
+        ch_versions = ch_versions.mix(PREPARE_MA.out.versions.first())
 
         ch_mbat_input = ch_magma_params
-            .map { m -> [ m.gwas_key, m ] }
-            .combine( ch_trait_raw, by: 0 )
-            .map { _trait, m, raw -> [ m.mapping_id, m, raw ] }
+            .map { m -> [ maId(m), m ] }
+            .combine( PREPARE_MA.out.ma.map { mm, ma -> [ mm.id, ma ] }, by: 0 )
+            .map { _id, m, ma -> [ m.mapping_id, m, ma ] }
             .combine( MERGE.out.final_mapping_output.map { mm, f -> [ mm.mapping_id, f ] }, by: 0 )
-            .map { _id, m, raw, annot -> [ m + [ id: m.id.replace('magma_', 'mbat_') ], raw, annot ] }
+            .map { _id, m, ma, annot -> [ m + [ id: m.id.replace('magma_', 'mbat_') ], ma, annot ] }
 
         MBAT_COMBO(ch_mbat_input, ch_mbat_bfiles, ch_gene_annotation)
-        ch_versions    = ch_versions.mix(MBAT_COMBO.out.versions.first())
-        ch_gene_scores = ch_gene_scores.mix(MBAT_COMBO.out.genes_out)
+        ch_versions = ch_versions.mix(MBAT_COMBO.out.versions.first())
+
+        // [ tool prefix, p-value column of the .gene.assoc.mbat ]
+        def mbat_tools = []
+        if (params.run_mbat_combo) { mbat_tools << [ 'mbat',      'P_mBATcombo' ] }
+        if (params.run_fastbat)    { mbat_tools << [ 'fastbat',   'P_fastBAT' ] }
+        if (params.run_mbat)       { mbat_tools << [ 'mbat-only', 'P_mBAT' ] }
+        ch_genesout_input = MBAT_COMBO.out.assoc
+            .combine( channel.fromList(mbat_tools) )
+            .map { m, assoc, tool, pcol ->
+                [ m + [ id: m.id.replace('mbat_', "${tool}_"), p_column: pcol ], assoc ]
+            }
+        MBAT_TO_GENESOUT(ch_genesout_input, ch_gene_annotation)
+        ch_versions    = ch_versions.mix(MBAT_TO_GENESOUT.out.versions.first())
+        ch_gene_scores = ch_gene_scores.mix(MBAT_TO_GENESOUT.out.genes_out)
     }
 
     // Meta-analysis per method over the per-GWAS results, in row order
@@ -471,8 +501,8 @@ workflow GWASGENEASSOCIATIONTESTING {
         def report_tissue_map = params.report_tissue_map
             ? file(params.report_tissue_map, checkIfExists: true)
             : file("${projectDir}/assets/report_tissue_map.yml", checkIfExists: true)
-        def ch_source_pkls = Channel.value([])
-        def ch_hic_regions = Channel.value([])
+        def ch_source_pkls = channel.value([])
+        def ch_hic_regions = channel.value([])
         if (params.report_snp_lists) {
             ch_source_pkls = ch_pos_active.mix(ch_eqtl_active, ch_hic_active, ch_tom_active)
                 .map { _meta, f -> f }
@@ -636,7 +666,7 @@ def parseList(value) {
     if (s.startsWith('[') && s.endsWith(']')) {
         s = s.substring(1, s.length() - 1)
     }
-    return s.split(/[,;]/).collect { it.trim() }.findAll { it }
+    return s.split(/[,;]/).collect { v -> v.trim() }.findAll { v -> v }
 }
 
 // GWAS file name without its data extensions, e.g. "clozuk_pgc2.meta.sumstats"
@@ -650,8 +680,54 @@ def gwasKey(f) {
 }
 
 // "<tool>_<hash>" ids, the tool never contains '_'
+// One .ma per GWAS file and sample size, shared by all mappings of that GWAS
+def maId(m) { return "ma_${"${m.gwas_key}_${m.num_samples}".md5().substring(0, 6)}".toString() }
 def idTool(id) { return id.toString().substring(0, id.toString().indexOf('_')) }
 def idHash(id) { return id.toString().substring(id.toString().indexOf('_') + 1) }
+
+// GWAS file paths of a parsed row
+def gwasPaths(r) { return r.gwas_files.collect { f -> f.toString() } }
+
+// Cross-row checks; per-row checks happen while parsing
+def checkSamplesheet(rows) {
+    def problems = []
+
+    // The analysis id ignores GWAS files and label, so the same id must mean the same GWAS
+    rows.groupBy { r -> r.meta_magma.id }.each { _id, group ->
+        def variants = group.collect { r -> "'${r.gwas_name}' = ${gwasPaths(r).collect { f -> f.tokenize('/')[-1] }}" }.unique()
+        if (variants.size() > 1) {
+            problems << "Rows '${group[0].pheno}' with the same sample sizes ${group[0].ns} and mapping " +
+                        "describe different GWAS: ${variants.join('; ')}. Check gwas_file and num_samples of these rows."
+        }
+    }
+    // One file set, one label
+    rows.groupBy { r -> gwasPaths(r) }.each { fs, group ->
+        def labels = group.collect { r -> r.gwas_name }.unique()
+        if (labels.size() > 1) {
+            problems << "The GWAS file(s) ${fs.collect { f -> f.tokenize('/')[-1] }} carry several gwas_label values: " +
+                        "${labels.join(', ')}."
+        }
+    }
+    // One label, one file set
+    rows.groupBy { r -> r.gwas_name }.each { label, group ->
+        def sets = group.collect { r -> gwasPaths(r) }.unique()
+        if (sets.size() > 1) {
+            problems << "gwas_label '${label}' is used for different GWAS file sets: " +
+                        "${sets.collect { s -> s.collect { f -> f.tokenize('/')[-1] } }.join('; ')}."
+        }
+    }
+    if (problems) {
+        error "FATAL: the samplesheet is inconsistent:\n  - " + problems.unique().join('\n  - ')
+    }
+
+    // Duplicate rows only warn
+    def dups = rows.countBy { r -> "${r.meta_magma.id}|${r.gwas_name}".toString() }.findAll { _k, n -> n > 1 }
+    if (dups) {
+        def names = rows.findAll { r -> dups.containsKey("${r.meta_magma.id}|${r.gwas_name}".toString()) }
+            .collect { r -> "${r.pheno} (${r.gwas_name})" }.unique()
+        log.warn "Samplesheet rows listed more than once (run once): ${names.join(', ')}"
+    }
+}
 
 // Multi-GWAS rows score each GWAS as a part; a part equal to a single-GWAS row reuses its run
 def linkMetaParts(rows) {
@@ -707,7 +783,7 @@ def isValidManifestValue(v) {
 // "atrial_fibrillation" -> "Atrial Fibrillation"
 def prettyTrait(trait) {
     if (!trait) return 'Unknown'
-    return trait.toString().split('_').collect { it ? it.capitalize() : it }.join(' ')
+    return trait.toString().split('_').collect { w -> w ? w.capitalize() : w }.join(' ')
 }
 
 // Same as METHODS in bin/mean_snp_pvalue.py
@@ -722,11 +798,11 @@ def baselineMethodLabels() {
 def parseBaselineMethods(value) {
     def valid   = baselineMethodLabels().keySet()
     def methods = (value instanceof List ? value : value.toString().split(','))
-        .collect { it.toString().trim() }.findAll { it }.unique()
+        .collect { v -> v.toString().trim() }.findAll { v -> v }.unique()
     if (!methods) {
         error "FATAL: --baseline_methods is empty. Choose one or more of: ${valid.join(', ')}."
     }
-    def unknown = methods.findAll { !valid.contains(it) }
+    def unknown = methods.findAll { mth -> !valid.contains(mth) }
     if (unknown) {
         error "FATAL: unknown --baseline_methods value(s): ${unknown.join(', ')}. " +
               "Valid methods are: ${valid.join(', ')}."
@@ -736,7 +812,8 @@ def parseBaselineMethods(value) {
 
 // Display label of a tool prefix
 def toolLabel(tool) {
-    def labels = [ magma: 'MAGMA', baseline: 'Mean-SNP-p baseline', pascalx: 'PascalX', mbat: 'mBAT-combo' ]
+    def labels = [ magma: 'MAGMA', baseline: 'Mean-SNP-p baseline', pascalx: 'PascalX', mbat: 'mBAT-combo',
+                   fastbat: 'fastBAT', 'mbat-only': 'mBAT' ]
     def name = tool?.toString() ?: ''
     if (name.startsWith('baseline-')) {
         def method = name.substring('baseline-'.length())

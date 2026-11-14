@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) The nf-core/gwasgeneassociationtesting team
 """Match variants to the reference panel (PLINK .bim) the gene scoring uses.
 
 The .bim's SNP ids (column 2) are what every annotation and every scoring tool is

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) The nf-core/gwasgeneassociationtesting team
 """Convert a raw GWAS summary statistics file into GCTA COJO ``.ma`` format.
 
 Reads the raw GWAS (normalize drops the effect sizes) and writes
 SNP A1 A2 freq b se p N, with A1 = effect allele. Columns by header name like
 normalize, --*-col only as fallback. OR -> b = ln(OR); ids and strand flips via
-match_to_reference. Missing freq is NA; fill-freq takes it from the panel, since
-GCTA and the R driver drop SNPs whose frequency differs from the panel's by > 0.2
+match_to_reference. Missing freq is NA; mbat_combo.py takes it from the panel
 """
 import argparse
 import logging
@@ -177,27 +178,8 @@ def build(args):
                  f"check the detected columns above")
 
 
-def fill_freq(args):
-    """Replace freq NA by the panel frequency of A1 (gcta64 --freq: AF is of its A1)"""
-    ma = pd.read_csv(args.ma, sep="\t", dtype={"SNP": str, "A1": str, "A2": str},
-                     keep_default_na=False, na_values=["NA"])
-    frq = pd.read_csv(args.frq, sep="\t", usecols=["SNP", "A1", "AF"], dtype={"SNP": str, "A1": str})
-    frq = frq.drop_duplicates("SNP").set_index("SNP")
-    missing = ma["freq"].isna()
-    ref = frq.reindex(ma.loc[missing, "SNP"])
-    same = ref["A1"].to_numpy() == ma.loc[missing, "A1"].to_numpy()
-    ma.loc[missing, "freq"] = np.where(same, ref["AF"].to_numpy(), 1 - ref["AF"].to_numpy())
-    unresolved = ma["freq"].isna()
-    logger.info(f"Filled {int(missing.sum() - unresolved.sum())} frequencies from the panel; "
-                f"dropped {int(unresolved.sum())} variants the panel has no frequency for")
-    ma[~unresolved].to_csv(args.output, sep="\t", index=False)
-
-
 def parse_args():
-    p = argparse.ArgumentParser(description="Build a GCTA .ma file from a raw GWAS file.")
-    sub = p.add_subparsers(dest="command", required=True)
-
-    b = sub.add_parser("build", help="Raw GWAS file -> .ma")
+    b = argparse.ArgumentParser(description="Build a GCTA .ma file from a raw GWAS file.")
     b.add_argument("--input", required=True, help="Raw GWAS summary statistics file (optionally gzipped).")
     b.add_argument("--output", required=True, help="Output .ma path.")
     b.add_argument("--bim", required=True, help="Reference PLINK .bim whose SNP ids the .ma uses.")
@@ -209,19 +191,14 @@ def parse_args():
     # Ignored, the SNP id comes from the reference panel
     b.add_argument("--ref-col", type=int, default=None, help=argparse.SUPPRESS)
     b.add_argument("--alt-col", type=int, default=None, help=argparse.SUPPRESS)
-
-    f = sub.add_parser("fill-freq", help="Fill missing .ma frequencies from a gcta64 --freq file")
-    f.add_argument("--ma", required=True, help=".ma file with NA frequencies.")
-    f.add_argument("--frq", required=True, help="gcta64 --freq output (.frq).")
-    f.add_argument("--output", required=True, help="Output .ma path.")
-    return p.parse_args()
+    return b.parse_args()
 
 
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
                         handlers=[logging.StreamHandler(sys.stderr)])
     args = parse_args()
-    build(args) if args.command == "build" else fill_freq(args)
+    build(args)
 
 
 if __name__ == "__main__":

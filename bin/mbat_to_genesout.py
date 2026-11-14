@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) The nf-core/gwasgeneassociationtesting team
 """Convert a .gene.assoc.mbat table into MAGMA ``.genes.out`` format
 
-Keeps P_mBATcombo. Columns are matched by name, since GCTA versions name them slightly differently
+Default is P_mBATcombo; --p-column P_mBAT / P_fastBAT reports one of its parts.
+Columns are matched by name, so GCTA's own .gene.assoc.mbat files work too
 """
 import argparse
 
@@ -10,10 +13,13 @@ from scipy.stats import norm
 
 
 def parse_args():
-    p = argparse.ArgumentParser(description="Convert GCTA mBAT-combo output to MAGMA .genes.out format.")
-    p.add_argument("--input", required=True, help="GCTA *.gene.assoc.mbat file.")
+    p = argparse.ArgumentParser(description="Convert mBAT-combo output to MAGMA .genes.out format.")
+    p.add_argument("--input", required=True, help="*.gene.assoc.mbat file (mbat_combo.py or GCTA).")
     p.add_argument("--out", required=True, help="Output prefix (writes {out}.genes.out).")
     p.add_argument("--num-samples", type=int, default=0, help="GWAS sample size (N column).")
+    p.add_argument("--p-column", default=None,
+                   help="Exact name of the p-value column to report (e.g. P_mBAT or P_fastBAT, for mBAT "
+                        "or fastBAT as methods of their own). Default: P_mBATcombo, found by name.")
     p.add_argument("--annotation", default=None,
                    help="Optional gene annotation TSV (gene_id chr start end strand symbol). Used to "
                         "fill CHR/START/STOP when the GCTA output lacks position columns (set-list mode).")
@@ -38,7 +44,11 @@ def find_col(columns, *candidates):
 
 def main():
     args = parse_args()
-    df = pd.read_csv(args.input, sep=r"\s+")
+    # Tab only: fields can be empty
+    with open(args.input) as fin:
+        sep = "\t" if "\t" in fin.readline() else r"\s+"
+    # As text, so positions stay integers when a column has an empty field
+    df = pd.read_csv(args.input, sep=sep, dtype=str)
 
     cols = list(df.columns)
     c_gene = find_col(cols, "gene")
@@ -46,8 +56,14 @@ def main():
     c_start = find_col(cols, "start")
     c_end = find_col(cols, "end", "stop")
     c_nsnp = find_col(cols, "no.snp", "nsnp", "no_snp", "numsnp")
-    # Prefer the combined mBAT-combo p-value, fall back to a generic p-value column
-    c_p = find_col(cols, "p_mbatcombo", "mbatcombo") or find_col(cols, "pvalue", "p_value") or find_col(cols, "p")
+    if args.p_column:
+        # Exact match: "P_mBAT" is a substring of "P_mBATcombo", so no fuzzy search here
+        if args.p_column not in cols:
+            raise SystemExit(f"Column {args.p_column} not in {args.input}; found columns: {cols}")
+        c_p = args.p_column
+    else:
+        # Prefer the combined mBAT-combo p-value, fall back to a generic p-value column
+        c_p = find_col(cols, "p_mbatcombo", "mbatcombo") or find_col(cols, "pvalue", "p_value") or find_col(cols, "p")
 
     if c_gene is None or c_p is None:
         raise SystemExit(f"Could not locate gene/p-value columns in {args.input}; found columns: {cols}")
@@ -64,12 +80,24 @@ def main():
     out["NPARAM"] = out["NSNPS"]
 
     # Positions from the gene annotation, set-list output lacks them
-    if args.annotation and (not c_chr or not c_start or not c_end):
+    if args.annotation:
         pos = load_positions(args.annotation)
         joined = out[["GENE"]].join(pos, on="GENE")
-        out["CHR"] = joined["chr"].values
-        out["START"] = joined["start"].values
-        out["STOP"] = joined["end"].values
+        if not c_chr or not c_start or not c_end:
+            missing = pd.Series(True, index=out.index)
+        else:
+            missing = out[["CHR", "START", "STOP"]].isna().any(axis=1)
+        for col, src in (("CHR", "chr"), ("START", "start"), ("STOP", "end")):
+            out[col] = out[col].astype(object)
+            out.loc[missing, col] = joined.loc[missing, src].values
+
+        # Not in the annotation (e.g. chrX via trans-eQTL): no position, MAGMA can't read it
+        no_pos = out[["CHR", "START", "STOP"]].isna().any(axis=1)
+        if no_pos.any():
+            print(f"Dropped {int(no_pos.sum())} genes without a position in {args.annotation}: "
+                  + ", ".join(out.loc[no_pos, "GENE"].head(10))
+                  + (" ..." if no_pos.sum() > 10 else ""))
+            out = out[~no_pos]
 
     out = out.dropna(subset=["P"])
 

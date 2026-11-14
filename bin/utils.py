@@ -11,6 +11,8 @@ TOOL_LABELS = {
     'baseline': 'Mean-SNP-p baseline',
     'pascalx': 'PascalX',
     'mbat': 'mBAT-combo',
+    'fastbat': 'fastBAT',
+    'mbat-only': 'mBAT',
 }
 
 # Tool "baseline-<method>", same as METHODS in bin/mean_snp_pvalue.py

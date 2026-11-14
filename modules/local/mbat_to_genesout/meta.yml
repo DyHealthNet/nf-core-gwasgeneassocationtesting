@@ -1,0 +1,54 @@
+name: mbat_to_genesout
+description: |
+  Write one p-value column of the MBAT_COMBO table (P_mBATcombo, P_fastBAT or
+  P_mBAT, set by --p-column in ext.args) as MAGMA .genes.out, with gene positions
+  from the gene annotation. Nothing is recomputed.
+keywords:
+  - gwas
+  - gene-based test
+  - conversion
+  - magma
+tools:
+  - mbat_to_genesout.py:
+      description: Pipeline script (bin/mbat_to_genesout.py, MIT)
+      homepage: https://github.com/nf-core/gwasgeneassociationtesting
+      licence:
+        - "MIT"
+      args_id: "$args"
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map with id (mbat_, fastbat_ or mbat-only_<hash>), p_column (column of
+          the table to report) and num_samples (N column); both reach the script via ext.args
+    - assoc:
+        type: file
+        description: Gene table from MBAT_COMBO
+        pattern: "*.gene.assoc.mbat"
+        ontologies: []
+  - annotation:
+      type: file
+      description: Gene annotation TSV (gene chr start end strand symbol)
+      pattern: "*.tsv"
+      ontologies: []
+output:
+  genes_out:
+    - - meta:
+          type: map
+          description: Groovy Map as in the input
+      - "*.genes.out":
+          type: file
+          description: MAGMA format GENE CHR START STOP NSNPS NPARAM N ZSTAT P
+          pattern: "*.genes.out"
+          ontologies: []
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+        ontologies:
+          - edam: http://edamontology.org/format_3750
+authors:
+  - "@nf-core/gwasgeneassociationtesting"
+maintainers:
+  - "@nf-core/gwasgeneassociationtesting"

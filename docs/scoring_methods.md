@@ -18,7 +18,7 @@ Legend used in this file:
 | Baselines | `--baseline_methods` (**off**) | sum of χ², Fisher, Šidák min-p, mean p | normalized | none (SNPs treated as independent) |
 | PascalX | `--run_pascalx` (**off**) | weighted χ² sum, weights from LD eigenvalues | normalized | PascalX panel built from `bfile_dir` |
 | mBAT-combo | `--run_mbat_combo` (**off**) | ACAT(P_fastBAT, P_mBAT) | raw GWAS with beta/SE | PLINK panel (`bfile_dir`) |
-| fastBAT | `--run_fastbat` (**off**) | sum of the SNP χ², null distribution from the LD eigenvalues (LD pruned at \|r\| > 0.9) | as mBAT-combo | as mBAT-combo |
+| fastBAT | `--run_fastbat` (**off**) | sum of the SNP χ², null distribution from the LD eigenvalues (LD pruned at r² > 0.9), exact p value | as mBAT-combo | as mBAT-combo |
 | mBAT | `--run_mbat` (**off**) | z-scores projected on the top LD principal components (90 % of the variance), χ² with k df | as mBAT-combo | as mBAT-combo |
 
 Every method scores the same merged `.annot` of a row, so the methods are compared on identical SNP sets. PascalX does this only in its default `mapping` mode.
@@ -28,7 +28,7 @@ At least one method must be on, otherwise the pipeline stops (`FATAL: At least o
 **fastBAT and mBAT as methods of their own** (added 2026-11-13):
 
 - **Where they come from:** mBAT-combo is the ACAT combination of two gene tests. The MBAT_COMBO task always computes both of them. `--run_fastbat` and `--run_mbat` report each part as a method of its own. Any combination of the three switches is allowed.
-- **Cost:** one MBAT_COMBO task per GWAS × mapping still computes everything. MBAT_COMPONENT_SCORES only rewrites the chosen column (`mbat_to_genesout.py --p-column P_fastBAT` or `P_mBAT`), so there is no extra LD or GCTA work.
+- **Cost:** one MBAT_COMBO task per GWAS × mapping computes all three from one LD matrix per set. MBAT_TO_GENESOUT only writes the chosen column as `.genes.out` (`mbat_to_genesout.py --p-column P_mBATcombo`, `P_fastBAT` or `P_mBAT`), so a reported part costs no extra LD work. Since 2026-11-14 fastBAT is computed in `bin/mbat_combo.py` too; GCTA is no longer used.
 - **Ids and cache:** the MBAT_COMBO id stays `mbat_<hash>` whichever parts are reported, so `-resume` reuses existing tasks. The tools are `fastbat_<hash>` (label fastBAT) and `mbat-only_<hash>` (label mBAT).
 - **What they show:**
   - fastBAT is strong when many SNPs carry effects in the same direction. It is the same kind of statistic as MAGMA's SNP-wise mean, PascalX's sum and the `meanchi2` baseline (which has no LD correction).
@@ -42,7 +42,7 @@ flowchart LR
     RAW --> MA["prepare_ma.py<br/>(beta · SE · freq)"]
     MAP["Mappings → MERGE"] --> ANNOT[/".annot<br/>gene → SNP set"/]
     NORM & ANNOT --> MAGMA & BASE["Baselines"] & PX["PascalX"]
-    MA & ANNOT --> MB["mBAT-combo"]
+    MA & ANNOT --> MB["mbat_combo.py<br/>fastBAT · mBAT · ACAT"]
     MAGMA & BASE & PX & MB --> OUT[/"*.genes.out"/] --> META["GENE_META<br/>(meta rows)"] & REP["Report / MultiQC"]
 ```
 
@@ -53,7 +53,7 @@ flowchart LR
 | MAGMA | Licensed binary `bin/magma` on `PATH`; PLINK panel `--bfile_dir` | MAGMA cannot go into a container, so `container = null` is set for MAGMA and GENE_META. **MAGMA is also required for meta rows** (several GWAS in one row), even when `--run_magma false`, because GENE_META uses `magma --meta`. |
 | Baselines | – | `--baseline_methods 'meanchi2,fisher,minp'`. Each method runs as its own tool (`baseline-<method>`). |
 | PascalX | `--bfile_dir` | Nothing to install by hand. BUILD_PASCALX builds the bundled PascalX v0.0.5 (`assets/pascalx-79ecec6.tar.gz`) in the module's conda environment. It applies the patch for non-rsID SNP ids along the way, because without it PascalX imports 0 SNPs. The panel is converted once (BUILD_PASCALX_REFPANEL) or reused from `--pascalx_refpanel_dir`. `docs/pascalx_env_setup.sh` is only the old manual route. |
-| mBAT-combo | Raw GWAS with effect allele, other allele, beta (or OR) and SE; GCTA, PLINK and R (BEDMatrix) in the module environment; `--bfile_dir` | Columns are found by header name. `ma_*_col` are only fallbacks for headers that are not recognised, and they apply to every GWAS in the run. A missing allele frequency is filled from the panel. |
+| mBAT-combo, fastBAT, mBAT | Raw GWAS with effect allele, other allele, beta (or OR) and SE; Python (numpy, scipy, pandas; module conda environments); `--bfile_dir` | Columns are found by header name. `ma_*_col` are only fallbacks for headers that are not recognised, and they apply to every GWAS in the run. A missing allele frequency is taken from the panel. Since 2026-11-14 neither GCTA nor PLINK is needed. |
 
 ## Parameters and recommendations
 
@@ -65,7 +65,8 @@ flowchart LR
 | `--pascalx_varcutoff` | 0.99 | **Recommended:** 0.99. Between 0.95 and 1.0 it barely changes the results (ρ ≥ 0.997). |
 | `--pascalx_gpu` | false (`custom_nextflow.config`: **true**) | Optional. It needs a CUDA node; the setup is described in [resources_and_troubleshooting.md](resources_and_troubleshooting.md#pascalx). |
 | `--mbat_prop` | 0.9 | **Recommended:** 0.9 (the default of the mBAT authors). |
-| `--mbat_fastbat_max_entries` | 80000 | Optional. Size of a fastBAT chunk; GCTA's LD matrix needs about n² × 8 bytes. |
+
+`--mbat_fastbat_max_entries` (fastBAT chunk size for GCTA) was removed on 2026-11-14 together with GCTA. The fastBAT pruning cutoff is `mbat_combo.py --fastbat-r2` (default 0.9, as GCTA); it is not a pipeline parameter, but can be changed through `ext.args` of MBAT_COMBO in a `-c` config.
 
 MAGMA truncation (`--magma_prune`) and PascalX truncation (`--pascalx_varcutoff`) are deliberately **not** kept in sync. Each method uses its own native default.
 
@@ -100,11 +101,11 @@ The methods do **not** score the same genes. All of them start from the same `.a
 | it is not in `gene_annotation.tsv` (chrX, MT, PAR; autosomes only) | – | yes | yes |
 | all of its SNPs have MAF < `pascalx_maf` | – | yes | – |
 | all of its SNPs differ in allele frequency between GWAS and panel by > 0.2 | – | – | yes |
-| it has no fastBAT result (its set failed GCTA's frequency check) | – | – | yes |
+| all of its SNPs fail the allele check or are monomorphic in the panel | – | – | yes |
 
 fastBAT and mBAT (`--run_fastbat`, `--run_mbat`) score exactly the genes of mBAT-combo; the column "mBAT" stands for all three.
 
-**Compared with GCTA's own `--mBAT-combo`**, the pipeline also scores genes with only 1 SNP and genes with more than 10,000 SNPs. GCTA skips both. Otherwise the results are equivalent ([validation.md](validation.md#mbat-against-gctas-native---mbat-combo)).
+**Compared with GCTA's own `--mBAT-combo`**, the pipeline also scores genes with only 1 SNP and genes with more than 10,000 SNPs. GCTA 1.94.1 skips both in its window mode. Until 2026-11-14 the pipeline lost sets with more than 20,000 SNPs (GCTA 1.94.1 `--fastBAT` ignored them: 17 Hi-C+eQTL+TOM Cortex genes); since fastBAT is computed in `mbat_combo.py`, sets of any size are scored. The mBAT part is equivalent to GCTA ([validation.md](validation.md#mbat-against-gctas-native---mbat-combo)); P_fastBAT now uses an exact p value instead of GCTA's saddlepoint approximation ([validation.md](validation.md#fastbat-in-python-clean-room-replacement-of-gcta---fastbat)).
 
 SNPs that are monomorphic in the panel are dropped by mBAT before the LD step. Only if no SNP is left does the gene drop out.
 
@@ -112,7 +113,7 @@ SNPs that are monomorphic in the panel are dropped by mBAT before the LD step. O
 
 - **MAGMA** prunes redundant SNPs itself through its PC regression. Rare SNPs do little damage there, so MAGMA has no MAF filter.
 - **PascalX** computes the null distribution directly from the LD eigenvalues, so noisy LD of rare SNPs distorts its p-value.
-- **mBAT/GCTA** use the frequency check to catch allele, strand or population mismatches.
+- **mBAT** (as GCTA) uses the frequency check to catch allele, strand or population mismatches.
 - PascalX and mBAT take gene positions from the annotation, which has autosomes only.
 
 **What happens to the missing genes.** They are not filled in with p = 1:

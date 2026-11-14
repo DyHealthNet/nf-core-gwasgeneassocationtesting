@@ -308,7 +308,19 @@
                 "run_mbat_combo": {
                     "type": "boolean",
                     "default": false,
-                    "description": "Run the mBAT-combo (GCTA) gene-based association test.",
+                    "description": "Run the mBAT-combo gene-based association test (ACAT of fastBAT and mBAT, computed in bin/mbat_combo.py from the PLINK panel in bfile_dir).",
+                    "fa_icon": "fas fa-play"
+                },
+                "run_fastbat": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Report fastBAT (LD-aware sum of the SNP chi-squares, Bakshi et al. 2016) as a gene-scoring method of its own. It is one of the two parts of mBAT-combo and comes from the same MBAT_COMBO task, so it costs no extra computation.",
+                    "fa_icon": "fas fa-play"
+                },
+                "run_mbat": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Report mBAT (z-scores projected on the LD principal components, chi-square test) as a gene-scoring method of its own. It is the other part of mBAT-combo and comes from the same MBAT_COMBO task, so it costs no extra computation.",
                     "fa_icon": "fas fa-play"
                 },
                 "baseline_methods": {
@@ -359,14 +371,6 @@
                     "default": 0.9,
                     "description": "Proportion of eigenvalue variance retained in the mBAT truncated-eigendecomposition.",
                     "fa_icon": "fas fa-percent",
-                    "hidden": true
-                },
-                "mbat_fastbat_max_entries": {
-                    "type": "integer",
-                    "default": 80000,
-                    "minimum": 1,
-                    "description": "Maximum total SNP-set pair entries per GCTA fastBAT chunk. GCTA fastBAT allocates an LD matrix of n_entries^2 * 8 bytes where n_entries is the count of (SNP, gene-set) pairs in the BED. At 80K entries the LD matrix is ~51 GB, well within the 200 GB job ceiling.",
-                    "fa_icon": "fas fa-memory",
                     "hidden": true
                 },
                 "ma_effect_allele_col": {

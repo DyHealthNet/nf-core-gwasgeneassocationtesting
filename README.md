@@ -42,7 +42,7 @@ and gene scores feed straight into downstream network analyses such as the
 4. Score genes with any combination of:
    - [**MAGMA**](https://ctg.cncr.nl/software/magma) (PCA regression)
    - [**PascalX**](https://github.com/BergmannLab/PascalX) (LD-aware p-value aggregation, optionally GPU-accelerated)
-   - [**mBAT-combo**](https://yanglab.westlake.edu.cn/software/gcta/) (GCTA set-based fastBAT + mBAT)
+   - **mBAT-combo** (ACAT of fastBAT and mBAT; Bakshi et al., Sci Rep 2016; Li et al., Am J Hum Genet 2023; own Python implementation on custom SNP sets), and fastBAT / mBAT on their own
    - **SNP-p-value baselines** (mean-χ², Fisher, Šidák min-p, mean-p — several at once)
 5. Summarise and compare everything with [MultiQC](http://multiqc.info/)
 
@@ -142,7 +142,7 @@ MultiQC reports.
 ```bash
 --run_magma                       # MAGMA (default: on)
 --run_pascalx                     # PascalX
---run_mbat_combo                  # mBAT-combo (GCTA)
+--run_mbat_combo                  # mBAT-combo (fastBAT + mBAT, ACAT)
 --run_fastbat                     # fastBAT, one part of mBAT-combo (from the same task)
 --run_mbat                        # mBAT, the other part of mBAT-combo (from the same task)
 --baseline_methods meanchi2         # SNP-p-value baselines (one or more, comma-separated)

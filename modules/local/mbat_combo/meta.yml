@@ -1,0 +1,67 @@
+name: mbat_combo
+description: |
+  Gene-based association tests on arbitrary SNP sets (the pipeline's .annot) from
+  GWAS summary statistics and a PLINK reference panel: fastBAT (Bakshi et al. 2016),
+  mBAT (Li et al. 2023) and their ACAT combination mBAT-combo, all from one LD
+  matrix per set. Own Python implementation (bin/mbat_combo.py), no GCTA.
+keywords:
+  - gwas
+  - gene-based test
+  - fastbat
+  - mbat
+  - mbat-combo
+  - linkage disequilibrium
+tools:
+  - mbat_combo.py:
+      description: Pipeline script (bin/mbat_combo.py, MIT)
+      homepage: https://github.com/nf-core/gwasgeneassociationtesting
+      licence:
+        - "MIT"
+      args_id: "$args"
+input:
+  - - meta:
+        type: map
+        description: Groovy Map with id (mbat_<hash>) and the scoring-unit fields of the samplesheet row
+    - ma:
+        type: file
+        description: GWAS in GCTA COJO format from PREPARE_MA
+        pattern: "*.ma"
+        ontologies: []
+    - mapping_annot:
+        type: file
+        description: MAGMA-style SNP sets (gene, location, SNPs) from MERGE
+        pattern: "*.annot"
+        ontologies: []
+  - bfile:
+      type: file
+      description: PLINK reference panel (.bed, .bim, .fam); only the SNPs of the sets are read
+      pattern: "*.{bed,bim,fam}"
+      ontologies: []
+  - annotation:
+      type: file
+      description: Gene annotation TSV (gene chr start end strand symbol) from PREPARE_GENE_ANNOTATION; only its genes are scored, with its positions
+      pattern: "*.tsv"
+      ontologies: []
+output:
+  assoc:
+    - - meta:
+          type: map
+          description: Groovy Map as in the input
+      - "*.gene.assoc.mbat":
+          type: file
+          description: |
+            Per gene: Gene Chr Start End No.SNPs SNP_start SNP_end TopSNP TopSNP_Pvalue
+            No.Eigenvalues Chisq_mBAT P_mBATcombo P_mBAT Chisq_fastBAT P_fastBAT
+          pattern: "*.gene.assoc.mbat"
+          ontologies: []
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+        ontologies:
+          - edam: http://edamontology.org/format_3750
+authors:
+  - "@nf-core/gwasgeneassociationtesting"
+maintainers:
+  - "@nf-core/gwasgeneassociationtesting"

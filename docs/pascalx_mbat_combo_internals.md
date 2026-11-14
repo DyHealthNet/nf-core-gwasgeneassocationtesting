@@ -3,7 +3,7 @@
 Both methods are gene-scoring methods: they take SNP-level GWAS p-values and aggregate them to a gene-level p-value. They sit alongside MAGMA and the SNP-p-value baselines in the pipeline and produce the same output column format (`GENE CHR START STOP NSNPS NPARAM N ZSTAT P`) so everything downstream is interchangeable.
 
 Both score the pipeline's merged `.annot`, the same positional + eQTL + Hi-C + TOM SNP sets that MAGMA uses.
-- **mBAT-combo** always does this. GCTA's own coordinate-window mode is not used.
+- **mBAT-combo** always does this (own Python implementation of fastBAT, mBAT and ACAT; GCTA is not used).
 - **PascalX** does this in its default mode, `--pascalx_mode mapping`. With `native` it uses its own window instead (the row's `pos_window_up`), and then only rows with positional windows alone are scored.
 
 The requirements, the parameters, the recommendations and which genes each method scores are described in [scoring_methods.md](scoring_methods.md). This page covers how the two methods work internally.
@@ -85,15 +85,37 @@ PascalX needs its own binary reference panel format — it cannot read PLINK `.b
 
 ### What it does
 
-mBAT-combo computes three p-values per gene and then combines them:
+mBAT-combo computes two gene tests from the same LD matrix and combines them:
 
-- **P_fastBAT** — GCTA's set-based test: projects the SNP chi-squared statistics onto the top eigenvectors of the LD matrix and computes a chi-squared p-value with a reduced degrees of freedom.
-- **P_mBAT** — the truncated-eigendecomposition quadratic form (from the original mBAT.combo authors): converts betas to z-scores and performs a quadratic form chi-squared test using the LD eigendecomposition.
-- **P_mBATcombo** — ACAT (Aggregated Cauchy Association Test) combination of P_fastBAT and P_mBAT. This is the final reported p-value.
+- **P_fastBAT** (Bakshi et al., Sci Rep 2016): the statistic is the sum of the SNP χ² values, (b/se)², over the set after LD pruning (of every pair with r² > 0.9 one SNP is dropped). Under the null it is distributed as Σⱼ λⱼ χ²₁, where λⱼ are the eigenvalues of the pruned LD matrix.
+- **P_mBAT** (Li et al., Am J Hum Genet 2023): the z scores (beta/SE) projected onto the top eigenvectors of the LD matrix (90 % of the eigenvalue sum), a χ² test with k degrees of freedom.
+- **P_mBATcombo**: the ACAT (Cauchy) combination of P_fastBAT and P_mBAT. This is the reported mBAT-combo p value.
 
-mBAT-combo requires **effect sizes** (beta, SE, allele frequencies) in addition to p-values, because P_mBAT uses the actual z-scores (beta/SE), not just p-values. This is why it reads the *raw* GWAS file rather than the normalized one.
+It needs **effect sizes** (beta, SE, allele frequencies), not only p values, because P_mBAT uses the signed z scores. This is why it reads the *raw* GWAS file rather than the normalized one.
 
-### Step 1 — Build the COJO `.ma` file (`prepare_ma.py`)
+Since 2026-11-14 all three come from `bin/mbat_combo.py` (Python, numpy/scipy/pandas), our own code. GCTA and PLINK are no longer used by the pipeline. Validation: [validation.md](validation.md#fastbat-in-python-clean-room-replacement-of-gcta---fastbat).
+
+### Module structure (nf-core module specification)
+
+| Process | Command | Runs | Label | Output |
+|---|---|---|---|---|
+| PREPARE_MA (`modules/local/prepare_ma`) | `prepare_ma.py` | once per GWAS file × sample size (id `ma_<hash>`) | `process_low` | `<id>.ma` (not published) |
+| MBAT_COMBO (`modules/local/mbat_combo`) | `mbat_combo.py` | once per GWAS × mapping (id `mbat_<hash>`) | `process_medium` + `process_long`; 8 CPUs and 32 GB × attempt in `conf/modules.config` | `<id>.gene.assoc.mbat` → `mbat_combo/` |
+| MBAT_TO_GENESOUT (`modules/local/mbat_to_genesout`) | `mbat_to_genesout.py` | once per MBAT_COMBO task and reported tool (`mbat_`, `fastbat_`, `mbat-only_`) | `process_single` | `<id>.genes.out` → `mbat_combo/`, `fastbat/`, `mbat/` |
+
+Why it is split this way (decided 2026-11-14, from section 2.1 of [nf_core_specifications.md](nf_core_specifications.md)):
+
+- **One module = one command.** The old MBAT_COMBO ran eight tools in one script block (prepare_ma, GCTA `--freq`, fill-freq, set-list chunking, PLINK, GCTA fastBAT via `xargs`, the mBAT script, the converter). Now every module runs exactly one script.
+- **fastBAT and mBAT stay in one process.** Both need the same genotypes and LD of the set; splitting them would read the `.bed` and build the LD twice. The unit "one LD per set → three p values" is the right granularity.
+- **Formatting is its own small process.** MBAT_TO_GENESOUT writes the `.genes.out` of all three tools, including mBAT-combo (`--p-column P_mBATcombo`), so MBAT_COMBO only computes. This replaces MBAT_COMPONENT_SCORES (which only did fastBAT and mBAT).
+- **No PLINK step.** `mbat_combo.py` reads only the set SNPs from the full panel (`pread` on their rows). On the two largest tasks this costs about as much as the old PLINK cut and gives byte-identical results (see "Run time and memory" below), so a separate `plink --extract` process would add a task and a 0.6–0.9 GB intermediate file for nothing.
+- **The `.ma` is built once per GWAS.** Before, every mapping of a GWAS rebuilt the same `.ma` (5 times for the 5 PGC2 mappings).
+- **Options via `ext.args`.** The modules read no `params`. `conf/modules.config` sets `ext.args` closures: PREPARE_MA gets `--num-samples ${meta.num_samples}`, `--sep` and the column fallbacks (`chr_col`, `pos_col`, `norm_pval_col`, `ma_*_col`, only when set); MBAT_COMBO gets `--prop ${params.mbat_prop} --eigen-tie-tol 1e-9`; MBAT_TO_GENESOUT gets `--p-column ${meta.p_column} --num-samples ${meta.num_samples}`. A `-c` config can override any of them.
+- **One bundled resource label** per module (+ the `process_long` modifier for MBAT_COMBO), a `stub:` block, a `meta.yml`, outputs with named extensions (`*.ma`, `*.gene.assoc.mbat`, `*.genes.out`), and a `versions.yml` with every tool (python, numpy, scipy, pandas). The pipeline collects `versions.yml` files into `ch_versions`, not the `versions` topic, so the modules follow that.
+- **Licence:** `prepare_ma.py`, `mbat_combo.py`, `mbat_to_genesout.py` and `snp_matching.py` carry the MIT header (`SPDX-License-Identifier: MIT`, as in `LICENSE`). No GCTA (GPLv3) code is bundled or translated; see "How fastBAT was reimplemented" below.
+- **Where the local modules still deviate from the specification:** they have only a conda environment (no pinned container yet, see [roadmap.md](roadmap.md)); they use the custom meta keys `num_samples` and `p_column` (allowed for local modules; the values go through `ext.args` as the specification asks); the Python code is in `bin/` rather than module templates; and there are no module-level nf-tests.
+
+### Step 1 — Build the COJO `.ma` file (PREPARE_MA, `prepare_ma.py`)
 
 The normalized GWAS file has only SNP id and p-value; it does not carry beta, SE, or allele frequencies. `prepare_ma.py` reads the **raw** GWAS file and emits the eight-column GCTA COJO format:
 
@@ -102,75 +124,65 @@ SNP  A1  A2  freq  b  se  p  N
 ```
 
 - Columns are found **by header name**, with the same aliases as `normalize` (shared in `bin/snp_matching.py`), so GWAS files with different layouts can be scored in one run. The `chr_col`, `pos_col`, `norm_pval_col` and `ma_*_col` params are only 1-based fallbacks for headers that are not recognised, and they apply to every GWAS of the run.
-- `SNP` is the reference panel's id, assigned by `match_to_reference` against the `.bim` exactly as in `normalize` (allele order and strand do not matter). Strand-flipped variants get complemented alleles, so GCTA and `mbat_combo_fork.R` align them to the panel.
+- `SNP` is the reference panel's id, assigned by `match_to_reference` against the `.bim` exactly as in `normalize` (allele order and strand do not matter). Strand-flipped variants get complemented alleles, so `mbat_combo.py` can align them to the panel.
 - `A1` = effect allele: the allele named by a tagged header (`Effect_A2`, `beta_a1`, `Freq_A2`, ...), else the `effect_allele` / `ea` / `a1` column. `A2` = the other allele.
 - `b` = beta; an odds-ratio column (`OR`) is converted to b = ln(OR). `se` = standard error, `p` = p-value.
-- `freq` = A1 frequency. Ricopili/PGC `FRQ_U_<n>` (controls) is preferred over `FRQ_A_<n>` (cases); a frequency of the other allele is turned into 1 - freq. Variants without a frequency (no column, or NA) get the **reference-panel** frequency (`gcta64 --freq`, then `prepare_ma.py fill-freq`): GCTA and the R driver both drop SNPs whose GWAS and panel frequencies differ by more than 0.2, so a missing value would drop them.
-- `N` = `meta.num_samples` from the samplesheet.
-- Rows with a missing or invalid allele, effect, SE or p-value are skipped, and so are variants not in the panel. The step fails if no variant matches the panel. A fastBAT chunk whose SNP sets contain no GWAS SNP is skipped.
+- `freq` = A1 frequency. Ricopili/PGC `FRQ_U_<n>` (controls) is preferred over `FRQ_A_<n>` (cases); a frequency of the other allele is turned into 1 - freq. A variant without a frequency (no column, or NA) keeps `NA`; `mbat_combo.py` takes the panel frequency for it (Step 2). Until 2026-11-14 this was a separate `gcta64 --freq` + `prepare_ma.py fill-freq` step; the result is the same (tested, see validation.md).
+- `N` = `meta.num_samples` from the samplesheet (via `ext.args`).
+- Rows with a missing or invalid allele, effect, SE or p-value are skipped, and so are variants not in the panel. The step fails if no variant matches the panel.
 
-The file is read in chunks of 2M rows, so it scales to multi-GB inputs.
+The file is read in chunks of 2M rows, so it scales to multi-GB inputs. PGC2 SCZ (10.2M variants → 8.9M in the panel, 25M-variant `.bim`): 12 min 23 s and 10.8 GB (sacct MaxRSS, 2026-11-14), once per GWAS instead of once per mapping; the output is byte-identical to the `.ma` of the 2026-11-12 task.
 
-### Step 2 — GCTA fastBAT
+### Step 2 — fastBAT, mBAT and ACAT (MBAT_COMBO, `mbat_combo.py`)
 
-GCTA's `--mBAT-combo` flag cannot accept explicit SNP sets — it only takes a gene coordinate list. So the fastBAT p-value is obtained separately via `--fastBAT --fastBAT-set-list`, which does support arbitrary SNP sets.
+`bin/mbat_combo.py` computes all three p values. Since 2026-11-13 it replaces `mbat_combo_fork.R` (mBAT part, see the history below), and since 2026-11-14 also GCTA `--fastBAT`. CLI: `--ma --annot --bfile --annotation --prop --eigen-tie-tol --fastbat-r2 --threads --out` (and `--bed-allele`, default A1).
 
-**`annot_to_gcta_setlist.py`** converts the `.annot` file into GCTA's set-list format:
+**Once, before scoring (parent process):**
 
-```
-ENSG00000XXXXX
-1:123456:A:G
-1:123457:C:T
-END
+1. **Panel, GWAS and sets.** `.bim` (full panel, 25M variants), `.fam` and `.ma` are read with the pandas C parser. The `.ma` columns are taken by position (SNP A1 A2 freq b se p N); the first row of a duplicated id wins in both files. Only panel SNPs that are in the GWAS are kept, and the `.annot` sets (a gene listed twice keeps its last line) are mapped to them with one hash index. Each set keeps its `.annot` order (needed for the fastBAT pruning order); a SNP repeated within a set counts once. Only genes in `gene_annotation.tsv` (the same gene set PascalX scores) are scored; the number of skipped genes is logged.
+2. **`.bed` statistics** for the SNPs of the sets only (own reader: SNP-major, 2-bit codes 00 = hom A1, 01 = missing, 10 = het, 11 = hom A2, read with `pread` in runs of nearby rows, counted with popcounts): A1 frequency (A1 = `.bim` column 5), missing genotypes, monomorphic (fewer than two distinct genotypes). No PLINK cut is needed: the rows that are not in a set are never read.
+3. **Allele alignment.** GWAS A1/A2 equal to `.bim` A1/A2 are kept; swapped ones get −beta and 1 − freq; any other combination (including strand complements) is dropped. **A missing GWAS frequency is replaced by the panel frequency** (so it always passes the next check). SNPs whose aligned frequency differs from the panel A1 frequency by more than 0.2 are dropped (as GCTA `--diff-freq 0.2`). SNPs with missing genotypes or monomorphic in the panel are dropped. These filters are per SNP, so they are applied once for all sets; fastBAT and mBAT use the same SNPs.
+4. **Sets** are stored as CSR arrays (offsets + local SNP indices in set order). A set left without usable SNPs is not scored; the genes are logged ("Skipping N genes without a usable SNP …"; 10–28 per PGC2 task, the same genes as GCTA's former `*.fastbat_failed_sets.txt`).
 
-ENSG00000YYYYY
-...
-END
-```
+Start-up (all of this) takes 75–107 s on the full panel for the five PGC2 tasks (reading the 25M-variant `.bim` and the 8.9M-row `.ma`: ~50 s).
 
-Because GCTA's fastBAT runs a global LD-pruning step that allocates an LD matrix for *all* matched SNPs across the entire set-list before processing individual genes, large set-lists cause `std::bad_alloc`. With 2 000 gene sets the set-list can contain ~640 K unique SNPs → 153 K matched SNPs → LD matrix ~184 GB. To stay within the 200 GB job limit, the set-list is split into chunks of at most `params.mbat_fastbat_max_entries` (default 80 000) **SNP–set entries**. A SNP that is in k sets counts k times, because GCTA's LD matrix grows with the number of entries, n² × 8 bytes (80 K entries ≈ 51 GB). Chunking by gene count or by unique SNPs does not limit this.
+**Per gene, in `--threads` forked workers** (`multiprocessing` with fork, largest sets first, one gene per task; BLAS pinned to one thread; the workers only read numpy arrays, so copy-on-write keeps them shared; the `.bed` is read with `pread` instead of `mmap`, so a worker's RSS holds only its own genotypes):
 
-`annot_to_gcta_setlist.py` gets the `.ma` (`--ma`): every set is restricted to SNPs present in the GWAS and sets left empty are dropped, because GCTA fastBAT aborts with `std::bad_alloc` on a set without any GWAS SNP, taking the whole chunk down.
+5. **Genotypes** of the set's SNPs (in panel order), standardised to X (rows = SNPs, centred, unit norm), so R = XXᵀ is the Pearson correlation.
+6. **Eigen-decomposition** of R. n ≤ N (503 EUR samples): `scipy.linalg.eigh` of R (LAPACK `syevr`). n > N: R has rank ≤ N, so the thin SVD of X (n × N) gives its non-zero eigenpairs (values s², vectors U) at O(n·N²) without the n × n matrix. LAPACK `gesdd` sometimes does not converge; then `gesvd`, then the N × N Gram matrix XᵀX (`eigh`, U = XW/√λ). Each fallback is logged. In the 5 validation tasks `gesdd` failed for one set in 3 (10 kb in an earlier run) of them, and `gesvd` succeeded every time.
+7. **P_mBAT.** Keep eigenvalues λ > 1e-10, sorted decreasingly; k = the smallest index whose cumulative λ sum exceeds `--prop` (`params.mbat_prop`, default 0.9) of the total (prop = 1: all positive λ). **Ties (since 2026-11-14):** k is extended over the eigenvalues tied with λ_k (λ_k − λ_k+1 ≤ `--eigen-tie-tol` × λ_1, default 1e-9; 0 = plain cut). Within a group of equal eigenvalues the eigenvectors are only defined up to a rotation, so a cut inside the group made χ² depend on the eigensolver (GCTA, R and numpy all disagreed for T2D; [validation.md](validation.md#first-pipeline-run-of-the-python-chain-2026-11-14)). Such groups come from panel singletons: each adds an eigenvalue 1 + 1/(N−1). χ² = Σ_{i≤k} (u_iᵀz)²/λ_i, P_mBAT = upper χ² tail with k df; No.Eigenvalues = k.
+8. **fastBAT.**
+   - *Pruning* (`--fastbat-r2`, default 0.9 as GCTA): every pair of the set's SNPs with r² > 0.9 is an edge. The SNPs are ranked by their number of edges within the set (fewest first, ties in set order), and of every edge the later-ranked SNP is dropped. The correlations are computed in blocks of 256 rows, so a 28,000-SNP set needs no 28,000² matrix.
+   - *Statistic:* Chisq_fastBAT = Σ (b/se)² over the kept SNPs.
+   - *Null:* the eigenvalues of the kept SNPs' LD (k ≤ N: `eigvalsh` of the k × k matrix, else of the N × N Gram matrix; if nothing was pruned, the eigenvalues of step 6 are reused), λ > 1e-10.
+   - *P_fastBAT* = P(Σ λⱼ χ²₁ > Chisq) by `wchisq_sf()`: exact numerical inversion of the moment generating function (the Bromwich integral of M(s)e^{−sx}/s) along a parabola s = c + ατ² + iτ through the saddle point c of the cumulant generating function, which opens to the right around the branch cuts at 1/(2λⱼ). On this path the integrand decays like a Gaussian, the trapezoid rule converges geometrically, and the factor exp(K(c) − cx) is taken out, so the relative error is ≤ 3e-13 from p ≈ 1 down to 1e-300 (2.5e-12 for 3,000 eigenvalues; checked against 50-digit mpmath references and closed forms, see validation.md). The saddle point is found by Newton steps in log(1 − 2c) with bisection safeguard; near the mean (pole of 1/s close to the saddle point) the path crosses the real axis further out, and below the mean the formula P = 1 + I(c < 0) is used. A single eigenvalue gives the exact χ²₁ tail. Typical cost: 0.8 ms per p value (median over the test bank; at most 27 ms for 3,000 eigenvalues).
+   - No size limit: sets of any size are scored (GCTA 1.94.1 ignored sets with more than 20,000 SNPs).
+9. **TopSNP** = the retained SNP with the smallest GWAS p (the `.ma` p column); on an exact tie the first in panel order (chromosome, position). SNP_start / SNP_end = the set's SNPs with the smallest / largest base-pair position regardless of chromosome (the R driver's definition, kept).
+10. A failing gene is logged ("Gene …: …") and skips only that gene.
 
-Before the chunks run, the panel and the `.ma` are cut down once per task to the SNPs of all sets (`panel.snps`, ~5M of the panel's 25M variants; `plink --extract --keep-allele-order --make-bed` → `panel.bed`, ~0.6 GB instead of 3.2 GB). `--keep-allele-order` matters: PLINK 1.9 would otherwise make A1 the minor allele, and Step 3 aligns the GWAS to the `.bim` A1/A2. This one PLINK call on the full panel takes ~45 s and ~18 GB; before, `fastbat_run.py` did that same full-panel subset in **every** chunk (~30 s and ~18 GB each, 75–145 chunks per task).
+**In the parent, per gene:**
 
-The chunks then run in parallel, `task.cpus` at a time, each single-threaded (`xargs -P`): on the cut panel one chunk takes ~8 s and ~0.3 GB. Scores match the old serial run (No.SNPs, Chisq and TopSNP identical; GCTA's 1- vs 8-thread runs differ in P by at most 8e-6 relative, GCTA's own numerics).
+11. **P_mBATcombo** = ACAT(P_fastBAT, P_mBAT) with equal weights: T = mean(tan((0.5 − p_i)π)), P = upper tail of the standard Cauchy at T. It is computed without cancellation: tan((0.5 − p)π) as cot(πp) (as 1/(πp) below 1e-15), the tail as atan(1/T)/π for T > 0, and scaled for p < 1e-300. p = 0 gives 0, p = 1 is taken as 1 − 1e-16 (as GCTA), NaN is ignored. Matches a 400-digit mpmath reference to < 4e-16. P_fastBAT now enters with full double precision (GCTA printed 6 digits).
+12. **Chr / Start / End** from the gene annotation (an eQTL/Hi-C/TOM set can hold SNPs on other chromosomes).
 
-Each chunk runs through `fastbat_run.py`, which subsets the (already cut) panel and the `.ma` to the chunk's SNPs once and calls
+The result table (tab-separated, numbers with 15 significant digits) has one row per gene in `.annot` order with columns: `Gene Chr Start End No.SNPs SNP_start SNP_end TopSNP TopSNP_Pvalue No.Eigenvalues Chisq_mBAT P_mBATcombo P_mBAT Chisq_fastBAT P_fastBAT` (unchanged). No.SNPs is the number of usable SNPs before the fastBAT pruning (the mBAT set).
 
-```bash
-gcta64 --bfile <chunk panel> \
-       --fastBAT <chunk>.ma \
-       --fastBAT-set-list sets.chunk_NN.txt \
-       --extract <chunk SNPs> \
-       --out fastbat_sets.chunk_NN
-```
+**Run time and memory** (genome-wide, 8 CPUs, exbio-cpu, 2026-11-14; MBAT_COMBO with the full 1000G EUR panel; sacct MaxRSS, which counts every forked worker):
 
-If GCTA still aborts (e.g. all SNPs of a set are removed by its own allele-frequency check), the driver bisects the chunk until it isolates the offending sets, skips them and lists them in `fastbat_sets.chunk_NN.failed_sets.txt` (collected into `<id>.fastbat_failed_sets.txt`).
+| Task | MBAT_COMBO new: wall / MaxRSS | of it start-up | old MBAT_COMBO task 2026-11-12 (.ma + GCTA fastBAT + R driver): wall / peak RSS |
+|---|---|---|---|
+| Positional 0 kb | 3 min 04 s / 4.7 GB | 77 s | 25 min / 23 GB |
+| Positional 10 kb | 3 min 38 s / 5.9 GB | 85 s | 39 min / 32 GB |
+| Positional 50 kb | 6 min 51 s / 12.7 GB | 107 s | 56 min / 47 GB |
+| eQTL+TOM Hippocampus | 3 min 24 s / 5.0 GB | 75 s | 30 min / 28 GB |
+| Hi-C+eQTL+TOM Cortex | 7 min 12 s / 7.1 GB | 88 s | 37 min / 32 GB |
 
-What the skipped sets are (checked on the SCZ daner run, 2026-11-10): 15–22 genes per task out of ~44 000, almost all with 1–4 SNPs. Every one of their SNPs has a GWAS frequency more than 0.2 away from the EUR panel's (0.23–0.42), so GCTA's frequency check empties the set, and an empty set is the same `bad_alloc` as a set without GWAS SNPs. The `--ma` filter cannot catch this because it does not compare frequencies. It is not an allele-orientation bug in the `.ma` (1 997 of 2 000 sampled SNPs agree with the panel); the SNPs cluster in known hard regions (SMN 5q13, LCR22 22q11, 16p11, 7q11, 4p16). Step 3 applies the same 0.2 cut-off (`no_AF = FALSE`), so these genes would get no mBAT-combo result anyway.
+- Plus PREPARE_MA once per GWAS (12 min 23 s, 10.8 GB) and MBAT_TO_GENESOUT per reported tool (~2 s, 0.2 GB). For the five PGC2 mappings the whole chain takes 36 min of task time instead of 188 min; per MBAT_COMBO task it is 5–11× faster with 3.7–5.6× less memory (old: Nextflow trace peak_rss).
+- **Full panel against a PLINK cut** (50 kb / Cortex, same node type): `plink --extract --keep-allele-order --make-bed` takes 37 / 47 s and 17.8 GB, `mbat_combo.py` on the cut panel then 5 min 38 s / 5 min 39 s; on the full panel it takes 6 min 45 s / 7 min 07 s. The outputs are byte-identical. The PLINK step would save 0.5–0.7 min but needs 1.4–2.5× the memory of the whole MBAT_COMBO task, an extra task and a 0.6–1.0 GB intermediate panel, so it was dropped.
+- `/usr/bin/time` (largest single process): 4.8–7.4 GB. The times vary by about ±20 % with the node load.
+- The configured resources (8 CPUs, 32 GB × attempt, `process_long`) leave room for larger GWAS or mappings.
 
-The per-chunk `.fastbat` result files are concatenated (header from chunk 0, body-only from subsequent chunks) into a single `<id>.fastbat` table with one row per gene.
-
-### Step 3 — mBAT quadratic form + ACAT combine (`mbat_combo_fork.R`)
-
-`mbat_combo_fork.R` uses three statistical functions taken verbatim from the original mBAT.combo R package (Ang Li, University of Queensland): `ACATO`, `mbat_SVD`, and `allele_flip_gwas_beta`. The driver code that feeds them is new.
-
-It reads the cut panel and `panel.ma` from Step 2 (the same SNPs the full files would give for these sets). Genes are scored in `task.cpus` forked workers (`--threads`, `parallel::mclapply`; BLAS pinned to one thread), largest sets first in many small blocks; each gene is independent, and the output keeps the `.annot` gene order.
-
-For each gene in the `.annot`:
-
-1. **Intersect** the gene's SNPs with the GWAS `.ma` and the reference BIM file to get the final set of usable SNPs. This is done once for all genes with one vectorised `match()`; a per-gene `intersect()` against ~10M GWAS and 25M panel SNPs cost O(N) per gene.
-
-2. **Load genotypes** for those SNPs from the PLINK `.bed` file via `BEDMatrix` (memory-maps the BED, reads only the columns needed).
-
-3. **Allele alignment** — `allele_flip_gwas_beta()` matches GWAS alleles to BIM alleles, flips betas where A1/A2 are swapped, and drops SNPs with allele frequency difference > 0.2 between the GWAS and the reference panel.
-
-4. **LD matrix** — `R = cor(genotype_matrix)` computed for the aligned, position-sorted SNPs of this gene. This is the per-gene LD, not a global matrix.
-
-5. **Eigendecomposition** — `eigen(R)` gives eigenvalues and eigenvectors (`ld_eigen()`). For sets with more SNPs `n` than panel samples `N` (503 for EUR), `R` has rank < `N`, and its non-zero eigenpairs are taken from the SVD of the standardised `N × n` genotypes (`R = X'X`, values `d²`, vectors `V`). That is the same decomposition at O(n·N²) instead of O(n³), without building the `n × n` matrix; `mbat_SVD()` only uses eigenvalues > 1e-10, so the missing zero eigenpairs do not change it. Sets with `n ≤ N`, or with a monomorphic SNP, use the original `cor()` + `eigen()`. If LAPACK's `dgesdd` does not converge ("error code 1": 16 genes in 26 SCZ tasks, 2026-11-13), the driver takes the same eigenpairs from the `N × N` Gram matrix `G = XXᵀ` with `eigen()`, using `V = Xᵀ U Λ^(-1/2)`. It logs "SVD did not converge … using the Gram-matrix eigen path". For ENSG00000253322 this gives GCTA's value exactly.
-
-   Why it matters: large sets are not specific to the extensions. Long genes already have them in positional mapping. Set sizes after the GWAS/panel filter (No.SNPs of the mBAT output), PGC2, run 2026-11-12, counted 2026-11-13:
+**Set sizes** (why the SVD path matters): large sets are not specific to the extensions; long genes already have them in positional mapping. Set sizes after the GWAS/panel filter (No.SNPs of the mBAT output), PGC2, run 2026-11-12, counted 2026-11-13:
 
    | Mapping | genes | median SNPs | max | > 503 (SVD path) | > 1,000 | > 10,000 | Σ(n/1000)³ (relative `eigen()` cost) |
    |---|---|---|---|---|---|---|---|
@@ -182,73 +194,89 @@ For each gene in the `.annot`:
 
    - The cubic `eigen()` cost is dominated by the few largest sets: the 3 positional genes above 10,000 SNPs alone account for a large part of it.
    - Hi-C+eQTL+TOM costs about 12× as much as positional 0 kb, and eQTL+TOM about 3×.
+   - Since 2026-11-14 Cortex also has the 17 sets with 20,401–28,611 SNPs that GCTA 1.94.1 fastBAT ignored (44,582 genes).
    - Before the GWAS filter the `.annot` sets are 2–3× larger. Positional 0 kb has up to 43,537 panel SNPs per gene, which would mean a 15 GB `R` plus 15 GB of eigenvectors.
 
-   Measured on task mbat_555978 (SCZ daner, 2026-11-10): on 257 sampled genes (14 of them through the SVD path) the new driver with 8 workers matched the old serial one exactly in genes, SNP counts, top SNPs and eigenvalue counts, and in P_mBAT / P_mBATcombo to < 4e-14 relative, in 1 min 56 s instead of 54 min 50 s (both on the full panel). The 20 largest genes (after the GWAS/frequency filter up to 9 784 SNPs) took 48 s and 1.9 GB together. The whole task (44 985 genes, 7.9M SNP-gene pairs, cut panel, 8 workers) takes **7 min** with a peak of **19 GB** (sum of PSS over all workers).
+### Step 3 — Convert to the shared output format (MBAT_TO_GENESOUT, `mbat_to_genesout.py`)
 
-   Memory with forked workers: R's garbage collector writes to every page it marks, so each worker slowly copies the parent's whole R heap. The first version (per-gene data frames, full `bim`/`.ma` tables, BEDMatrix reading the 5–25M variant names as column names) had a 9 GB parent and peaked at 66 GB, which got one task killed for running out of memory at the 64 GB limit. The driver now keeps only the used rows and columns, stores the pairs as integer vectors with per-gene offsets, opens BEDMatrix with `n`/`p` so it reads no names, and calls `gc()` before forking: a 1 GB heap, the same output byte for byte.
+The `.gene.assoc.mbat` uses different column names than MAGMA. `mbat_to_genesout.py`, once per reported tool:
 
-   Monomorphic SNPs: a SNP that is monomorphic in the 503 panel samples (or has missing genotypes) gives `NA` in `cor()`, and `eigen()` then stops the whole script. The original driver has the same failure, because `eigen()` is outside its `tryCatch`. In the first SCZ run with the speedup, 6 of 7 tasks failed on it. Such SNPs are now dropped before the LD step, as GCTA does, and an error in one gene is logged and skips only that gene.
+- takes the column given by `--p-column` (`P_mBATcombo` for `mbat_<hash>`, `P_fastBAT` for `fastbat_<hash>`, `P_mBAT` for `mbat-only_<hash>`; set from `meta.p_column` through `ext.args`);
+- takes CHR/START/STOP from the gene annotation when the table lacks them, and drops genes without a position;
+- derives ZSTAT from P via the inverse normal CDF;
+- writes the shared `GENE CHR START STOP NSNPS NPARAM N ZSTAT P` format.
 
-   Gene chromosome: an eQTL/Hi-C set can hold SNPs on other chromosomes than its gene (e.g. ENSG00000265566 on chr17 with 144 of its 145 SNPs on chr11). The driver used to take the chromosome of the set's first SNP, so `mbat_SVD()` found no Start/End for such a gene (eQTL/Hi-C: up to one per SCZ task; with TOM, which passes on the SNPs of co-expression partners: 2,341–2,684 genes per PGC2 task), and `mbat_to_genesout.py`, splitting on any whitespace, dropped the empty fields and shifted the row (a SNP id as STOP, Chisq as P), which MAGMA's `--meta` in GENE_META rejected. Now the chromosome comes from the gene annotation, and the converter reads tabs and fills missing positions from the annotation.
+### Ids
 
-   Gene set: only genes of `gene_annotation.tsv` are scored, the same set PascalX scores (`load_genome`). The `.annot` also has chrX, MT and PAR (`ENSGR…`) genes, which the autosome-only annotation lacks; their own SNPs are not in the EUR panel, but trans-eQTL/Hi-C SNPs on autosomes gave them an mBAT score without a position (up to ~90 per SCZ task), and MAGMA's `--meta` rejected those rows ("too few values"). MAGMA's own output only has chromosomes 1–22, so it does not score them either. The driver logs how many genes it skips; `mbat_to_genesout.py` also drops position-less rows as a safeguard.
+One MBAT_COMBO task per trait × mapping, id `mbat_<hash>`. The hash is the same as for the MAGMA task of that row, with the prefix swapped. The id stays `mbat_<hash>` whichever of the three tools are reported, so `-resume` reuses it. PREPARE_MA has its own id `ma_<md5(gwas key, sample size)>`.
 
-   Before this change the R step of a task was estimated at one to several days, beyond the 20 h `process_long` limit. The manual AFib test (`results_manual_test/run_mbat_mode_a.sh`) needed ~8 h for it with 16 parallel workers; its single 26-minute serial run had not finished (no "Wrote ..." line in `mbat_fork.log`).
+### How fastBAT was reimplemented (licence, black-box tests)
 
-6. **P_mBAT** — `mbat_SVD()` retains the top eigenvectors that explain `params.mbat_prop` (default 90%) of the variance, projects z-scores (beta/SE) onto them, and computes a chi-squared statistic with reduced degrees of freedom.
+GCTA's source is GPLv3 and the pipeline is MIT, so the fastBAT code of GCTA was **not** read or translated (nor GPL packages such as CompQuadForm). The method comes from the fastBAT paper (Bakshi et al. 2016); the details the paper leaves open were found by running the GCTA binaries (1.94.1 and 1.95.4, MIT-licensed) on small synthetic panels (`results_manual_test/mbat_validation/fastbat_python/blackbox/`, 2026-11-14):
 
-7. **P_fastBAT** — looked up from the concatenated GCTA output for this gene.
-
-8. **P_mBATcombo** — `ACATO(c(P_fastBAT, P_mBAT))`: converts each p-value to a Cauchy statistic, averages them, converts back to a p-value via the Cauchy CDF.
-
-The result table has one row per gene with columns: `Gene Chr Start End No.SNPs SNP_start SNP_end TopSNP TopSNP_Pvalue No.Eigenvalues Chisq_mBAT P_mBATcombo P_mBAT Chisq_fastBAT P_fastBAT`.
+- **Statistic:** Chisq(Obs) = Σ (b/se)² over the kept SNPs (the `.ma` p column is not used; a SNP with b/se = 2 and p = 0.5 counts 4).
+- **No.SNPs** in GCTA's `.fastbat` = the number of SNPs **after** pruning. (The pipeline's No.SNPs column is the mBAT count before pruning, unchanged.)
+- **Cutoff:** "maximum LD cutoff 0.948683" = √0.9, i.e. r² > 0.9 (`--fastBAT-ld-cutoff 0.9`). The scoring-methods table used to say |r| > 0.9; that was wrong.
+- **Which SNP is dropped:** independent of the set order for paths and stars (a hub correlated with three leaves is dropped, the leaves kept; a 4-SNP chain keeps its two ends), and the first-listed SNP kept for a pair. All 116 test sets without monomorphic or missing-genotype SNPs fit "rank by number of high-LD partners within the set, fewest first, ties in set order; drop the later of each pair"; greedy rules in set order or in position order do not fit.
+- **Context:** the result for a set does not depend on the other sets of the run (the whole 300-set chunk of ENSG00000101082 gives the same as the set alone).
+- **Single-SNP sets:** exact χ²₁ tail. **Sets with 2+ SNPs:** GCTA's p value equals the Barndorff-Nielsen saddlepoint approximation (r* formula, Kuonen 1999) on the pruned eigenvalues to ~1e-6 (242 real Cortex genes: median relative difference 2.8e-6), not an exact method. For a single eigenvalue (a set pruned to one SNP) its error is +3 % at p = 0.05, +13 % at 1e-15 and +33 % at 1e-257. This is why the new P_fastBAT differs systematically from GCTA's (validation.md).
+- **Monomorphic SNPs** are kept by GCTA fastBAT: their χ² is added to Chisq(Obs) but they get eigenvalue 0. The pipeline drops them (as for mBAT; the 1000G EUR panel has 1 such SNP among the PGC2 SNPs). SNPs with missing genotypes are kept by GCTA (mean-imputed LD); the pipeline drops them (the EUR panel has none).
+- GCTA computes Chisq(Obs) wrongly for |b/se| ≳ 30 (z = 30 gave 1176 instead of 900, z ≥ 38 gave −9); the pipeline uses (b/se)² as is.
 
 ### How GCTA computes mBAT-combo, compared with this pipeline
 
-Source: `main/mbat.cpp` and `main/sbat.cpp` of [jianyangqt/gcta](https://github.com/jianyangqt/gcta), read on 2026-11-13. The method itself is described in the mBAT-combo paper (Li et al., Am J Hum Genet 2023). The GCTA manual (yanglab.westlake.edu.cn/software/gcta, section mBAT-combo) only lists the options; it does not describe the implementation, and it could not be reached on 2026-11-13.
+Source: `main/mbat.cpp` of [jianyangqt/gcta](https://github.com/jianyangqt/gcta), read on 2026-11-13 for the mBAT part only (not fastBAT, see above). The method itself is described in the mBAT-combo paper (Li et al., Am J Hum Genet 2023).
 
 | Step | GCTA `--mBAT-combo` | Pipeline |
 |---|---|---|
-| LD | `C = XᵀX`, normalised to a correlation, of the centred panel genotypes, in **float32** | `cor()` of the panel genotypes, in float64 (the same Pearson correlation) |
-| Eigen-decomposition | full `n × n` `SelfAdjointEigenSolver` (Eigen library), O(n³), for every set size. The function is called `svdDecomposition`, but it does not compute an SVD | `eigen()` for n ≤ 503; for n > 503 the SVD of the 503 × n genotypes (O(n·503²)), with a fallback through the Gram matrix |
-| Truncation | eigenvalues > 1e-10, keep the top ones until `--mBAT-svd-gamma` (0.9) of their sum | identical (the authors' `mbat_SVD()`) |
+| LD | `C = XᵀX`, normalised to a correlation, of the centred panel genotypes, in **float32** | Pearson correlation of the panel genotypes, in float64 |
+| Eigen-decomposition | full `n × n` `SelfAdjointEigenSolver` (Eigen library), O(n³), for every set size | `eigh` for n ≤ 503; for n > 503 the SVD of the n × 503 genotypes (O(n·503²)), with fallbacks `gesvd` and the Gram matrix |
+| Truncation | eigenvalues > 1e-10, keep the top ones until `--mBAT-svd-gamma` (0.9) of their sum | identical |
 | Statistic | z = beta/SE, χ² = Σ (uₖᵀz)² / λₖ, df = k | identical |
-| fastBAT | in the same run, on the LD pruned at \|r\| > 0.9 | separate GCTA `--fastBAT --fastBAT-set-list` run with the same cutoff |
-| ACAT | `mbat_ACATO`, with a special case for p < 1e-16 | the authors' `ACATO()` in R; no special case, so the floor is ~6.7e-16 |
+| fastBAT | in the same run, LD pruned at r² > 0.9, saddlepoint p value | same pruning (float64 LD), exact p value |
+| ACAT | `mbat_ACATO`, with a special case for p < 1e-16 (still imprecise for 1e-16 < p < 1e-14) | exact, without cancellation |
 | Genes with 1 SNP | skipped in window mode (the gene's first and last SNP are the same, and the code treats that as an empty gene) | scored |
-| Genes > 10,000 SNPs | v1.94.1 (our version): skipped. In the current source this is only a warning | scored |
-| Custom SNP sets | `--mBAT-set-list`: in the source since March 2023 (commit `334ac66`) and in the official binary **1.95.4** (GCTA website, built 2026-10-13). Not in 1.94.1 (GitHub release 2022, bioconda): "invalid option" (tested 2026-11-13) | the reason the pipeline runs the R step (it uses the bioconda GCTA 1.94.1) |
+| Genes > 10,000 SNPs | v1.94.1: skipped (fastBAT: > 20,000). In the current source only a warning | scored, no limit |
+| Custom SNP sets | `--mBAT-set-list`: in the official binary **1.95.4** (website, built 2026-10-13), not in 1.94.1 (GitHub release 2022, bioconda) | the reason the pipeline has its own implementation |
 
-**Conclusion:** the mathematics are the same, which the comparison in [validation.md](validation.md#mbat-against-gctas-native---mbat-combo) confirms (Spearman 1.0). The only real algorithmic difference is the decomposition of large sets. GCTA always decomposes the full `n × n` matrix, so a TOM/Hi-C set with 43,537 SNPs would need a 7.6 GB float32 matrix and O(n³) time. This is why GCTA warns about sets above 10,000 SNPs. Even a GCTA built from the current source with `--mBAT-set-list` would therefore be slower than the R step on the large sets of the extensions.
+**Conclusion:** the mBAT mathematics are the same, which the comparison in [validation.md](validation.md#mbat-against-gctas-native---mbat-combo) confirms (Spearman 1.0). fastBAT differs only in the p-value method (exact instead of saddlepoint) and in float precision at the pruning cutoff. The main algorithmic difference is the decomposition of large sets: GCTA always decomposes the full `n × n` matrix, so a TOM/Hi-C set with 43,537 SNPs would need a 7.6 GB float32 matrix and O(n³) time.
 
-**Run time, GCTA native against the pipeline** (PGC2, whole genome, 2026-11-13). GCTA ran with 16 threads on exbio-cpu. The pipeline numbers are the MBAT_COMBO tasks of the 2026-11-12 run with 8 CPUs; they include the 1-SNP genes and the genes above 10,000 SNPs that GCTA skips.
+**Run time, GCTA native against the pipeline of 2026-11-12** (PGC2, whole genome, 2026-11-13; GCTA with 16 threads on exbio-cpu; the pipeline tasks then still ran GCTA fastBAT + the R driver with 8 CPUs, and include the 1-SNP genes and the genes above 10,000 SNPs that GCTA skips):
 
-| Window | GCTA: wall / CPU time | Pipeline task: wall (fastBAT + R) / of it R step / CPU upper bound (8 × wall) |
+| Window | GCTA: wall / CPU time | Pipeline task 2026-11-12: wall (fastBAT + R) / of it R step / CPU upper bound (8 × wall) |
 |---|---|---|
 | 0 kb | 27 min / 5.4 h | 25 min / 8.5 min / 3.3 h |
 | 10 kb | 30 min / 6.4 h | 39 min / 11.5 min / 5.2 h |
 | 50 kb | 64 min / 15.1 h | 56 min / 22 min / 7.5 h |
 
-- The wall times are similar. Per CPU hour the pipeline is about 1.5–2× more efficient, and the gap grows with the window.
-- Why the R step is that fast:
-  1. **SVD for sets above 503 SNPs** instead of a full `n × n` eigen-decomposition. At 50 kb many genes are above 503 SNPs.
-  2. **Genes run in 8 independent worker processes.** GCTA parallelises only inside a gene (OpenMP loops and the Eigen library) and reached only 12–14 of its 16 cores.
-- Most of the pipeline task is the fastBAT step, and that is GCTA itself.
-- Bioconda has only GCTA 1.93.2beta and 1.94.1 (checked 2026-11-13), so `--mBAT-set-list` is not available through conda. GCTA 1.95.4 has it, but only as a download from the GCTA website (behind a browser bot check, so it cannot be fetched by a script). Moving the pipeline to it would therefore mean shipping the binary. It would also be slower than the R step on large sets, because GCTA always decomposes the full `n × n` matrix.
+The 2026-11-14 chain (PREPARE_MA once + MBAT_COMBO) is much faster than both; see the table in Step 2.
 
-### Step 4 — Convert to shared output format (`mbat_to_genesout.py`)
+### History: the GCTA fastBAT step (2026-11-10 to 2026-11-14)
 
-The mBAT R output uses different column names than MAGMA. `mbat_to_genesout.py`:
+Until 2026-11-14 P_fastBAT came from GCTA 1.94.1 (bioconda) `--fastBAT --fastBAT-set-list`, run inside MBAT_COMBO. What it took, and what was learnt:
 
-- Finds the `P_mBATcombo` column (or falls back to any p-value column) by fuzzy name matching.
-- Joins gene positions from the annotation TSV when the set-list mode omits position columns.
-- Derives ZSTAT from P via the inverse normal CDF.
-- Writes the shared `GENE CHR START STOP NSNPS NPARAM N ZSTAT P` format.
+- `annot_to_gcta_setlist.py` wrote the `.annot` as set lists, restricted to GWAS SNPs (`--ma`), in chunks of at most `--mbat_fastbat_max_entries` (default 80,000) SNP–set entries, because GCTA allocated an LD matrix for all entries of a set list (n² × 8 bytes; 80,000 entries ≈ 51 GB).
+- `gcta64 --freq` + `prepare_ma.py fill-freq` filled missing GWAS frequencies from the panel first.
+- The panel and `.ma` were cut once per task with `plink --extract --keep-allele-order --make-bed` (~45 s, ~18 GB on the full panel).
+- `fastbat_run.py` ran each chunk single-threaded, `task.cpus` in parallel (`xargs -P`), and bisected a chunk that aborted with `std::bad_alloc` (a set whose SNPs all fail GCTA's frequency check) to skip only those sets (`*.fastbat_failed_sets.txt`, 15–24 genes per task).
+- GCTA 1.94.1 silently ignored sets with more than 20,000 SNPs (only a log warning): 17 Hi-C+eQTL+TOM Cortex genes had no result.
+- The whole task took 25–56 min with a peak of 23–47 GB (PGC2, 2026-11-12), most of it GCTA.
 
-### Ids
+The scripts are kept for reference in `results_manual_test/mbat_validation/fastbat_python/removed/`.
 
-One task per trait × mapping, id `mbat_<hash>`. The hash is the same as for the MAGMA task of that row, with the prefix swapped.
+### History: the R driver (`mbat_combo_fork.R`, 2026-11-10 to 2026-11-13; the lessons still apply)
+
+   Measured on task mbat_555978 (SCZ daner, 2026-11-10): on 257 sampled genes (14 of them through the SVD path) the new driver with 8 workers matched the old serial one exactly in genes, SNP counts, top SNPs and eigenvalue counts, and in P_mBAT / P_mBATcombo to < 4e-14 relative, in 1 min 56 s instead of 54 min 50 s (both on the full panel). The whole task (44 985 genes, 7.9M SNP-gene pairs, cut panel, 8 workers) took **7 min** with a peak of **19 GB** (sum of PSS over all workers).
+
+   Memory with forked workers: R's garbage collector writes to every page it marks, so each worker slowly copies the parent's whole R heap. The first version (per-gene data frames, full `bim`/`.ma` tables, BEDMatrix reading the 5–25M variant names as column names) had a 9 GB parent and peaked at 66 GB, which got one task killed for running out of memory at the 64 GB limit. The fix was to keep only the used rows and columns, store the pairs as integer vectors with per-gene offsets, open BEDMatrix with `n`/`p` so it reads no names, and call `gc()` before forking.
+
+   Monomorphic SNPs: a SNP that is monomorphic in the 503 panel samples (or has missing genotypes) gives `NA` in `cor()`, and `eigen()` then stops the whole script. The original driver has the same failure. In the first SCZ run with the speedup, 6 of 7 tasks failed on it. Such SNPs are dropped before the LD step since then, and an error in one gene is logged and skips only that gene.
+
+   Gene chromosome: an eQTL/Hi-C set can hold SNPs on other chromosomes than its gene (e.g. ENSG00000265566 on chr17 with 144 of its 145 SNPs on chr11). The driver used to take the chromosome of the set's first SNP, so such genes (with TOM 2,341–2,684 per PGC2 task) got no Start/End, and `mbat_to_genesout.py`, splitting on any whitespace, shifted the row, which MAGMA's `--meta` in GENE_META rejected. Since then the chromosome comes from the gene annotation, and the converter reads tabs and fills missing positions from the annotation.
+
+   Gene set: only genes of `gene_annotation.tsv` are scored, the same set PascalX scores (`load_genome`). The `.annot` also has chrX, MT and PAR (`ENSGR…`) genes, which the autosome-only annotation lacks; trans-eQTL/Hi-C SNPs on autosomes gave them an mBAT score without a position (up to ~90 per SCZ task), and MAGMA's `--meta` rejected those rows. MAGMA's own output only has chromosomes 1–22, so it does not score them either.
+
+   Before the speedup the R step of a task was estimated at one to several days, beyond the 20 h `process_long` limit.
 
 ---
 
@@ -256,11 +284,11 @@ One task per trait × mapping, id `mbat_<hash>`. The hash is the same as for the
 
 | | PascalX | mBAT-combo |
 |---|---|---|
-| **GWAS input** | Normalized (SNP + P only) | Raw GWAS (needs beta, SE; freq filled from the panel if missing) |
-| **Reference panel** | PascalX `.db`/`.idx.gz` (built from the PLINK panel) | PLINK `.bed/.bim/.fam` (1000G EUR), cut once per task to the set SNPs |
+| **GWAS input** | Normalized (SNP + P only) | Raw GWAS (needs beta, SE; freq taken from the panel if missing) |
+| **Reference panel** | PascalX `.db`/`.idx.gz` (built from the PLINK panel) | PLINK `.bed/.bim/.fam` (1000G EUR), only the set SNPs read |
 | **SNP-to-gene** | Pipeline `.annot` (`mapping`, default) or own window (`native`) | Pipeline `.annot` (explicit sets) |
-| **LD computation** | Internally in PascalX (per gene) | GCTA fastBAT (chunked) + BEDMatrix per gene |
-| **Statistical test** | chi-squared mixture (eigenvalue-weighted) | ACAT(P_fastBAT, P_mBAT) |
+| **LD computation** | Internally in PascalX (per gene) | own `.bed` reader, one LD per set for fastBAT and mBAT (`mbat_combo.py`) |
+| **Statistical test** | chi-squared mixture (eigenvalue-weighted) | ACAT(P_fastBAT, P_mBAT); P_fastBAT is a chi-squared mixture too (exact inversion) |
 | **Effect sizes used** | No | Yes (z = beta/SE for P_mBAT) |
-| **Runs** | One per trait × mapping | One per trait × mapping |
-| **Memory** | High: every worker holds its own copy of GWAS + mapping (see [resources_and_troubleshooting.md](resources_and_troubleshooting.md#pascalx)) | Moderate: ~10.5 GB `.ma` build, ~18 GB one-off panel cut, ~0.3 GB per fastBAT chunk; 64 GB requested |
+| **Runs** | One per trait × mapping | PREPARE_MA per GWAS, MBAT_COMBO per trait × mapping |
+| **Memory** | High: every worker holds its own copy of GWAS + mapping (see [resources_and_troubleshooting.md](resources_and_troubleshooting.md#pascalx)) | Moderate: 10.8 GB `.ma` build (once per GWAS), 4.7–12.7 GB MBAT_COMBO; 24 / 32 GB requested |

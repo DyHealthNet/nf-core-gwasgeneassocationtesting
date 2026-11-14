@@ -3,13 +3,8 @@ channels:
   - conda-forge
   - bioconda
 dependencies:
-  - gcta>=1.94.1
-  - pandas>=2.2
-  - numpy>=2.0
-  - scipy>=1.9
-  # R stack for the mapping-mode fork (authors' mBAT + ACAT functions)
-  - r-base>=4.2
-  - r-data.table
-  - r-dplyr
-  - r-bedmatrix
-  - r-optparse
+  - conda-forge::python=3.12.16
+  # mbat_combo.py: .bed reading (numpy.bitwise_count needs numpy >= 2), LD, p values
+  - conda-forge::numpy=2.5.4
+  - conda-forge::scipy=1.18.1
+  - conda-forge::pandas=3.1.1
