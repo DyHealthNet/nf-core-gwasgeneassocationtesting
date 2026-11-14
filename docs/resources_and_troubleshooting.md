@@ -15,13 +15,13 @@ Run `results_mbat_combo` of 2026-11-12:
 | MBAT_COMBO | 26 | 35 min | 1 h 22 min | 65.5 GB | 8 CPUs, 64 GB × attempt |
 | MAGMA | 28 | 21 min | 1 h 28 min | 14.9 GB | `magma_num_workers` 16 |
 | PASCALX (GPU) | 28 | 9 min | 25 min | 143.8 GB | GPU: 4 CPUs, 160 GB, 4 h |
-| BUILD_REPORT_DATA | 1 | 1 h 06 min | – | 21.8 GB | |
+| BUILD_REPORT_DATA | 1 | 1 h 06 min (34 min since 2026-11-14) | – | 21.8 GB | `report_workers` = task CPUs |
 | CALCULATE_TOM | 3 | 36 s | – | 4.9 GB | |
 | MERGE, TOM_MAPPING, GENE_META, MultiQC | – | < 1 min | ~1 min | ≤ 7 GB | |
 
-- **The end of a run:** BUILD_REPORT_DATA is a single task that only starts once everything else is done. Its hour adds directly to the wall time, so it is the next candidate for a speedup.
 - **The expensive steps** were MBAT_COMBO and MAGMA in CPU time, and PascalX in memory.
 - **mBAT chain since 2026-11-14** (fastBAT in Python, no GCTA; measured by hand on the five PGC2 tasks, 8 CPUs): MBAT_COMBO 3–7 min and 4.7–12.7 GB per task (configured: 8 CPUs, 32 GB × attempt); PREPARE_MA 12 min and 10.8 GB, once per GWAS (24 GB × attempt); MBAT_TO_GENESOUT ~2 s. Details: [pascalx_mbat_combo_internals.md](pascalx_mbat_combo_internals.md#step-2--fastbat-mbat-and-acat-mbat_combo-mbat_combopy).
+- **The end of a run:** BUILD_REPORT_DATA is a single task that only starts once everything else is done, so its time adds directly to the wall time. Since 2026-11-14 it processes the mappings in parallel: 75 → 34 min on the same inputs, identical output ([roadmap.md](roadmap.md#faster-build_report_data)).
 - **Resume:** Nextflow reuses a task when its script, input values and input files (path, size, modification time) are unchanged. Scripts in `bin/` are **not** part of the hash. After changing a `bin/` script, the module must change too (for example a comment), otherwise the old result is reused.
 
 ## Configuration on the cluster

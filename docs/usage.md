@@ -181,6 +181,7 @@ repository.
 | --- | --- | --- |
 | `--skip_streamlit_report` | `false` | Do not build `report_data/`. |
 | `--report_snp_lists` | `false` | Also store every gene–SNP pair, which shows SNP lists in the gene lookup. Adds several hundred MB. |
+| `--report_workers` | `0` (= task CPUs) | Parallel processes in BUILD_REPORT_DATA, one per `.annot` file. Lower it if the task runs out of memory. |
 | `--report_tissue_map` | `assets/report_tissue_map.yml` | YAML that groups tissue names from eQTL and Hi-C sources (e.g. `Brain_Cortex` and `Dorsolateral_Prefrontal_Cortex` → `Cortex`). |
 
 ## Running the pipeline

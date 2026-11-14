@@ -25,6 +25,7 @@ process BUILD_REPORT_DATA {
 
     script:
     def snp_lists = params.report_snp_lists ? '--snp-lists' : ''
+    def workers   = params.report_workers ?: task.cpus
     """
     build_report_data.py \\
         --manifest "${manifest}" \\
@@ -40,6 +41,7 @@ process BUILD_REPORT_DATA {
         --tissue-map "${tissue_map}" \\
         --order "${report_order}" \\
         --pipeline-version "${workflow.manifest.version}" \\
+        --workers ${workers} \\
         ${snp_lists} \\
         --outdir report_data
 

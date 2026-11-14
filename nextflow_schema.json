@@ -541,6 +541,14 @@
                     "help_text": "Enables the SNP lists, the locus plot and the track plot in the report's gene lookup. The Hi-C regions take one extra pass over each Hi-C file (HIC_REGIONS). The file can be several hundred MB, so leave it off for bundles you want to upload to a hosted app.",
                     "fa_icon": "fas fa-list"
                 },
+                "report_workers": {
+                    "type": "integer",
+                    "default": 0,
+                    "minimum": 0,
+                    "description": "Parallel processes in BUILD_REPORT_DATA (one per .annot file and per source pickle). 0 uses the task's CPUs.",
+                    "help_text": "Each worker holds one mapping in memory (a few GB for genome-wide eQTL/Hi-C mappings), so lower it if BUILD_REPORT_DATA runs out of memory.",
+                    "fa_icon": "fas fa-microchip"
+                },
                 "report_tissue_map": {
                     "type": "string",
                     "format": "file-path",
