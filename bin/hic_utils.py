@@ -22,7 +22,7 @@ def get_col_with_index(colname, mapping, df, default="."):
         return pd.Series([default]*len(df))
         
 def read_SNP_bim(bim_path: Path) -> pd.DataFrame:
-    """Read a PLINK BIM and generate a coordinate-based SNP id using a column index mapping
+    """Read a PLINK BIM into Chromosome / Start / snp_id, keeping the BIM's SNP ids
     """
     df = pd.read_csv(
         bim_path,
@@ -45,16 +45,8 @@ def read_SNP_bim(bim_path: Path) -> pd.DataFrame:
     # BED-style intervals (half-open)
     df["Start"] = df["Position"] 
 
-    # Build SNP ID 
-    df["snp_id"] = (
-        df["Chromosome"].str[3:]  # remove 'chr'
-        + ":"
-        + df["Position"].astype(str)
-        + ":"
-        + df["A1"]
-        + ":"
-        + df["A2"]
-    )
+    # BIM's own id; ids rebuilt from A1/A2 would not match (A1/A2 is not REF/ALT)
+    df["snp_id"] = df["orig_snp_id"]
 
     return df[["Chromosome", "Start", "snp_id"]]
 
