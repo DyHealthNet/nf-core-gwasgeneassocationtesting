@@ -100,9 +100,9 @@ atrial_fibrillation_eqtl_tom,/data/afib.tbl,1030836,0,0,/data/Brain_Cortex.v8.si
 | `gwas_label` | no | Name of the GWAS in the report. Every row of one GWAS must use the same label. Defaults to the file name. |
 | `pos_window_up` / `pos_window_down` | no | Turns on **positional** mapping: the window in bp upstream and downstream of the gene. Give both (0 for no extension); one alone stops the run. |
 | `eqtl_tissue_file` | no | Turns on **eQTL** mapping, e.g. GTEx `signif_variant_gene_pairs`. GTEx v8 needs `--gtex_lookup_table`. |
-| `eqtl_pval_thresh` / `eqtl_tss_thresh` | no | eQTL filters (p-value, distance to the TSS). |
-| `hic_path` | no | Turns on **Hi-C** mapping: a `.bedpe` file of chromatin contacts. |
-| `hic_max_interaction_distance`, `min_hic_score`, `hic_promoter_upstream`, `hic_promoter_downstream`, `hic_resolution` | no | Hi-C parameters. |
+| `eqtl_pval_thresh` / `eqtl_tss_thresh` | no | eQTL filters (p-value, distance to the TSS). The TSS filter uses the absolute distance, so it applies up- and downstream (since 2026-11-16; before, every upstream eQTL passed). |
+| `hic_path` | no | Turns on **Hi-C** mapping: chromatin contacts as `.bedpe`, `.bedpe.gz`, `.cool` or `.mcool` (other suffixes are rejected). |
+| `hic_max_interaction_distance`, `min_hic_score`, `hic_promoter_upstream`, `hic_promoter_downstream`, `hic_resolution` | no | Hi-C parameters. `hic_max_interaction_distance` limits the span of a contact (outer edge to outer edge, independent of the anchor order) and drops contacts between chromosomes; unset keeps all ([mapping_strategies.md](mapping_strategies.md#hi-c)). |
 | `hic_anchor` | no | `promoter` (default, 2 kb upstream of each TSS), `exon` or `both` (as in H-MAGMA). Empty rows use `--hic_anchor`. Rows that differ only here are separate mappings and can be compared in one run (`assets/samplesheet_hic_anchor.csv`). |
 | `tom_expression_file` | no | Turns on the **TOM / nMAGMA** mapping: an expression matrix (genes × samples, all genes). **Requires `eqtl_tissue_file`.** |
 | `tom_pairs_file` | no | A finished co-expression network instead of `tom_expression_file` (`gene1_name`, `gene2_name`, `tom_val`). |

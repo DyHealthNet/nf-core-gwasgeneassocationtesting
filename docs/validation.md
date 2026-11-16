@@ -114,6 +114,31 @@ traceback line numbers differ).
 | M21 chance band | Reference plot: the band is labelled "median gene pool" when the points have different gene pools; draws capped at the pool size; the tooltip p-values were already per point | legend label in both cases | none |
 | MultiQC | own MultiQC generators (`GENERATE_MAPPING_MULTIQC`, `GENERATE_GENE_SCORE_MULTIQC`, `bin/generate_*multiqc*.py`) removed; MULTIQC writes the nf-core default report (versions, parameters, methods) to `multiqc/multiqc_report.html`; MultiQC-only helpers left `bin/utils.py`. nf-core: MultiQC is no MUST, only a default template feature; lint lists `assets/multiqc_config.yml` as a file that *should* exist (pages saved in `docs/nf-core_docs/`, git-ignored) | `nextflow lint`; `test_step3_report.py` imports `bin/utils` | none (no scores change) |
 
+## Code review 2026-11, step 4 (2026-11-16)
+
+Documentation corrections of the plan (step 4). No result changes; one CLI help text and one docstring in
+`bin/mbat_combo.py` were corrected along with the docs (changes the task hash only, the new ids rerun everything anyway).
+
+| Doc | Correction |
+|---|---|
+| [pascalx_mbat_combo_internals.md](pascalx_mbat_combo_internals.md) | "strand does not matter" narrowed: palindromic SNPs are matched as given, ambiguous ones dropped (E6); a tagged frequency header does not choose the effect allele, frequencies oriented per row (1e); invalid-row rules (E4); `.bed` rows < 65 apart are read with the run (not "never read"); `--eigen-tie-tol 0` still keeps exactly equal eigenvalues together (help text fixed); the `wchisq_sf` error bound is stated for the test bank, plus the underflow below ~1e-308; `gene_status.tsv` and the 1 % stop (E5); truncation "identical" to GCTA except the tie extension; `ext.args` of MBAT_COMBO complete |
+| this page | "Run the new module chain … untested until the next run" marked done (2026-11-14 run); the two "next `-resume`" notes updated for the new ids |
+| [scoring_methods.md](scoring_methods.md), AGENTS.md | missing-genotype exclusion of mBAT: already listed (step 2), checked |
+| [output.md](output.md) | 12-hex ids; baseline outputs `mean_snp_pvalue/baseline-<method>_<id>.genes.out`; `pascalx_<id>.trans_snps.tsv`; `mbat_<id>.gene_status.tsv`; GENE_META directories; NSNPS/NPARAM note. FastQC template remains and the MultiQC `by_tool` output were already gone (step 3) |
+| [nf_core_specifications.md](nf_core_specifications.md) | audit part 1 worked in ("audit 2026-11-16"): `main` or `master`; version topics SHOULD, MultiQC exception; module granularity SHOULD; library vs local-module scope; label lint warning; `when` transition; subworkflow comments SHOULD; config scope and `def` in closures; test data not only in nf-core/test-datasets; tests outside the author's cluster with snapshots; new section 6 (release review, component review, lint checks, lint writes files, parameter types); checklist split into MUST and recommended |
+| [usage.md](usage.md) | samplesheet table: eQTL TSS filter on the absolute distance, Hi-C formats, `hic_max_interaction_distance` rule |
+
+### Status of the whole review
+
+| Step | Status |
+|---|---|
+| 1 clear bugs (1a–1h) | done, tested (section step 1) |
+| 2 principle questions (E1–E8) | done, tested (section step 2); Groovy parts only `nextflow lint`, their test is the next run |
+| 3 robustness and report | done, tested (section step 3) |
+| 4 docs | done (this section) |
+| 5 one rerun of everything | open: the user starts it (new ids, so every task runs) |
+| 6 nf-core | open: 5 principle questions (N1–N5) first |
+
 ## mBAT against the authors' code
 
 **Source:** [Share-AL-work/mBAT.combo](https://github.com/Share-AL-work/mBAT.combo), last commit `5cfac52` from 2022-07-14, version 0.0.0.9000, no licence. This is the R prototype by the authors (Ang Li).
@@ -481,12 +506,12 @@ The detailed comparison is in [nmagma_reproduction.md](nmagma_reproduction.md) (
 2. **mBAT follow-ups** (assessment of 2026-11-13). The implementation is validated; these are refinements:
    - ✅ **Degenerate eigenvalues at the 90 % cutoff** (found and fixed 2026-11-14: tied eigenvalues kept together, see "First pipeline run of the Python chain").
    - **fastBAT pruning for TCF7L2** (T2D positional): Chisq 26,253 vs GCTA 22,434; cause open.
-   - **Rerun MBAT_COMBO** so that the 16 genes of the SVD fallback get a result in the existing results. Happens with the next `-resume`: the Python driver changed the module script (2026-11-13), so every MBAT_COMBO task reruns.
+   - **Rerun MBAT_COMBO** so that the 16 genes of the SVD fallback get a result in the existing results: done for the tasks of the 2026-11-14 run; all others follow with the next run, which recomputes every task (new ids of 2026-11-16).
    - ✅ **ACAT precision** (done 2026-11-13, Python driver: exact ACAT, see above). Original note: use GCTA's special case for p < 1e-16 (`mbat_ACATO`), or compute with `pcauchy(lower.tail = FALSE)`. The R `ACATO()` has a floor of ~6.7e-16, so the most significant genes tie there. This changes results only for genes with P_mBATcombo < 1e-14.
    - ✅ **TopSNP ties** (done 2026-11-13, Python driver: first SNP in panel order). Original note: the authors' function writes `c("a","b")` when two SNPs have exactly the same p. Writing only the first would be cleaner. It is a text column only.
    - **Cross-chromosome LD** (TOM and trans-eQTL/Hi-C sets): it is estimated from 503 people, so each correlation carries noise of about ±0.045, while the true value is ~0. A method question to test: set LD between chromosomes to 0, which makes R block-diagonal per chromosome. This would change results.
-   - ✅ **Sets with more than 20,000 SNPs** (found 2026-11-14, Hi-C+eQTL+TOM Cortex: 17 annotated genes; done 2026-11-14): fastBAT is computed in `mbat_combo.py` from the same LD, without a size limit, validated against GCTA ([fastBAT in Python](#fastbat-in-python-clean-room-replacement-of-gcta---fastbat)). The existing results get the 17 genes with the next `-resume` (every MBAT_COMBO task reruns).
-   - **Run the new module chain** (PREPARE_MA → MBAT_COMBO → MBAT_TO_GENESOUT, 2026-11-14): the scripts were tested by hand with the modules' command lines; the Nextflow wiring itself is untested until the next run.
+   - ✅ **Sets with more than 20,000 SNPs** (found 2026-11-14, Hi-C+eQTL+TOM Cortex: 17 annotated genes; done 2026-11-14): fastBAT is computed in `mbat_combo.py` from the same LD, without a size limit, validated against GCTA ([fastBAT in Python](#fastbat-in-python-clean-room-replacement-of-gcta---fastbat)). The 17 genes are in every result computed since 2026-11-14; the next run (new ids) recomputes all older ones.
+   - ✅ **Run the new module chain** (PREPARE_MA → MBAT_COMBO → MBAT_TO_GENESOUT): done in the pipeline run of 2026-11-14 (38 MBAT_COMBO, 38 MBAT_TO_GENESOUT, 3 PREPARE_MA tasks, no failure; [First pipeline run of the Python chain](#first-pipeline-run-of-the-python-chain-2026-11-14)).
    - **Second data set against GCTA native:** so far only PGC2 (daner format) has been compared. T2D positional (a different GWAS format, so a different `.ma` build) would take about 30 min.
 3. **Size of the deliberate changes:** count, per task, how many genes each change in the table above affects.
 4. **Biological check:**
