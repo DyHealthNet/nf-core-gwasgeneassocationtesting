@@ -176,21 +176,24 @@
                 },
                 "gene_id_col": {
                     "type": "integer",
-                    "description": "0-based column index for gene ID in eQTL files.",
+                    "description": "0-based gene ID column in the eQTL files. Unset = found by header name; a set value wins over the header.",
                     "fa_icon": "fas fa-list-ol",
-                    "hidden": true
+                    "hidden": true,
+                    "minimum": 0
                 },
                 "var_id_col": {
                     "type": "integer",
-                    "description": "0-based column index for variant ID in eQTL files.",
+                    "description": "0-based variant ID column in the eQTL files. Unset = found by header name; a set value wins over the header.",
                     "fa_icon": "fas fa-list-ol",
-                    "hidden": true
+                    "hidden": true,
+                    "minimum": 0
                 },
                 "eqtl_pval_col": {
                     "type": "integer",
-                    "description": "0-based column index for p-value in eQTL files.",
+                    "description": "0-based p-value column in the eQTL files. Unset = found by header name (pval_nominal, pval_beta, pval, p, pvalue, p_value; several of them, as in GTEx, stop the run, so set this); a set value wins over the header.",
                     "fa_icon": "fas fa-list-ol",
-                    "hidden": true
+                    "hidden": true,
+                    "minimum": 0
                 },
                 "gtex_lookup_table": {
                     "type": "string",
@@ -201,9 +204,10 @@
                 },
                 "tss_dist_col": {
                     "type": "integer",
-                    "description": "0-based column index for TSS distance in eQTL files.",
+                    "description": "0-based TSS distance column in the eQTL files. Unset = found by header name; a set value wins over the header.",
                     "fa_icon": "fas fa-list-ol",
-                    "hidden": true
+                    "hidden": true,
+                    "minimum": 0
                 },
                 "hic_chrom1_col": {
                     "type": "integer",

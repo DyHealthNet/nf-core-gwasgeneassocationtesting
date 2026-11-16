@@ -15,6 +15,9 @@ process EQTL_MAPPING {
     path "versions.yml",                     emit: versions
 
     script:
+    // 0-based column indices; unset ones are found by header name in eQTL-mapping.py
+    def gene_col = params.gene_id_col   != null ? "--col_gene ${params.gene_id_col}" : ""
+    def var_col  = params.var_id_col    != null ? "--col_variant ${params.var_id_col}" : ""
     def pval_col = params.eqtl_pval_col != null ? "--col_pval ${params.eqtl_pval_col}" : ""
     def tss_col  = params.tss_dist_col  != null ? "--col_distance ${params.tss_dist_col}" : ""
     def pval_arg = meta.pval            ? "--pval ${meta.pval}" : ""
@@ -23,8 +26,8 @@ process EQTL_MAPPING {
     """
     eQTL-mapping.py \\
         -i "${eqtl_sumstats}" \\
-        -c_g ${params.gene_id_col} \\
-        -c_v ${params.var_id_col} \\
+        ${gene_col} \\
+        ${var_col} \\
         -o "${meta.id}.pkl" \\
         --bim "${bim}" \\
         ${lookup_arg} \\

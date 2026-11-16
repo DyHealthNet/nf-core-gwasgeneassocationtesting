@@ -5,9 +5,38 @@ import argparse
 import logging
 import pickle
 
-from snp_matching import clean_chr, load_reference, match_to_reference
+from snp_matching import clean_chr, find_column, load_reference, match_to_reference
 
 logger = logging.getLogger("eQTL-mapping")
+
+# Header names (lower case) per field, used when no column index is given. GTEx lists
+# several p values (pval_nominal, pval_beta, ...): with more than one the run stops
+# and eqtl_pval_col has to name the intended one
+HEADER_ALIASES = {
+    "gene_id": (["gene_id", "phenotype_id"], "gene_id_col"),
+    "variant_id": (["variant_id"], "var_id_col"),
+    "pval": (["pval_nominal", "pval_beta", "pval", "p", "pvalue", "p_value"], "eqtl_pval_col"),
+    "distance": (["tss_distance", "tss_dist", "distance"], "tss_dist_col"),
+}
+
+
+def resolve_column(columns, field, index, path):
+    """0-based column of field: the given index, else the one header that names it"""
+    aliases, param = HEADER_ALIASES[field]
+    if index is not None:
+        if not 0 <= index < len(columns):
+            raise SystemExit(f"ERROR: {param} {index} is outside the {len(columns)} columns of {path}")
+        logger.info(f"{field}: column {index} '{columns[index]}' ({param})")
+        return index
+    try:
+        found = find_column([c.strip().lower() for c in columns], aliases, field)
+    except SystemExit as e:
+        raise SystemExit(f"{e} ({path}; set {param}, 0-based)")
+    if found is None:
+        raise SystemExit(f"ERROR: no {field} column found in the header of {path} "
+                         f"({list(columns)}); set {param} (0-based column index).")
+    logger.info(f"{field}: column {found} '{columns[found]}' found by header name")
+    return found
 
 def parse_args():
     parser = argparse.ArgumentParser(
@@ -45,29 +74,29 @@ def parse_args():
     parser.add_argument(
         "-c_g", "--col_gene",
         type=int,
-        required=True,
-        help="Index of column with gene ids in eQTL file."    
+        required=False,
+        help="0-based index of the gene id column; default: found by header name."
     )
 
     parser.add_argument(
         "-c_v", "--col_variant",
         type=int,
-        required=True,
-        help="Index of column with variant ids in eQTL file."    
+        required=False,
+        help="0-based index of the variant id column; default: found by header name."
     )
 
     parser.add_argument(
         "-c_p", "--col_pval",
         type=int,
         required=False,
-        help="Index of column with p-value in eQTL file."    
+        help="0-based index of the p-value column; default: found by header name."
     )
 
     parser.add_argument(
         "-c_d", "--col_distance",
         type=int,
         required=False,
-        help="Index of column with distance to TSS in eQTL file."    
+        help="0-based index of the TSS distance column; default: found by header name."
     )
 
     parser.add_argument(
@@ -133,12 +162,15 @@ def main():
 
     gene_snps = pd.read_csv(file_path_snp, sep="\t", compression="infer")
 
-    cols = [args.col_gene, args.col_variant]
+    cols = [resolve_column(gene_snps.columns, "gene_id", args.col_gene, file_path_snp),
+            resolve_column(gene_snps.columns, "variant_id", args.col_variant, file_path_snp)]
 
     if args.pval is not None:
-        cols.append(args.col_pval)
+        cols.append(resolve_column(gene_snps.columns, "pval", args.col_pval, file_path_snp))
     if args.distance is not None:
-        cols.append(args.col_distance)
+        cols.append(resolve_column(gene_snps.columns, "distance", args.col_distance, file_path_snp))
+    if len(set(cols)) < len(cols):
+        raise SystemExit(f"ERROR: one column of {file_path_snp} is used for two fields: {cols}")
 
     gene_snps = gene_snps.iloc[:, cols]
 
