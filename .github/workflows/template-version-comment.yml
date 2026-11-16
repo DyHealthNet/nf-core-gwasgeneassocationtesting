@@ -4,6 +4,11 @@ name: nf-core template version comment
 
 on: pull_request_target
 
+# PR content is untrusted here: least privilege, no stored credentials, no PR text in shell code
+permissions:
+  contents: read
+  pull-requests: write
+
 jobs:
   template_version:
     runs-on: ubuntu-latest
@@ -12,6 +17,7 @@ jobs:
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
         with:
           ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
 
       - name: Read template version from .nf-core.yml
         uses: nichmor/minimal-read-yaml@1f7205277e25e156e1f63815781db80a6d490b8f # v0.0.2
@@ -19,10 +25,23 @@ jobs:
         with:
           config: ${{ github.workspace }}/.nf-core.yml
 
+      - name: Validate template version
+        id: version
+        env:
+          NF_CORE_VERSION: ${{ steps.read_yml.outputs['nf_core_version'] }}
+        run: |
+          if [[ ! "$NF_CORE_VERSION" =~ ^[0-9]+(\.[0-9]+){0,2}(dev[0-9]*)?$ ]]; then
+            echo "::error::nf_core_version in .nf-core.yml is not a version number"
+            exit 1
+          fi
+          echo "value=$NF_CORE_VERSION" >> "$GITHUB_OUTPUT"
+
       - name: Install nf-core
+        env:
+          NF_CORE_VERSION: ${{ steps.version.outputs.value }}
         run: |
           python -m pip install --upgrade pip
-          pip install nf-core==${{ steps.read_yml.outputs['nf_core_version'] }}
+          pip install "nf-core==${NF_CORE_VERSION}"
 
       - name: Check nf-core outdated
         id: nf_core_outdated
@@ -39,7 +58,7 @@ jobs:
             > [!WARNING]
             > Newer version of the nf-core template is available.
             >
-            > Your pipeline is using an old version of the nf-core template: ${{ steps.read_yml.outputs['nf_core_version'] }}.
+            > Your pipeline is using an old version of the nf-core template: ${{ steps.version.outputs.value }}.
             > Please update your pipeline to the latest version.
             >
             > For more documentation on how to update your pipeline, please see the [Synchronisation documentation](https://nf-co.re/docs/developing/template-syncs/overview).
