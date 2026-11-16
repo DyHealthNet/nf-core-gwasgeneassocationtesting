@@ -47,7 +47,9 @@ Mappings, Gene scores, Compare, Gene lookup, Reference comparison, About. Data c
     (fewest gene–SNP pairs first).
   - *Group mappings by*: none, **Tissue** (positional-only first, then one block per tissue group) or
     **Positional window** (one block per window, smallest first; mappings without a window last, confirmed by
-    the user).
+    the user), or **Method** (since 2026-11-16, user's idea: only lists of runs get one block per method, e.g.
+    all MAGMA sets by mapping size, then all PascalX sets; lists of mappings ignore it; `sort_runs` moves "method"
+    to the front of its levels). One grouping at a time, so Method cannot be combined with Tissue / Window.
   Every list and plot uses it (`order.rank` / `sort_ids` / `sort_labels` / `sort_runs`), including the Overview's
   "All runs" table and grid, the Gene scores run box, Gene lookup's heatmap (was alphabetical) and Z bars, the
   Reference coverage dots and mapping-baseline box. **GWAS** follow the samplesheet (first row), else alphabetical;
@@ -262,8 +264,10 @@ page opens a gene (it sets `gene_q`), only the merge distance is restored and th
 
 - Filters default to "all", then **Confirm selection** draws the plots (the live count turns from orange to green at
   8 runs: the palette has 8 hues). `cmp_confirmed` holds the confirmed run ids; the Overview's "Compare runs" sets it.
-- Set names: method first, then the mapping, then what else differs (GWAS). Order: per method (fixed method order),
-  then GWAS (samplesheet), then the global mapping order of the sidebar (see Order above).
+- Set names: method first, then the mapping, then what else differs (GWAS). Order: GWAS (samplesheet), then the global
+  mapping order of the sidebar (see Order above), then method (fixed method order), so the methods of one mapping
+  stand side by side (MAGMA U0D0 next to PascalX U0D0); "Group mappings by: Method" gives method blocks instead. Until 2026-11-16 it was method first, which put all MAGMA
+  sets, then all PascalX sets in a block; changed on the user's request.
 - Plot labels are a **grid** (`labels.grid_labels`): one monospace column per part, empty cells keep their
   separators; eQTL / Hi-C / TOM are only coloured tags, the colour says which tissue (legend annotation above every
   plot; colours in tissue order, the most-used tissue blue). Tooltips carry the full name (`chart._hover_names`, `_label_hover`).

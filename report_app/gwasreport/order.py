@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-GROUPS = {"none": "No grouping", "tissue": "Tissue", "window": "Positional window"}
+GROUPS = {"none": "No grouping", "tissue": "Tissue", "window": "Positional window", "method": "Method"}
 SORTS = {"extension": "Extensions", "sheet": "Samplesheet", "size": "Mapping size"}  # the first is the default
 # Extension columns, in the order a mapping's tissue is taken from (TOM always comes with eQTL)
 SOURCES = {"eqtl_tissue": "eQTL", "hic_file": "Hi-C", "tom_expr": "TOM"}
@@ -280,7 +280,9 @@ def sidebar(bundle):
                                                               "(built before it was added)."))
     st.sidebar.selectbox("Group mappings by", list(GROUPS), key="order_group", format_func=GROUPS.get,
                          help="Tissue: positional-only mappings first, then one block per tissue (the tissues "
-                              "used by most GWAS first). Positional window: one block per window, smallest first.")
+                              "used by most GWAS first). Positional window: one block per window, smallest first. "
+                              "Method: one block per method in lists of runs (MAGMA, then PascalX, ...); "
+                              "lists of mappings keep the plain order.")
     tissue_editor(bundle)
 
 
@@ -400,7 +402,10 @@ def gwas(bundle, values):
 
 
 def sort_runs(bundle, runs, by=("gwas", "mapping", "method")):
-    """`runs` (with gwas, mapping_id, method_label) sorted level by level in `by`"""
+    """`runs` (with gwas, mapping_id, method_label) sorted level by level in `by`; grouped by method, the method
+    comes first"""
+    if choice(bundle)[0] == "method" and "method" in by:
+        by = ("method", *(k for k in by if k != "method"))
     r = rank(bundle)
     g = {v: k for k, v in enumerate(gwas(bundle, runs["gwas"]))}
     keys = {"gwas": runs["gwas"].map(g),

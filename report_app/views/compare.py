@@ -92,8 +92,8 @@ clean = dict(zip(plain_names, full))  # readable one-line name of each set, for 
 legend = variant_legend(colours) if colours else ""
 full_of = dict(zip(html_names, full)) if colours else None
 runs["set_plain"], runs["set_label"] = plain_names, html_names
-# Order: per method (fixed method order), then GWAS (samplesheet order), then the sidebar's global mapping order
-runs = ordering.sort_runs(bundle, runs, ("method", "gwas", "mapping"))
+# Order: GWAS (samplesheet order), then the sidebar's global mapping order, then method: one mapping's methods side by side
+runs = ordering.sort_runs(bundle, runs, ("gwas", "mapping", "method"))
 
 if len(runs) < 2:
     st.warning(f"Only {len(runs)} run matches. Select more values in the filters.")
