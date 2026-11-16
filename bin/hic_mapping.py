@@ -39,15 +39,15 @@ def main(coding_genes_path: str = None,
     print("Starting H-MAGMA annotation generation...", flush=True)
     
     # 1) Read anchor regions (promoters, exons or both)
-    if str(coding_genes_path).endswith(".gtf"):
+    if str(coding_genes_path).endswith((".gtf", ".gtf.gz")):
         promoter_df = gtf_to_anchors(coding_genes_path, anchor, promoter_upstream, promoter_downstream, include_pseudogenes=False)
     else:
         if anchor != "promoter":
             raise ValueError("Exon anchors need a GTF (--coding-genes-path *.gtf); a coding genes TXT has no exons")
-        promoter_df = from_coding_genes_txt_get_genes_and_promoters(coding_genes_path, 
-                                                                    coding_genes_column_indexes,
-                                                                    promoter_upstream,
-                                                                    promoter_downstream)
+        promoter_df, _genes = from_coding_genes_txt_get_genes_and_promoters(coding_genes_path,
+                                                                            coding_genes_column_indexes,
+                                                                            promoter_upstream,
+                                                                            promoter_downstream)
     print(f"Read {len(promoter_df)} {anchor} anchor regions", flush=True)
     promoter_trees = build_promoter_trees(promoter_df)
     print("Built promoter interval trees", flush=True)

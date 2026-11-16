@@ -11,8 +11,15 @@ from intervaltree import Interval, IntervalTree
 from collections import defaultdict
 import cooler
 
+from snp_matching import PLINK_CHROM
+
+
 def ensure_chr(x: str) -> str:
-    return x if str(x).startswith("chr") else f"chr{x}"
+    """'1' / 'chr1' -> 'chr1'; X, Y, XY, M/MT as their PLINK code ('chrX' -> 'chr23'), so GTF,
+    Hi-C and BIM chromosomes compare equal"""
+    c = str(x).strip()
+    c = c[3:] if c.lower().startswith("chr") else c
+    return "chr" + PLINK_CHROM.get(c.upper(), c)
 
 def get_col_with_index(colname, mapping, df, default="."):
     # Extract columns using mapping, fill missing with default
@@ -40,11 +47,10 @@ def read_SNP_bim(bim_path: Path) -> pd.DataFrame:
         }
     )
 
-    # Normalize chromosome 
-    df["Chromosome"] = "chr" + df["Chromosome"].str.replace("^chr", "", regex=True)
+    df["Chromosome"] = df["Chromosome"].map(ensure_chr)
 
-    # BED-style intervals (half-open)
-    df["Start"] = df["Position"] 
+    # 1-based; Hi-C anchors are 0-based half-open
+    df["Start"] = df["Position"]
 
     # BIM's own id; ids rebuilt from A1/A2 would not match (A1/A2 is not REF/ALT)
     df["snp_id"] = df["orig_snp_id"]
@@ -62,6 +68,16 @@ def filter_interaction_distance(df: pd.DataFrame, max_distance: int) -> pd.DataF
     return df[keep]
 
 
+def hic_file_format(path) -> str:
+    """'bedpe' (also .bedpe.gz), 'cool' or 'mcool'; anything else stops"""
+    name = str(path).lower()
+    name = name[:-3] if name.endswith(".gz") else name
+    fmt = name.rsplit(".", 1)[-1]
+    if fmt not in ("bedpe", "cool", "mcool") or (fmt != "bedpe" and str(path).lower().endswith(".gz")):
+        raise ValueError(f"Unsupported Hi-C file {path}: use .bedpe, .bedpe.gz, .cool or .mcool")
+    return fmt
+
+
 def read_hic(
     hic_path: Path,
     resolution: int | None,
@@ -70,7 +86,7 @@ def read_hic(
     min_hic_score: float | None,
     ) -> pd.DataFrame:
 
-    hic_format = hic_path.suffix.lstrip(".").lower()
+    hic_format = hic_file_format(hic_path)
 
     if hic_format == "bedpe":
         return read_hic_bedpe(
@@ -136,10 +152,10 @@ def read_hic_cool(
 
     # Convert to BEDPE-like dataframe
     df = pd.DataFrame({
-        "chrom1": df["chrom1"].astype(str),
+        "chrom1": df["chrom1"].map(ensure_chr),
         "start1": df["start1"].astype(int),
         "end1": df["end1"].astype(int),
-        "chrom2": df["chrom2"].astype(str),
+        "chrom2": df["chrom2"].map(ensure_chr),
         "start2": df["start2"].astype(int),
         "end2": df["end2"].astype(int),
         "score": df["count"].astype(float)
@@ -235,8 +251,9 @@ def map_hic_to_genes_and_snps(
             if not snp_data:
                 continue
             positions, snp_ids = snp_data
-            # Find SNPs in the Hi-C SNP anchor range using binary search
-            left  = np.searchsorted(positions, s_start, side="left")
+            # SNPs in the anchor: BEDPE/cool [start, end) is 0-based half-open, the BIM
+            # position 1-based, so start < pos <= end
+            left  = np.searchsorted(positions, s_start, side="right")
             right = np.searchsorted(positions, s_end,   side="right")
             if left == right:
                 continue
@@ -302,7 +319,6 @@ def read_hic_bedpe(
     max_interaction_distance=None,
     min_hic_score=None,
 ):
-    df = pd.read_csv(bedpe_path, sep=" ", header=0)
     df = pd.read_csv(bedpe_path, sep=r"\s+", header=None)
     # If first row contains header text, drop it
     try:

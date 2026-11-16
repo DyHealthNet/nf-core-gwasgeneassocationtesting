@@ -64,7 +64,8 @@
             },
             "hic_path": {
                 "type": "string",
-                "errorMessage": "Hi-C file path must be a string"
+                "pattern": "^\\S+\\.(bedpe|bedpe\\.gz|cool|mcool)$",
+                "errorMessage": "Hi-C file must be .bedpe, .bedpe.gz, .cool or .mcool"
             },
             "hic_max_interaction_distance": {
                 "type": "integer",

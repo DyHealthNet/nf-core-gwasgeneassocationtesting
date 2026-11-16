@@ -6,6 +6,7 @@ Both genes of a TOM pair get the union of their eQTL SNPs. Writes the same
 Ensembl ids via the GTF
 """
 import argparse
+import gzip
 import pickle
 import re
 import sys
@@ -40,7 +41,8 @@ def build_symbol_map(gencode_path):
     """gene symbol -> [ensembl gene ids] from a GENCODE GTF ('gene' features)"""
     symbol_to_ids = defaultdict(list)
     known_ids = set()
-    with open(gencode_path) as fh:
+    opener = gzip.open if str(gencode_path).endswith(".gz") else open
+    with opener(gencode_path, "rt") as fh:
         for line in fh:
             if line.startswith("#"):
                 continue

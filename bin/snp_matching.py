@@ -111,9 +111,16 @@ def allele_key(a, b):
     return a.where(~swap, b), b.where(~swap, a)
 
 
+# PLINK chromosome codes; the reference .bim uses these for the non-autosomes
+PLINK_CHROM = {"X": "23", "Y": "24", "XY": "25", "M": "26", "MT": "26"}
+
+
 def clean_chr(chrom):
-    """'chr1' / '1' -> '1'; 'X' -> '23', the code the reference .bim uses"""
-    return chrom.astype(str).str.strip().str.replace("chr", "", regex=False).replace({"X": "23"})
+    """'chr1' / '1' -> '1'; 'X' / 'chrX' -> '23', 'Y' -> '24', 'XY' -> '25', 'M' / 'MT' -> '26'
+    (PLINK codes, as in the reference .bim). Every mapping and the normalisation use this, so
+    GTF, Hi-C, eQTL and panel chromosomes compare equal"""
+    c = chrom.astype(str).str.strip().str.replace("^chr", "", regex=True, case=False).str.upper()
+    return c.replace(PLINK_CHROM)
 
 
 def load_reference(bim_path):

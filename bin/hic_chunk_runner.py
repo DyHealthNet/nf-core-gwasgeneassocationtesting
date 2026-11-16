@@ -7,6 +7,7 @@ regions each gene is linked to, for the report's locus plot
 """
 
 import argparse
+import gzip
 import pickle
 import subprocess
 import sys
@@ -15,7 +16,12 @@ from pathlib import Path
 
 import pandas as pd
 
-from hic_utils import merge_gene_regions
+from hic_utils import hic_file_format, merge_gene_regions
+
+
+def xopen(path):
+    """Text handle, gzip or plain"""
+    return gzip.open(path, "rt") if str(path).endswith(".gz") else open(path)
 
 
 def parse_args():
@@ -86,42 +92,37 @@ def main():
         sys.exit("ERROR: give --output-path, --regions-output or both")
     if args.output_path and not args.bim_path:
         sys.exit("ERROR: --output-path needs --bim-path")
-    col_names = ["chrom1", "start1", "end1", "chrom2", "start2", "end2", "score"]
     chunks_results, chunk_regions = [], []
 
-    # Check if input file has a header
-    with open(args.hic_path, "r") as f:
-        first_line = f.readline().strip().split()
-        try:
-            int(first_line[1])
-            header_opt = None
-        except (ValueError, IndexError):
-            header_opt = 0
-
-    for i, chunk in enumerate(
-        pd.read_csv(
-            args.hic_path,
-            sep=r"\s+",
-            header=header_opt,
-            # name only the columns present, the score column is optional
-            names=col_names[:len(first_line)],
-            chunksize=args.chunk_size,
-        )
-    ):
-        print(f"Processing chunk {i}", flush=True)
-        chunk_file = f"chunk_{i}.bedpe"
+    def run_part(i, part_file):
         chunk_pkl = f"chunk_{i}.pkl" if args.output_path else None
         regions_tsv = f"chunk_{i}.regions.tsv" if args.regions_output else None
-        chunk.to_csv(chunk_file, sep="\t", index=False, header=False)
-
-        cmd = build_hic_mapping_cmd(args, chunk_file, chunk_pkl, regions_tsv)
-        subprocess.run(cmd, check=True)
-
+        subprocess.run(build_hic_mapping_cmd(args, part_file, chunk_pkl, regions_tsv), check=True)
         if chunk_pkl:
             with open(chunk_pkl, "rb") as f:
                 chunks_results.append(pickle.load(f))
         if regions_tsv:
             chunk_regions.append(pd.read_csv(regions_tsv, sep="\t", dtype={"chrom": str}))
+
+    if hic_file_format(args.hic_path) != "bedpe":
+        # .cool / .mcool: binary, read by cooler in one go
+        run_part(0, args.hic_path)
+    else:
+        # Header line: its start1 field is no number
+        with xopen(args.hic_path) as f:
+            first_line = f.readline().strip().split()
+        try:
+            int(first_line[int(args.hic_start1_col)])
+            header_opt = None
+        except (ValueError, IndexError):
+            header_opt = 0
+        # All columns kept, so the --hic-*-col indices apply
+        for i, chunk in enumerate(pd.read_csv(args.hic_path, sep=r"\s+", header=header_opt,
+                                              dtype=str, chunksize=args.chunk_size)):
+            print(f"Processing chunk {i}", flush=True)
+            chunk_file = f"chunk_{i}.bedpe"
+            chunk.to_csv(chunk_file, sep="\t", index=False, header=False)
+            run_part(i, chunk_file)
 
     if args.regions_output:
         merge_gene_regions(pd.concat(chunk_regions, ignore_index=True)).to_csv(

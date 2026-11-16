@@ -5,6 +5,8 @@ import sys
 import pickle
 import pandas as pd
 
+from snp_matching import clean_chr
+
 # ---------------------------------------------------------------------
 # Load SNPs from BIM
 # ---------------------------------------------------------------------
@@ -19,7 +21,7 @@ def load_snps_from_bim(bim_path):
         names=["chr", "bim_id", "cm", "pos", "a1", "a2"],
         dtype={"chr": str, "bim_id": str, "pos": int},
     )
-    bim["chr"] = bim["chr"].str.replace("^chr", "", regex=True)
+    bim["chr"] = clean_chr(bim["chr"])
     bim["snp_id"] = bim["bim_id"]
     snps = bim[["chr", "pos", "snp_id"]].sort_values(["chr", "pos"]).reset_index(drop=True)
 
@@ -48,7 +50,7 @@ def load_genes_from_gencode_gtf(gtf_path):
             fields = line.rstrip("\n").split("\t")
             if len(fields) < 9 or fields[2] != "gene":
                 continue
-            chrom = fields[0].replace("chr", "")
+            chrom = fields[0]
             start, end, strand = int(fields[3]), int(fields[4]), fields[6]
             attr = dict(item.strip().split(" ") for item in fields[8].strip(";").split(";") if item)
             gene_id = attr.get("gene_id", "").replace('"','').split(".")[0]
@@ -56,6 +58,8 @@ def load_genes_from_gencode_gtf(gtf_path):
                 records.append((gene_id, chrom, start, end, strand))
 
     genes = pd.DataFrame(records, columns=["gene_id", "chr", "start", "end", "strand"])
+    # BIM codes, so GTF "X" meets BIM "23"
+    genes["chr"] = clean_chr(genes["chr"])
     return genes
 
 # ---------------------------------------------------------------------
