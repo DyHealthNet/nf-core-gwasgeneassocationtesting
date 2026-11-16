@@ -170,6 +170,16 @@ Lists in square brackets need quotes in a CSV. Alternatively `/data/pgc1.txt.gz;
 - **MAGMA must be available for this even if another method is chosen.**
 - If a single-GWAS row already scores the same file with the same N and mapping, its result is reused.
 
+**Required: the GWAS must not share samples.** `magma --meta` assumes independent studies; overlapping samples
+count twice and make the meta p values too small. The pipeline cannot detect this. **The example above
+overlaps:** PGC2 (`daner_PGC_SCZ52_0513a`, 35,476 cases / 46,839 controls) contains the PGC1 + Sweden samples
+(`scz.swe.pgc1.results.v3`, 32,143). Check (2026-11-16, chr 1–5, 2,891,807 shared non-palindromic SNPs, z =
+ln(OR)/SE, alleles aligned): Pearson r of the SNP z values 0.665 over all SNPs, 0.327 over SNPs with p > 0.2 in
+both (truncation shrinks r); for fully nested samples r ≈ √(32,143 / 82,315) = 0.62 is expected, for independent
+samples ≈ 0. So the `PGC_meta_*` rows of `assets/samplesheet_full.csv` are a technical test of GENE_META (and the
+nMAGMA paper's setup), not independent evidence; use PGC2 alone for SCZ results. To check two GWAS yourself:
+correlate their z values on SNPs without signal, or use the LDSC cross-trait intercept.
+
 **`NSNPS` and `NPARAM` in the meta output:** MAGMA requires positive values for both. A 0 in the input is therefore replaced by 1 in temporary copies, so these two columns in the meta output are not measured values. The source results stay unchanged.
 
 **In the reports** the row appears as one GWAS (`gwas_label`; by default the file names joined with `+`).
