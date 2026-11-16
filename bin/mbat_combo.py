@@ -82,17 +82,10 @@ def mbat_stat(lam, vec, z, prop):
 
 # --------------------------------------------------------------------------- fastBAT
 
-def fastbat_prune(x, setpos, r2_cut, block=256):
-    """LD pruning of fastBAT. x: standardised genotypes (rows = SNPs, unit norm), setpos:
-    position of each row in the set as listed. A pair with r^2 > r2_cut drops one SNP:
-    SNPs are ranked by their number of such partners in the set (fewest first, ties in
-    set order) and of each pair the later-ranked SNP is dropped. This reproduces GCTA
-    fastBAT on single sets (black-box tests, docs/validation.md). Returns a keep mask."""
+def _ld_hits(x, r2_cut, block):
+    """Pairs i < j with r^2 > r2_cut, one row block at a time: yields (ii, jj) per block, so
+    only a block x n correlation slice is held, never the full edge list"""
     n = len(x)
-    if n == 1:
-        return np.ones(1, dtype=bool)
-    deg = np.zeros(n, dtype=np.int64)
-    pi, pj = [], []
     for lo in range(0, n, block):
         hi = min(n, lo + block)
         r = x[lo:hi] @ x[lo:].T                              # rows lo..hi, columns lo..n
@@ -100,16 +93,30 @@ def fastbat_prune(x, setpos, r2_cut, block=256):
         hit[:, :hi - lo] &= np.triu(np.ones((hi - lo, hi - lo), dtype=bool), 1)
         ii, jj = np.nonzero(hit)
         if len(ii):
-            ii, jj = (ii + lo).astype(np.int32), (jj + lo).astype(np.int32)
-            pi.append(ii)
-            pj.append(jj)
-            deg += np.bincount(ii, minlength=n) + np.bincount(jj, minlength=n)
+            yield ii + lo, jj + lo
+
+
+def fastbat_prune(x, setpos, r2_cut, block=256):
+    """LD pruning of fastBAT. x: standardised genotypes (rows = SNPs, unit norm), setpos:
+    position of each row in the set as listed. A pair with r^2 > r2_cut drops one SNP:
+    SNPs are ranked by their number of such partners in the set (fewest first, ties in
+    set order) and of each pair the later-ranked SNP is dropped. This reproduces GCTA
+    fastBAT on single sets (black-box tests, docs/validation.md). Returns a keep mask.
+    Two passes over the correlation blocks (partner counts, then drops): memory stays
+    O(block x n) even when most pairs are in LD"""
+    n = len(x)
     keep = np.ones(n, dtype=bool)
-    if pi:
-        rank = np.empty(n, dtype=np.int64)
-        rank[np.lexsort((setpos, deg))] = np.arange(n)
-        pi, pj = np.concatenate(pi), np.concatenate(pj)
-        keep[np.where(rank[pi] > rank[pj], pi, pj)] = False
+    if n == 1:
+        return keep
+    deg = np.zeros(n, dtype=np.int64)
+    for ii, jj in _ld_hits(x, r2_cut, block):
+        deg += np.bincount(ii, minlength=n) + np.bincount(jj, minlength=n)
+    if not deg.any():
+        return keep
+    rank = np.empty(n, dtype=np.int64)
+    rank[np.lexsort((setpos, deg))] = np.arange(n)
+    for ii, jj in _ld_hits(x, r2_cut, block):
+        keep[np.where(rank[ii] > rank[jj], ii, jj)] = False
     return keep
 
 
