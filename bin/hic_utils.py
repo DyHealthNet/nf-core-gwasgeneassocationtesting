@@ -2,6 +2,7 @@
 
 #from __future__ import annotations
 import pickle
+import sys
 from pathlib import Path
 import pandas as pd
 import numpy as np
@@ -49,6 +50,16 @@ def read_SNP_bim(bim_path: Path) -> pd.DataFrame:
     df["snp_id"] = df["orig_snp_id"]
 
     return df[["Chromosome", "Start", "snp_id"]]
+
+
+def filter_interaction_distance(df: pd.DataFrame, max_distance: int) -> pd.DataFrame:
+    """Keep cis contacts whose span (outer edge to outer edge) is <= max_distance; drop trans contacts"""
+    span = (np.maximum(df["end1"], df["end2"]) - np.minimum(df["start1"], df["start2"]))
+    keep = (df["chrom1"] == df["chrom2"]) & (span <= max_distance)
+    n_trans = int((df["chrom1"] != df["chrom2"]).sum())
+    if n_trans:
+        print(f"[hic] max_interaction_distance set: dropped {n_trans} interchromosomal contacts", file=sys.stderr)
+    return df[keep]
 
 
 def read_hic(
@@ -136,7 +147,7 @@ def read_hic_cool(
 
     # Filter by interaction distance
     if max_interaction_distance is not None:
-        df = df[(df["end2"] - df["start1"]) <= max_interaction_distance]
+        df = filter_interaction_distance(df, max_interaction_distance)
 
     # Filter by minimum Hi-C score
     if min_hic_score is not None:
@@ -310,7 +321,7 @@ def read_hic_bedpe(
     })
 
     if max_interaction_distance is not None:
-        df = df[(df["end2"] - df["start1"]) <= max_interaction_distance]
+        df = filter_interaction_distance(df, max_interaction_distance)
 
     if min_hic_score is not None:
         df = df[df["score"] >= min_hic_score]
@@ -580,8 +591,8 @@ def generate_annotation(snp_data: pd.DataFrame, output_path: Path) -> dict[str, 
     # Keep only required columns
     df = snp_data[["gene_id", "snp_id"]].copy()
 
-    # Standardize SNP IDs: replace underscores with colons
-    df["snp_id"] = df["snp_id"].astype(str).str.replace("_", ":", regex=False)
+    # Keep panel SNP ids verbatim, they must match the GWAS and LD panel
+    df["snp_id"] = df["snp_id"].astype(str)
 
     # Drop missing values
     df = df.dropna(subset=["gene_id", "snp_id"])
