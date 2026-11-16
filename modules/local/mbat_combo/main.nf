@@ -15,11 +15,13 @@ process MBAT_COMBO {
 
     output:
     tuple val(meta), path("*.gene.assoc.mbat"), emit: assoc
+    tuple val(meta), path("*.gene_status.tsv"), emit: gene_status
     path "versions.yml",                        emit: versions
 
     script:
     def args         = task.ext.args ?: ''
     def prefix       = task.ext.prefix ?: "${meta.id}"
+    // bfile: the one checked .bed/.bim/.fam trio (bfileTrio() in the workflow)
     def bfile_prefix = bfile.find { f -> f.name.endsWith('.bed') }.getBaseName()
     """
     # Genes run in forked workers, so BLAS single-threaded
@@ -46,6 +48,7 @@ process MBAT_COMBO {
     def prefix = task.ext.prefix ?: "${meta.id}"
     """
     touch "${prefix}.gene.assoc.mbat"
+    touch "${prefix}.gene_status.tsv"
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":

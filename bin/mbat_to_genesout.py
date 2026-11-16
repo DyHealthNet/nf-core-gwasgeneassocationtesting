@@ -100,6 +100,10 @@ def main():
             out = out[~no_pos]
 
     out = out.dropna(subset=["P"])
+    bad = (out["P"] < 0) | (out["P"] > 1)
+    if bad.any():
+        raise SystemExit(f"ERROR: {int(bad.sum())} p values of {args.input} lie outside [0, 1] "
+                         f"(e.g. {', '.join(out.loc[bad, 'GENE'].head(5))})")
 
     p_clamped = out["P"].clip(lower=1e-300, upper=1.0 - 1e-15)
     out["ZSTAT"] = (-norm.ppf(p_clamped)).round(5)

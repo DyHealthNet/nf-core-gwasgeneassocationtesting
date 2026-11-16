@@ -22,6 +22,7 @@ for _v in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
 
 import argparse
 import multiprocessing as mp
+import re
 import sys
 import time
 
@@ -37,6 +38,10 @@ EIG_TOL = 1e-10
 # Eigenvalues closer than this (relative to the largest) count as tied at the mBAT cut
 TIE_TOL = 1e-9
 MAX_FREQ_DIFF = 0.2
+# Palindromic SNPs with a MAF above this are dropped (strand not resolvable); 0.5 = keep all
+AMBIGUOUS_MAF = 0.4
+# Stop when more than this share of the scorable genes fails
+MAX_FAILED_FRACTION = 0.01
 READ_ROWS = 2_000_000
 
 
@@ -150,6 +155,12 @@ def wchisq_sf(lam, x, h=0.15, gamma=0.5, tol=1e-18, max_u=400.0):
     lam, x = lam / lmax, x / lmax
     if len(lam) == 1:
         return float(chi2.sf(x, 1))
+    # Limits outside double range: Q >= chi2_1 (largest lam = 1), so P(Q < x) <= P(chi2_1 < x),
+    # and Q <= chi2_n, so P(Q > x) <= P(chi2_n > x)
+    if chi2.cdf(x, 1) < 1e-17:
+        return 1.0
+    if chi2.sf(x, len(lam)) == 0.0:
+        return 0.0
     mu = lam.sum()
     d = _saddle_d(lam, x)
     a = (1.0 - lam) + lam * d                                  # 1 - 2 lam c, no cancellation
@@ -179,9 +190,11 @@ def wchisq_sf(lam, x, h=0.15, gamma=0.5, tol=1e-18, max_u=400.0):
         if np.max(np.abs(f[-8:])) < tol * f0:
             break
     val = total * h * sig / np.pi
-    if c < 0:
-        return float(min(1.0, max(0.0, 1.0 + np.exp(log_base) * val)))
-    return float(min(1.0, np.exp(log_base) * val))
+    p = 1.0 + np.exp(log_base) * val if c < 0 else np.exp(log_base) * val
+    # Rounding may leave p a hair outside [0, 1]; anything else is a failed inversion
+    if not np.isfinite(p) or p < -1e-12 or p > 1 + 1e-12:
+        raise FloatingPointError(f"numerical inversion failed (x = {x * lmax:.6g}, p = {p})")
+    return float(min(1.0, max(0.0, p)))
 
 
 def fastbat_stat(x, chisq, setpos, r2_cut, lam_all=None):
@@ -244,6 +257,22 @@ def acat(pvals, weights=None):
 
 
 # --------------------------------------------------------------------------- alignment
+
+def palindromic(a1, a2):
+    """A/T or C/G SNP: the other strand has the same allele pair, so the strand of the
+    GWAS (and the sign of its effect) cannot be told from the alleles"""
+    pair = np.char.add(np.asarray(a1, dtype=str), np.asarray(a2, dtype=str))
+    return np.isin(pair, ["AT", "TA", "CG", "GC"])
+
+
+def ambiguous(g_a1, g_a2, g_freq, p_freq, max_maf=AMBIGUOUS_MAF):
+    """Palindromic SNPs whose GWAS or panel minor allele frequency is above max_maf: near
+    0.5 the frequency check cannot detect a GWAS on the other strand"""
+    with np.errstate(invalid="ignore"):
+        maf = lambda f: np.minimum(f, 1.0 - f)
+        near = (maf(np.asarray(p_freq, dtype=float)) > max_maf) | (maf(np.asarray(g_freq, dtype=float)) > max_maf)
+    return palindromic(g_a1, g_a2) & near
+
 
 def align_alleles(g_a1, g_a2, g_freq, p_a1, p_a2, p_freq, max_diff=MAX_FREQ_DIFF):
     """Align GWAS alleles to the panel (.bim A1 = column 5). Returns (sign, keep, filled):
@@ -372,15 +401,18 @@ def score_gene(gi):
         z = S["z"][loc]
         k, stat, p_mbat = mbat_stat(lam, vec, z, S["prop"])
         fb_stat, p_fb = fastbat_stat(x, z * z, srt, S["r2"], lam_all=lam)
+        if not np.all(np.isfinite([stat, p_mbat, fb_stat, p_fb])):
+            raise FloatingPointError(f"non-finite result (Chisq_mBAT {stat}, P_mBAT {p_mbat}, "
+                                     f"Chisq_fastBAT {fb_stat}, P_fastBAT {p_fb})")
         p = S["p"][loc]
         top = int(np.flatnonzero(p == p.min())[0])              # ties: first in panel order
         n_ties = int(np.sum(p == p[top]))
         rank = S["rank"][loc]
         return (gi, len(loc), int(loc[np.argmin(rank)]), int(loc[np.argmax(rank)]),
                 int(loc[top]), n_ties, k, stat, p_mbat, fb_stat, p_fb)
-    except Exception as e:  # one bad gene must not stop the others
+    except Exception as e:  # one bad gene must not stop the others; main() counts them
         log(f"Gene {S['genes'][gi]}: {type(e).__name__}: {e}")
-        return None
+        return (gi, len(loc), f"{type(e).__name__}: {e}")
 
 
 # --------------------------------------------------------------------------- inputs
@@ -419,13 +451,22 @@ def read_inputs(bfile, ma_path):
                       keep_default_na=False, engine="c")
     n_variants = len(bim)
     bim["row"] = np.arange(n_variants)
-    bim = bim[~bim.snp.duplicated(keep="first")]
+    dup = bim.snp.duplicated(keep=False)
     sep = sep_of(ma_path)
     head = pd.read_csv(ma_path, sep=sep, nrows=0).columns
     ma = pd.read_csv(ma_path, sep=sep, usecols=list(head[:7]),
                      dtype={c: str for c in head[:3]})[list(head[:7])]
     ma.columns = ["snp", "A1", "A2", "freq", "beta", "se", "p"]
     ma = ma.drop_duplicates("snp", keep="first")
+    if dup.any():
+        # Which genotype row a duplicated id means is unknowable; stop if the GWAS uses one
+        used = bim.snp[dup & bim.snp.isin(ma.snp)].unique()
+        if len(used):
+            raise SystemExit(f"ERROR: {bfile}.bim: {len(used)} SNP ids of the GWAS occur more than once "
+                             f"in the panel (e.g. {', '.join(used[:5])}); give every variant its own "
+                             f"id, e.g. with plink --set-all-var-ids.")
+        log(f"Panel: {int(dup.sum())} rows with a duplicated SNP id, none of them in the GWAS")
+        bim = bim[~bim.snp.duplicated(keep="first")]
     row = pd.Index(ma.snp).get_indexer(bim.snp)
     bim = bim[row >= 0].reset_index(drop=True)
     ma = ma.iloc[row[row >= 0]].reset_index(drop=True).drop(columns="snp")
@@ -460,6 +501,12 @@ def main():
                          "with the last one kept and are kept too; 0 = plain cut [1e-9].")
     ap.add_argument("--out", required=True)
     ap.add_argument("--threads", type=int, default=1, help="Genes scored in parallel by forked workers [1].")
+    ap.add_argument("--ambiguous-maf", type=float, default=AMBIGUOUS_MAF,
+                    help="Drop palindromic (A/T, C/G) SNPs whose GWAS or panel MAF is above this: "
+                         "their strand cannot be resolved; 0.5 keeps all, 0 drops all [0.4].")
+    ap.add_argument("--max-failed-fraction", type=float, default=MAX_FAILED_FRACTION,
+                    help="Stop (exit 1) when more than this share of the scorable genes fails "
+                         "with an error [0.01]; failed genes are listed in <out>.gene_status.tsv.")
     ap.add_argument("--bed-allele", choices=["A1", "A2"], default="A1",
                     help="Which .bim allele the .bed genotypes count; PLINK 1 .bed counts A1 (column 5) [A1].")
     args = ap.parse_args()
@@ -469,6 +516,10 @@ def main():
         raise SystemExit("--fastbat-r2 must be in (0, 1]")
     if args.eigen_tie_tol < 0:
         raise SystemExit("--eigen-tie-tol must be >= 0")
+    if not 0 <= args.ambiguous_maf <= 0.5:
+        raise SystemExit("--ambiguous-maf must be in [0, 0.5]")
+    if not 0 <= args.max_failed_fraction <= 1:
+        raise SystemExit("--max-failed-fraction must be in [0, 1]")
     TIE_TOL = args.eigen_tie_tol                                # read by n_eigen in the workers
     t0 = time.time()
 
@@ -486,13 +537,16 @@ def main():
     sets = parse_annot(args.annot)
     lookup = pd.Index(bim.snp)
     genes, sizes, chunks, not_in_annotation = [], [], [], 0
+    status = []                                                 # (gene, status, SNPs, reason) of unscored genes
     for gene, snps in sets.items():
         loc = lookup.get_indexer(snps)
         loc = pd.unique(loc[loc >= 0])
         if not len(loc):
-            continue                                            # no SNP in the GWAS
+            status.append((gene, "skipped", len(snps), "no SNP of the set in GWAS and panel"))
+            continue
         if gene not in ga.index:
             not_in_annotation += 1
+            status.append((gene, "skipped", len(loc), f"not in {os.path.basename(args.annotation)}"))
             continue
         genes.append(gene)
         chunks.append(loc.astype(np.int64))
@@ -512,18 +566,26 @@ def main():
     panel_freq = freq if args.bed_allele == "A1" else 1.0 - freq
     sign, aligned, filled = align_alleles(g.A1.to_numpy(), g.A2.to_numpy(), g.freq.to_numpy(),
                                           bim.A1.to_numpy(), bim.A2.to_numpy(), panel_freq)
-    # Usable in every set: alleles aligned, frequency close to the panel's, and in the LD
-    # step neither missing genotypes nor monomorphic
-    usable = aligned & ~missing & poly
-    z = np.where(usable, sign * g.beta.to_numpy(float) / g.se.to_numpy(float), np.nan)
-    pval = np.where(usable, g.p.to_numpy(float), np.nan)
+    # Usable in every set: alleles aligned, frequency close to the panel's, strand resolvable,
+    # finite z, and in the LD step neither missing genotypes nor monomorphic
+    amb = ambiguous(g.A1.to_numpy(), g.A2.to_numpy(), g.freq.to_numpy(float), panel_freq,
+                    args.ambiguous_maf) & aligned
+    with np.errstate(divide="ignore", invalid="ignore"):
+        z_all = sign * g.beta.to_numpy(float) / g.se.to_numpy(float)
+        p_all = g.p.to_numpy(float)
+    bad_value = ~np.isfinite(z_all) | ~np.isfinite(p_all) | (p_all < 0) | (p_all > 1)
+    usable = aligned & ~amb & ~bad_value & ~missing & poly
+    z = np.where(usable, z_all, np.nan)
+    pval = np.where(usable, p_all, np.nan)
     log(f"{len(rows)} SNPs in the sets, {int(usable.sum())} usable: "
         f"{int(np.sum(sign == 0))} allele mismatches, "
         f"{int(np.sum((sign != 0) & ~aligned))} with |GWAS - panel frequency| > {MAX_FREQ_DIFF}, "
-        f"{int((aligned & missing).sum())} with missing genotypes, "
-        f"{int((aligned & ~missing & ~poly).sum())} monomorphic dropped; "
+        f"{int(amb.sum())} palindromic with MAF > {args.ambiguous_maf}, "
+        f"{int((aligned & ~amb & bad_value).sum())} with a non-finite z or p outside [0, 1], "
+        f"{int((aligned & ~amb & ~bad_value & missing).sum())} with missing genotypes, "
+        f"{int((aligned & ~amb & ~bad_value & ~missing & ~poly).sum())} monomorphic dropped; "
         f"{int(filled.sum())} missing GWAS frequencies taken from the panel [{time.time() - t0:.0f} s]")
-    del g, freq, panel_freq, sign, aligned
+    del g, freq, panel_freq, sign, aligned, amb, z_all, p_all, bad_value
 
     # SNP_start / SNP_end: the set's SNPs with the smallest / largest base-pair position,
     # regardless of chromosome (as the R driver wrote it), ties broken by id
@@ -541,6 +603,8 @@ def main():
     sizes = np.bincount(seg[keep], minlength=len(genes))
     indices = indices[keep]
     no_usable = [gene for gene, k in zip(genes, sizes) if k == 0]
+    status += [(gene, "skipped", n, "no usable SNP (allele / frequency / strand / genotype checks)")
+               for gene, n, k in zip(genes, np.bincount(seg, minlength=len(genes)), sizes) if k == 0]
     if no_usable:
         log(f"Skipping {len(no_usable)} genes without a usable SNP (all fail the allele / "
             f"frequency / genotype checks): " + ", ".join(no_usable[:10])
@@ -553,17 +617,18 @@ def main():
              rank=rank, prop=args.prop, r2=args.fastbat_r2, genes=genes)
     # Largest sets first: they dominate the run time and would otherwise finish last
     order = [gi for gi in np.argsort(-sizes, kind="stable").tolist() if sizes[gi] > 0]
-    results = {}
+    results, failures = {}, {}
     if args.threads <= 1 or len(genes) < 2:
-        for gi in order:
-            r = score_gene(gi)
-            if r is not None:
-                results[r[0]] = r
+        scored = map(score_gene, order)
     else:
-        with mp.get_context("fork").Pool(args.threads) as pool:
-            for r in pool.imap_unordered(score_gene, order, chunksize=1):
-                if r is not None:
-                    results[r[0]] = r
+        pool = mp.get_context("fork").Pool(args.threads)
+        scored = pool.imap_unordered(score_gene, order, chunksize=1)
+    for r in scored:
+        (failures if len(r) == 3 else results)[r[0]] = r
+    if args.threads > 1 and len(genes) >= 2:
+        pool.close()
+        pool.join()
+    status += [(genes[gi], "failed", n, reason) for gi, (_, n, reason) in sorted(failures.items())]
 
     n_ties = 0
     with open(args.out, "w") as out:
@@ -579,11 +644,20 @@ def main():
                     names[i_top], float(pval[i_top]), k, stat, acat([p_fb, p_mbat]), p_mbat,
                     fb_stat, p_fb]
             out.write("\t".join(v if isinstance(v, str) else fmt(v) for v in vals) + "\n")
-    failed = int(np.sum(sizes > 0)) - len(results)
+    status_path = re.sub(r"\.gene\.assoc\.mbat$", "", args.out) + ".gene_status.tsv"
+    pd.DataFrame(status, columns=["Gene", "Status", "No.SNPs", "Reason"]).to_csv(
+        status_path, sep="\t", index=False)
+    failed = len(failures)
+    n_scorable = len(results) + failed
     log(f"Wrote {len(results)} gene results to {args.out} ({failed} failed, "
+        f"{len(status) - failed} skipped, listed in {status_path}; "
         f"{n_ties} with a tied top SNP, first in panel order kept) [{time.time() - t0:.0f} s]")
     if not results:
         raise SystemExit(f"ERROR: no gene of {args.annot} could be scored")
+    if failed > args.max_failed_fraction * n_scorable:
+        raise SystemExit(f"ERROR: {failed} of {n_scorable} genes ({100 * failed / n_scorable:.2f}%) failed "
+                         f"with an error, more than the allowed {100 * args.max_failed_fraction:g}% "
+                         f"(mbat_max_failed_fraction); reasons in {status_path}")
 
 
 if __name__ == "__main__":

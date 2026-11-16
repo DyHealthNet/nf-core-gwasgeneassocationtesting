@@ -391,6 +391,24 @@
                     "fa_icon": "fas fa-percent",
                     "hidden": true
                 },
+                "mbat_ambiguous_maf": {
+                    "type": "number",
+                    "default": 0.4,
+                    "minimum": 0,
+                    "maximum": 0.5,
+                    "description": "mBAT-combo / fastBAT / mBAT: palindromic (A/T, C/G) SNPs whose GWAS or panel minor allele frequency is above this are dropped, since their strand (the sign of z) cannot be resolved. 0.5 keeps all, 0 drops all palindromic SNPs (as LDSC munge_sumstats).",
+                    "fa_icon": "fas fa-exchange-alt",
+                    "hidden": true
+                },
+                "mbat_max_failed_fraction": {
+                    "type": "number",
+                    "default": 0.01,
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "MBAT_COMBO lists genes that fail with an error in <id>.gene_status.tsv; the task stops when more than this share of the scorable genes fails.",
+                    "fa_icon": "fas fa-exclamation-triangle",
+                    "hidden": true
+                },
                 "ma_effect_allele_col": {
                     "type": "integer",
                     "minimum": 1,
