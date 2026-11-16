@@ -2,12 +2,14 @@
 import argparse
 import os
 import sys
+import numpy as np
 import pandas as pd
 from concurrent.futures import ProcessPoolExecutor, as_completed
 import logging
 
 from snp_matching import (ALT_ALIASES, CHR_ALIASES, POS_ALIASES, PVAL_ALIASES, REF_ALIASES,
-                          clean_chr, find_column, load_reference, match_to_reference)
+                          RowFilter, clean_chr, find_column, load_reference, match_to_reference,
+                          parse_numbers, position_invalid, pvalue_invalid)
 
 # Define missing values
 MISSING_VALUES = {'', '.', 'NA', 'N/A', 'nan', 'NaN', 'NULL', 'null', 'None'}
@@ -47,13 +49,15 @@ def match_gwas_to_reference(gwas, bim, phenocode):
 def process_and_normalize(file_path,
                           phenocode,
                           chr_idx, pos_idx, ref_idx, alt_idx,
-                          pval_idx, pval_neglog10, sep, bim_path=None):
+                          pval_idx, pval_neglog10, sep, bim_path=None, max_invalid=0.01):
     """
     Normalize a single GWAS summary statistics file.
     Always writes into the current working directory (CWD).
     Outputs only SNPID and P-value. With a reference .bim, SNPID is the
     reference panel's own id for the variant (see match_to_reference);
-    without one it is CHR:POS:REF:ALT built from the given columns
+    without one it is CHR:POS:REF:ALT built from the given columns.
+    Columns are found by header name; the *_idx (0-based, None = unset) are the
+    fallback for headers that are not recognised
     """
     logger.info(f"Processing {phenocode}: {file_path}")
     norm_filepath = os.path.join(os.getcwd(), str(phenocode) + ".tsv")
@@ -64,40 +68,59 @@ def process_and_normalize(file_path,
     header = pd.read_csv(file_path, sep=sep, nrows=0).columns
     headers = [h.strip().lower() for h in header]
 
-    # Auto-detect column indices from headers if available
-    def detect(aliases, idx, what):
-        found = find_column(headers, aliases)
-        if found is None:
-            return idx
-        logger.info(f"Auto-detected {what} column '{headers[found]}' at index {found}")
-        return found
+    def detect(aliases, idx, what, param):
+        found = find_column(headers, aliases, what, idx)
+        if found is not None:
+            logger.info(f"Auto-detected {what} column '{header[found]}' at index {found}")
+            return found
+        if idx is None:
+            raise SystemExit(f"ERROR: {file_path}: no {what} column found in the header "
+                             f"{list(header)}; set --{param} (1-based column number).")
+        if not 0 <= idx < len(header):
+            raise SystemExit(f"ERROR: --{param} {idx + 1} is outside the {len(header)} columns of {file_path}.")
+        logger.info(f"Using {what} column '{header[idx]}' at index {idx} from --{param}")
+        return idx
 
-    chr_idx = detect(CHR_ALIASES, chr_idx, "chromosome")
-    pos_idx = detect(POS_ALIASES, pos_idx, "position")
-    ref_idx = detect(REF_ALIASES, ref_idx, "reference allele")
-    alt_idx = detect(ALT_ALIASES, alt_idx, "alternate allele")
-    pval_idx = detect(PVAL_ALIASES, pval_idx, "p-value")
+    chr_idx = detect(CHR_ALIASES, chr_idx, "chromosome", "chr_col")
+    pos_idx = detect(POS_ALIASES, pos_idx, "position", "pos_col")
+    ref_idx = detect(REF_ALIASES, ref_idx, "reference allele", "ref_col")
+    alt_idx = detect(ALT_ALIASES, alt_idx, "alternate allele", "alt_col")
+    pval_idx = detect(PVAL_ALIASES, pval_idx, "p-value", "norm_pval_col")
 
     logger.info(f"Using column indices: CHR={chr_idx}, POS={pos_idx}, REF={ref_idx}, ALT={alt_idx}, PVAL={pval_idx}")
-
     idx = [chr_idx, pos_idx, ref_idx, alt_idx, pval_idx]
+    if len(set(idx)) < len(idx):
+        raise SystemExit(f"ERROR: {file_path}: one column is used for two fields "
+                         f"(CHR, POS, REF, ALT, P = {[header[i] for i in idx]}); set the column options.")
+
     gwas = pd.read_csv(file_path, sep=sep, usecols=idx, dtype=str, keep_default_na=False)
     col = header
+    pos, pos_missing, pos_nonnum = parse_numbers(gwas[col[pos_idx]], MISSING_VALUES)
+    p, p_missing, p_nonnum = parse_numbers(gwas[col[pval_idx]], MISSING_VALUES)
     df = pd.DataFrame({
         "chr": clean_chr(gwas[col[chr_idx]]),
-        "pos": pd.to_numeric(gwas[col[pos_idx]], errors="coerce"),
+        "pos": pos,
         "a2":  gwas[col[ref_idx]].str.strip().str.upper(),
         "a1":  gwas[col[alt_idx]].str.strip().str.upper(),
-        "p":   pd.to_numeric(gwas[col[pval_idx]].where(~gwas[col[pval_idx]].isin(MISSING_VALUES)),
-                             errors="coerce"),
+        "p":   p,
     })
+    chr_missing = gwas[col[chr_idx]].str.strip().isin(MISSING_VALUES)
     del gwas
     total = len(df)
-    invalid = df["pos"].isna() | df["p"].isna() | df["a1"].isin(MISSING_VALUES) | df["a2"].isin(MISSING_VALUES)
-    if invalid.any():
-        logger.warning(f"{phenocode}: skipping {int(invalid.sum())} variants with a missing or "
-                       f"non-numeric position, allele or p-value")
-        df = df[~invalid]
+    if pval_neglog10:
+        p_bad = ~np.isfinite(df["p"]) | (df["p"] < 0)
+    else:
+        p_bad = pvalue_invalid(df["p"])
+    rows = RowFilter(phenocode)
+    df = rows.apply(df,
+                    missing={"chromosome": chr_missing, "position": pos_missing,
+                             "allele": df["a1"].isin(MISSING_VALUES) | df["a2"].isin(MISSING_VALUES),
+                             "p-value": p_missing},
+                    invalid={"position not numeric": pos_nonnum,
+                             "position not a positive whole number": position_invalid(df["pos"]),
+                             "p-value not numeric": p_nonnum,
+                             "p-value not finite or outside [0, 1]": p_bad})
+    rows.report(max_invalid)
     df["pos"] = df["pos"].astype("int64")
     if pval_neglog10:
         # Convert -log10(p) to p-value
@@ -112,6 +135,9 @@ def process_and_normalize(file_path,
         logger.warning(f"{phenocode}: no reference .bim given; ids are CHR:POS:REF:ALT from the "
                        f"input columns and only match the reference where that order agrees")
         out = df[["snpid", "p"]]
+    if out.empty:
+        raise SystemExit(f"ERROR: {phenocode}: no variant of {file_path} matched the reference "
+                         f"{bim_path}; check the genome build and the detected columns above.")
 
     out.to_csv(norm_filepath, sep="\t", index=False, header=["SNP", "P"])
     logger.info(f"{phenocode}: Completed - read {total} variants, wrote {len(out)}")
@@ -122,12 +148,13 @@ def main():
     parser = argparse.ArgumentParser(description="Normalize a single GWAS summary statistics file")
     parser.add_argument("--input-files", required=True, help="TSV with two columns: <gwas_file> <phenocode>")
     parser.add_argument("--max-workers", type=int, default=4, help="Maximum number of parallel workers")
-    parser.add_argument("--chr-col", type=int, required=True, help="Column index for chromosome (1-based)")
-    parser.add_argument("--pos-col", type=int, required=True, help="Column index for position (1-based)")
-    parser.add_argument("--ref-col", type=int, required=True, help="Column index for reference allele (1-based)")
-    parser.add_argument("--alt-col", type=int, required=True, help="Column index for alternate allele (1-based)")
-    parser.add_argument("--pval-col", type=int, required=True, help="Column index for p-value (1-based)")
+    for field, what in [("chr", "chromosome"), ("pos", "position"), ("ref", "reference allele"),
+                        ("alt", "alternate allele"), ("pval", "p-value")]:
+        parser.add_argument(f"--{field}-col", type=int, default=None,
+                            help=f"1-based {what} column, used only when its header is not recognised")
     parser.add_argument("--sep", type=str, required=True)
+    parser.add_argument("--max-invalid-fraction", type=float, default=0.01,
+                        help="Stop when more than this share of rows has invalid values [0.01]")
     parser.add_argument("--pval-neglog10", action="store_true")
     parser.add_argument("--bim", default=None,
                         help="Reference PLINK .bim; SNP ids are replaced by its ids for the same "
@@ -167,14 +194,12 @@ def main():
                 process_and_normalize, 
                 row['file_path'], 
                 row['phenocode'], 
-                args.chr_col - 1,  # Convert to 0-based
-                args.pos_col - 1,  # Convert to 0-based
-                args.ref_col - 1,  # Convert to 0-based
-                args.alt_col - 1,  # Convert to 0-based
-                args.pval_col - 1,  # Convert to 0-based
-                args.pval_neglog10, 
+                *[c - 1 if c is not None else None   # 0-based
+                  for c in (args.chr_col, args.pos_col, args.ref_col, args.alt_col, args.pval_col)],
+                args.pval_neglog10,
                 sep,
-                args.bim
+                args.bim,
+                args.max_invalid_fraction
             )
             futures.append(future)
         

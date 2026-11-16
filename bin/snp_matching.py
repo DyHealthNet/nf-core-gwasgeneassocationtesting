@@ -13,6 +13,7 @@ Used by normalize_GWAS.py, prepare_ma.py and eQTL-mapping.py
 """
 import logging
 
+import numpy as np
 import pandas as pd
 
 logger = logging.getLogger(__name__)
@@ -29,12 +30,79 @@ ALT_ALIASES = ["a1", "alt", "alternate", "allele1", "effect_allele", "ea"]
 PVAL_ALIASES = ["pval", "p", "p-value", "pvalue", "p_value", "p.val", "p.value"]
 
 
-def find_column(headers, aliases):
-    """Index of the first alias found in ``headers`` (lower-cased names), else None"""
-    for alias in aliases:
-        if alias in headers:
-            return headers.index(alias)
-    return None
+def find_column(headers, aliases, what=None, fallback=None):
+    """Index of the column whose (lower-cased) header is one of ``aliases``, else None.
+
+    Several such columns are ambiguous: then ``fallback`` (0-based index from the
+    user) must name one of them, otherwise the run stops, because a wrong guess
+    would silently score the wrong column"""
+    hits = [i for i, h in enumerate(headers) if h in aliases]
+    if len(hits) <= 1:
+        return hits[0] if hits else None
+    if fallback in hits:
+        return fallback
+    raise SystemExit(f"ERROR: several columns could be the {what or 'same field'}: "
+                     f"{[headers[i] for i in hits]}. Set its column index to pick one.")
+
+
+class RowFilter:
+    """Drops bad GWAS rows and counts them per reason.
+
+    Missing values (empty, NA, ...) are only reported. Present but impossible values
+    (non-numeric, p outside [0, 1], SE <= 0, infinite effects, ...) count as invalid:
+    a few occur in real files, many mean a broken file or a wrong column, so report()
+    stops when more than ``max_fraction`` of all rows are invalid"""
+
+    def __init__(self, label):
+        self.label = label
+        self.total = 0
+        self.missing = {}
+        self.invalid = {}
+
+    def apply(self, df, missing, invalid):
+        """missing / invalid: {reason: boolean mask over df}; each row counts once,
+        missing reasons first. Returns the remaining rows"""
+        self.total += len(df)
+        bad = pd.Series(False, index=df.index)
+        for store, masks in ((self.missing, missing), (self.invalid, invalid)):
+            for reason, mask in masks.items():
+                new = pd.Series(mask, index=df.index).astype(bool) & ~bad
+                store[reason] = store.get(reason, 0) + int(new.sum())
+                bad |= new
+        return df[~bad]
+
+    def report(self, max_fraction):
+        for kind, store in (("missing", self.missing), ("invalid", self.invalid)):
+            for reason, n in store.items():
+                if n:
+                    logger.warning(f"{self.label}: dropped {n} rows, {kind}: {reason}")
+        n_invalid = sum(self.invalid.values())
+        if self.total and n_invalid > max_fraction * self.total:
+            raise SystemExit(
+                f"ERROR: {self.label}: {n_invalid} of {self.total} rows "
+                f"({100 * n_invalid / self.total:.2f}%) have invalid values (see the warnings "
+                f"above), more than the allowed {100 * max_fraction:g}% "
+                f"(gwas_max_invalid_fraction). The file is probably broken or a column was "
+                f"misread; check the detected columns.")
+
+
+def parse_numbers(raw, missing_values):
+    """Strings -> (numbers, missing mask, non-numeric mask)"""
+    s = raw.astype(str).str.strip()
+    missing = raw.isna() | s.isin(missing_values)
+    num = pd.to_numeric(s.where(~missing), errors="coerce")
+    return num, missing, num.isna() & ~missing
+
+
+def position_invalid(pos):
+    """Not a finite positive whole number"""
+    finite = np.isfinite(pos)
+    return ~finite | (pos <= 0) | (np.floor(pos.where(finite, 0)) != pos.where(finite, 0))
+
+
+def pvalue_invalid(p):
+    """Not finite or outside [0, 1]; p = 0 (underflow) is allowed"""
+    return ~np.isfinite(p) | (p < 0) | (p > 1)
 
 
 def allele_key(a, b):
@@ -57,6 +125,16 @@ def load_reference(bim_path):
     bim["chr"] = clean_chr(bim["chr"])
     bim["lo"], bim["hi"] = allele_key(bim["b1"].str.upper(), bim["b2"].str.upper())
     bim = bim.drop(columns=["b1", "b2"])
+    # One id, one variant: a GWAS SNP matched to the second of two variants with the same
+    # id would get the genotypes of the first in every tool that reads the panel by id
+    dup_id = bim["ref_id"].duplicated(keep=False)
+    if dup_id.any():
+        conflicting = bim[dup_id].drop_duplicates(["ref_id"] + KEYS)["ref_id"]
+        conflicting = conflicting[conflicting.duplicated()].unique()
+        if len(conflicting):
+            raise SystemExit(f"ERROR: {bim_path}: {len(conflicting)} SNP ids name different variants "
+                             f"(e.g. {', '.join(map(str, conflicting[:5]))}). Give every variant its "
+                             f"own id, e.g. with plink --set-all-var-ids.")
     dups = bim.duplicated(KEYS)
     if dups.any():
         logger.warning(f"Reference: dropping {int(dups.sum())} duplicated chr/pos/allele entries")

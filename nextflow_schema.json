@@ -130,34 +130,48 @@
                 },
                 "chr_col": {
                     "type": "integer",
-                    "description": "0-based column index for chromosome in the GWAS file.",
-                    "fa_icon": "fas fa-list-ol"
+                    "description": "1-based chromosome column in the GWAS files; only a fallback when the header is not recognised (header names are detected first), applied to every GWAS of the run. Unset and not detected = the run stops with a clear message.",
+                    "fa_icon": "fas fa-list-ol",
+                    "minimum": 1
                 },
                 "pos_col": {
                     "type": "integer",
-                    "description": "0-based column index for base-pair position in the GWAS file.",
-                    "fa_icon": "fas fa-list-ol"
+                    "description": "1-based base-pair position column in the GWAS files; only a fallback when the header is not recognised (header names are detected first), applied to every GWAS of the run. Unset and not detected = the run stops with a clear message.",
+                    "fa_icon": "fas fa-list-ol",
+                    "minimum": 1
                 },
                 "ref_col": {
                     "type": "integer",
-                    "description": "0-based column index for reference allele in the GWAS file.",
-                    "fa_icon": "fas fa-list-ol"
+                    "description": "1-based reference (other) allele column in the GWAS files; only a fallback when the header is not recognised (header names are detected first), applied to every GWAS of the run. Unset and not detected = the run stops with a clear message.",
+                    "fa_icon": "fas fa-list-ol",
+                    "minimum": 1
                 },
                 "alt_col": {
                     "type": "integer",
-                    "description": "0-based column index for alternative allele in the GWAS file.",
-                    "fa_icon": "fas fa-list-ol"
+                    "description": "1-based alternative (effect) allele column in the GWAS files; only a fallback when the header is not recognised (header names are detected first), applied to every GWAS of the run. Unset and not detected = the run stops with a clear message.",
+                    "fa_icon": "fas fa-list-ol",
+                    "minimum": 1
                 },
                 "norm_pval_col": {
                     "type": "integer",
-                    "description": "0-based column index for p-value in the GWAS file.",
-                    "fa_icon": "fas fa-list-ol"
+                    "description": "1-based p-value column in the GWAS files; only a fallback when the header is not recognised (header names are detected first), applied to every GWAS of the run. Unset and not detected = the run stops with a clear message.",
+                    "fa_icon": "fas fa-list-ol",
+                    "minimum": 1
                 },
                 "sep": {
                     "type": "string",
                     "default": "\\t",
                     "description": "Field separator used in the GWAS file.",
                     "fa_icon": "fas fa-columns",
+                    "hidden": true
+                },
+                "gwas_max_invalid_fraction": {
+                    "type": "number",
+                    "default": 0.01,
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "NORMALIZE and PREPARE_MA drop GWAS rows with impossible values (p outside [0, 1], non-numeric or non-integer positions, infinite effects, SE <= 0, ...) and log the count per reason; the run stops when more than this share of a file's rows is invalid. Missing values (NA) are dropped but do not count.",
+                    "fa_icon": "fas fa-filter",
                     "hidden": true
                 },
                 "gene_id_col": {

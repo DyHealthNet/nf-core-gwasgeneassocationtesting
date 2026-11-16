@@ -14,16 +14,19 @@ process NORMALIZE {
     path "versions.yml",                            emit: versions
 
     script:
+    // Column numbers only as fallback for unrecognised headers; unset ones are left out
+    def col_args = [ 'chr-col': params.chr_col, 'pos-col': params.pos_col, 'ref-col': params.ref_col,
+                     'alt-col': params.alt_col, 'pval-col': params.norm_pval_col ]
+        .findAll { _k, v -> v != null }
+        .collect { k, v -> "--${k} ${v}" }
+        .join(' ')
     """
     printf "${meta.phenocode}\\t${gwas_file}\\n" > input.tsv
     normalize_GWAS.py \\
         --input-files input.tsv \\
         --max-workers ${params.normalize_max_workers} \\
-        --chr-col ${params.chr_col} \\
-        --pos-col ${params.pos_col} \\
-        --ref-col ${params.ref_col} \\
-        --alt-col ${params.alt_col} \\
-        --pval-col ${params.norm_pval_col} \\
+        ${col_args} \\
+        --max-invalid-fraction ${params.gwas_max_invalid_fraction} \\
         --sep \$'${params.sep}' \\
         --bim ${bim}
 
