@@ -16,6 +16,7 @@ Example:
 import argparse
 from glob import glob
 import subprocess
+import sys
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -415,10 +416,12 @@ if __name__ == '__main__':
         for f in args.input_files:
             # Check if it's a glob pattern (wildcard)
             if '*' in str(f) or '?' in str(f):
-                input_files.extend([Path(p) for p in glob.glob(str(f))])
+                input_files.extend([Path(p) for p in glob(str(f))])
             else:
                 input_files.append(f)
 
-    generate_mapping_data(input_files, args.input_dir, args.output_dir, args.force, args.manifest)
+    status = generate_mapping_data(input_files, args.input_dir, args.output_dir, args.force, args.manifest)
+    if status != 0:
+        sys.exit(status)
     if args.run_multiqc:
         run_multiqc_report(args.output_dir, args.config)

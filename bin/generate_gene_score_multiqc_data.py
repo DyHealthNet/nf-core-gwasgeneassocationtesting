@@ -15,6 +15,7 @@ Example:
 
 import argparse
 import subprocess
+import sys
 from pathlib import Path
 from typing import Dict, List, Optional, Union
 import re
@@ -842,7 +843,10 @@ def generate_gene_score_data(input_files: List[Path] = None, input_dir: Path = N
     
 def run_multiqc_report(output_dir: Path, config: Optional[Path] = None) -> int:
     print("\nRunning MultiQC...")
-    subprocess.run(['multiqc', str(output_dir), '--force', '-o', str(output_dir / 'report'), '-n', 'gene_scores_multiqc_report.html', f'-c {str(config).strip()}' if config is not None else ''])
+    cmd = ['multiqc', str(output_dir), '--force', '-o', str(output_dir / 'report'), '-n', 'gene_scores_multiqc_report.html']
+    if config is not None:
+        cmd.extend(['-c', str(config)])
+    subprocess.run(cmd, check=True)
     print("MultiQC report generated.")
     
     return 0
@@ -889,7 +893,7 @@ if __name__ == "__main__":
             else:
                 input_files.append(f)
     
-    generate_gene_score_data(
+    status = generate_gene_score_data(
         input_files=input_files,
         input_dir=args.input_dir,
         output_dir=args.output_dir,
@@ -897,6 +901,8 @@ if __name__ == "__main__":
         manifest=args.manifest,
         report_type=args.report_type,
     )
-    
+    if status != 0:
+        sys.exit(status)
+
     if args.run_multiqc:
         run_multiqc_report(args.output_dir, args.config)
