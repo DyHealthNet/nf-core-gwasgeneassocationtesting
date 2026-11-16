@@ -11,14 +11,16 @@ process PASCALX {
     path refpanel
     path annotation
     path pascalx_runtime
+    path bim       // SNP chromosomes, to count trans SNPs in mapping mode
 
     output:
     tuple val(meta), path("${meta.id}.genes.out"), emit: genes_out
+    tuple val(meta), path("${meta.id}.trans_snps.tsv"), emit: trans_snps, optional: true
     path "versions.yml",                           emit: versions
 
     script:
     def mode_arg = params.pascalx_mode == 'mapping' ?
-        "--mapping-annot ${mapping_annot}" :
+        "--mapping-annot ${mapping_annot} --bim ${bim}" :
         "--window ${meta.window ?: 0}"
     // GPU request is set in conf/modules.config
     def gpu_arg = params.pascalx_gpu ? "--gpu" : ""

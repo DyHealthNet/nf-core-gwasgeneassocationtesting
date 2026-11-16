@@ -52,8 +52,9 @@ workflow GWASGENEASSOCIATIONTESTING {
 
     // =========================================================================
     // 1. PARSE SAMPLESHEET
-    //    MD5 ids deduplicate shared steps; rows with several GWAS files are
-    //    scored per GWAS and combined by GENE_META
+    //    Ids are hashes of all settings of a step (sigId), so equal ids = shared
+    //    step; rows with several GWAS files are scored per GWAS and combined by
+    //    GENE_META
     // =========================================================================
 
     ch_parsed_rows = ch_samplesheet.map { row ->
@@ -77,18 +78,32 @@ workflow GWASGENEASSOCIATIONTESTING {
         def gwas_files  = gwas_paths.collect { path -> file(path, checkIfExists: true) }
         def gwas_keys   = gwas_files.collect { f -> gwasKey(f) }
         def is_meta     = gwas_files.size() > 1
+        // The same study twice would count its evidence twice in GENE_META
+        def repeated = gwas_files.collect { f -> canonicalPath(f) }.countBy { f -> f }.findAll { _f, k -> k > 1 }
+        if (repeated) {
+            error "FATAL: Row '${pheno}' lists the GWAS file(s) ${repeated.keySet().collect { f -> f.tokenize('/')[-1] }} " +
+                  "more than once; a meta-analysis needs each study once."
+        }
+        // [ id, signature ] of every id of the row, checked across rows by checkSamplesheet()
+        def sigs = gwas_files.withIndex().collect { f, i -> [ gwas_keys[i], canonicalPath(f) ] }
         def num_samples = is_meta ? ns.collect { n -> n as long }.sum().toString() : ns[0]
         // GWAS name for the report
         def gwas_name = row.gwas_label?.toString()?.trim() ?:
             gwas_files.collect { f -> gwasBaseName(f) }.join('+')
 
         // --- Positional ---
-        def pos_window_up   = row.pos_window_up?.toString()?.trim()
-        def pos_window_down = row.pos_window_down?.toString()?.trim()
-        def has_pos = pos_window_up && pos_window_down && pos_window_up != "" && pos_window_down != ""
+        def pos_window_up   = row.pos_window_up?.toString()?.trim() ?: ''
+        def pos_window_down = row.pos_window_down?.toString()?.trim() ?: ''
+        if ((pos_window_up as boolean) != (pos_window_down as boolean)) {
+            error "FATAL: Row '${pheno}' sets only one of 'pos_window_up' / 'pos_window_down'; " +
+                  "positional mapping needs both (0 for no extension)."
+        }
+        def has_pos = pos_window_up && pos_window_down
         def pos_id  = "SKIP_POS"
         if (has_pos) {
-            pos_id = "pos_${"${pos_window_up}_${pos_window_down}".md5().substring(0, 6)}"
+            def pos_sig = sigOf(up: pos_window_up, down: pos_window_down)
+            pos_id = sigId('pos', pos_sig)
+            sigs << [ pos_id, pos_sig ]
         }
 
         // --- eQTL ---
@@ -102,8 +117,11 @@ workflow GWASGENEASSOCIATIONTESTING {
             eqtl_base = eqtl_file.simpleName
             pval = row.eqtl_pval_thresh?.toString()?.trim() ?: ""
             tss  = row.eqtl_tss_thresh?.toString()?.trim()  ?: ""
-            def eqtl_sig = [eqtl_file.simpleName, pval, tss].findAll { v -> v }.join('_')
-            eqtl_id = "eqtl_${eqtl_sig.md5().substring(0, 6)}"
+            def eqtl_sig = sigOf(file: canonicalPath(eqtl_file), pval: pval, tss: tss)
+            eqtl_id = sigId('eqtl', eqtl_sig)
+            sigs << [ eqtl_id, eqtl_sig ]
+        } else {
+            warnOrphans(row, pheno, ['eqtl_pval_thresh', 'eqtl_tss_thresh'], "'eqtl_tissue_file'")
         }
 
         // --- Hi-C ---
@@ -122,9 +140,15 @@ workflow GWASGENEASSOCIATIONTESTING {
             h_res   = row.hic_resolution?.toString()?.trim()               ?: ""
             h_anchor = row.hic_anchor?.toString()?.trim()?.toLowerCase()    ?:
                        params.hic_anchor?.toString()?.trim()?.toLowerCase() ?: ""
+            def hic_sig = sigOf(file: canonicalPath(hic_file), dist: h_dist, score: h_score, up: h_up,
+                                down: h_down, res: h_res, anchor: h_anchor ?: 'promoter')
+            hic_id = sigId('hic', hic_sig)
+            sigs << [ hic_id, hic_sig ]
+            // Only non-default anchors go into the meta (manifest column, labels)
             if (h_anchor == "promoter") h_anchor = ""
-            def hic_sig = [hic_file.baseName, h_dist, h_score, h_up, h_down, h_res, h_anchor].findAll { v -> v }.join('_')
-            hic_id = "hic_${hic_sig.md5().substring(0, 6)}"
+        } else {
+            warnOrphans(row, pheno, ['hic_max_interaction_distance', 'min_hic_score', 'hic_promoter_upstream',
+                    'hic_promoter_downstream', 'hic_resolution', 'hic_anchor'], "'hic_path'")
         }
 
         // --- TOM (nMAGMA co-expression network, needs eQTL on the same row) ---
@@ -150,19 +174,33 @@ workflow GWASGENEASSOCIATIONTESTING {
             tom_file   = file(tom_given ? tom_pairs_path : tom_expr_path, checkIfExists: true)
             tom_base   = tom_file.simpleName
             // Threshold and beta only apply to CALCULATE_TOM
+            if (tom_given) {
+                warnOrphans(row, pheno, ['tom_threshold', 'tom_beta'], "'tom_expression_file' (a given pairs file is used as is)")
+            }
             tom_thresh = tom_given ? "" : (row.tom_threshold?.toString()?.trim() ?: params.tom_threshold.toString())
             tom_beta   = tom_given ? "" : (row.tom_beta?.toString()?.trim() ?: "")
             // TOM is deduplicated apart from the TOM x eQTL propagation
-            def tom_sig = [tom_given ? 'pairs' : '', tom_base, tom_thresh, tom_beta].findAll { v -> v }.join('_')
-            tom_id      = "tom_${tom_sig.md5().substring(0, 6)}"
-            tommap_id   = "tommap_${"${tom_id}_${eqtl_id}".md5().substring(0, 6)}"
+            def tom_sig = sigOf(mode: tom_given ? 'pairs' : 'expression', file: canonicalPath(tom_file),
+                                threshold: tom_thresh, beta: tom_beta)
+            tom_id      = sigId('tom', tom_sig)
+            def tommap_sig = sigOf(tom: tom_id, eqtl: eqtl_id)
+            tommap_id   = sigId('tommap', tommap_sig)
+            sigs << [ tom_id, tom_sig ] << [ tommap_id, tommap_sig ]
+        } else {
+            warnOrphans(row, pheno, ['tom_threshold', 'tom_beta'], "'tom_expression_file' or 'tom_pairs_file'")
         }
 
-        // TOM id only when active, so existing mapping ids and -resume stay stable
-        def mapping_sig = "${pos_id}_${eqtl_id}_${hic_id}" + (tommap_id != "SKIP_TOM" ? "_${tommap_id}" : "")
-        def mapping_id  = "merge_${mapping_sig.md5().substring(0, 6)}"
-        def magma_sig   = "${pheno}_${ns.join('+')}_${mapping_id}"
-        def magma_id    = "magma_${magma_sig.md5().substring(0, 6)}"
+        if (!has_pos && eqtl_id == "SKIP_EQTL" && hic_id == "SKIP_HIC") {
+            error "FATAL: Row '${pheno}' has no SNP-to-gene mapping. Set pos_window_up and pos_window_down, " +
+                  "eqtl_tissue_file and/or hic_path."
+        }
+
+        def mapping_sig = sigOf(pos: pos_id, eqtl: eqtl_id, hic: hic_id, tom: tommap_id)
+        def mapping_id  = sigId('merge', mapping_sig)
+        def magma_sig   = sigOf(trait: pheno, gwas: gwas_files.collect { f -> canonicalPath(f) }.join(';'),
+                                n: ns.join(';'), mapping: mapping_id)
+        def magma_id    = sigId('magma', magma_sig)
+        sigs << [ mapping_id, mapping_sig ] << [ magma_id, magma_sig ]
 
         return [
             pheno:          pheno,
@@ -189,6 +227,7 @@ workflow GWASGENEASSOCIATIONTESTING {
                             (h_anchor ? [ hic_anchor: h_anchor ] : [:]),
             gwas_files: gwas_files,
             gwas_name: gwas_name,
+            sigs:      sigs,
             eqtl_file: eqtl_file,
             hic_file:  hic_file,
             tom_file:  tom_file
@@ -196,7 +235,11 @@ workflow GWASGENEASSOCIATIONTESTING {
     }
 
     // Every process reads ch_raw_input, so checkSamplesheet stops before any task starts
-    ch_raw_input = ch_parsed_rows.toList().flatMap { rows -> checkSamplesheet(rows); linkMetaParts(rows) }
+    ch_raw_input = ch_parsed_rows.toList().flatMap { rows ->
+        def linked = linkMetaParts(rows)
+        checkSamplesheet(linked)
+        linked
+    }
 
     // One normalisation per GWAS file
     ch_normalize_params          = ch_raw_input
@@ -361,6 +404,10 @@ workflow GWASGENEASSOCIATIONTESTING {
               "'mapping' (score the pipeline's merged .annot); got '${params.pascalx_mode}'."
     }
 
+    // One PLINK panel for MAGMA, PascalX and mBAT, checked once
+    def needs_bfile = params.run_magma || run_mbat_task || (params.run_pascalx && !params.pascalx_refpanel_dir)
+    def bfile_trio  = needs_bfile ? bfileTrio(params.bfile_dir) : []
+
     ch_scoring_input = ch_magma_params
         .map { m -> [ m.gwas_key, m ] }
         .combine( NORMALIZE.out.norm_output.map { m, f -> [ m.phenocode, f ] }, by: 0 )
@@ -371,8 +418,7 @@ workflow GWASGENEASSOCIATIONTESTING {
     ch_gene_scores = channel.empty()
 
     if (params.run_magma) {
-        ch_bfiles = channel.fromPath("${params.bfile_dir}/*.{bed,bim,fam}").collect()
-        MAGMA(ch_scoring_input, ch_bfiles)
+        MAGMA(ch_scoring_input, bfile_trio)
         ch_versions   = ch_versions.mix(MAGMA.out.versions.first())
         ch_gene_scores = ch_gene_scores.mix(MAGMA.out.genes_out)
     }
@@ -411,8 +457,7 @@ workflow GWASGENEASSOCIATIONTESTING {
             ch_pascalx_panel = channel.fromPath(params.pascalx_refpanel_dir, type: 'dir', checkIfExists: true).first()
         }
         else {
-            ch_pascalx_bfiles = channel.fromPath("${params.bfile_dir}/*.{bed,bim,fam}").collect()
-            BUILD_PASCALX_REFPANEL(ch_pascalx_bfiles, ch_pascalx_runtime)
+            BUILD_PASCALX_REFPANEL(bfile_trio, ch_pascalx_runtime)
             ch_versions      = ch_versions.mix(BUILD_PASCALX_REFPANEL.out.versions)
             ch_pascalx_panel = BUILD_PASCALX_REFPANEL.out.refpanel.first()
         }
@@ -434,7 +479,9 @@ workflow GWASGENEASSOCIATIONTESTING {
                 }
         }
 
-        PASCALX(ch_pascalx_input, ch_pascalx_panel, ch_gene_annotation, ch_pascalx_runtime)
+        // SNP chromosomes for the trans-SNP count; the panel's .bim when there is one
+        def pascalx_bim = bfile_trio ? bfile_trio.find { f -> f.name.endsWith('.bim') } : bim_file
+        PASCALX(ch_pascalx_input, ch_pascalx_panel, ch_gene_annotation, ch_pascalx_runtime, pascalx_bim)
         ch_versions    = ch_versions.mix(PASCALX.out.versions.first())
         ch_gene_scores = ch_gene_scores.mix(PASCALX.out.genes_out)
     }
@@ -443,8 +490,8 @@ workflow GWASGENEASSOCIATIONTESTING {
     // gives all three p-values; MBAT_TO_GENESOUT writes each reported one as .genes.out
     // The MBAT_COMBO id stays mbat_<hash> whichever is reported, so -resume reuses it
     if (run_mbat_task) {
-        ch_mbat_bfiles = channel.fromPath("${params.bfile_dir}/*.{bed,bim,fam}").collect()
-        ch_mbat_bim    = channel.fromPath("${params.bfile_dir}/*.bim").first()
+        def ch_mbat_bfiles = bfile_trio
+        def ch_mbat_bim    = bfile_trio.find { f -> f.name.endsWith('.bim') }
 
         ch_ma_input = ch_magma_params
             .map { m -> [ m.gwas_key, [ id: maId(m), num_samples: m.num_samples ] ] }
@@ -487,6 +534,11 @@ workflow GWASGENEASSOCIATIONTESTING {
         .map { _h, req, i, tool, f -> [ groupKey("${tool}_${req.hash}".toString(), req.parts.size()), req, tool, i, f ] }
         .groupTuple()
         .map { _key, reqs, tools, idxs, files ->
+            // Exactly one result per part, else the meta-analysis would mix studies
+            if (idxs.sort(false) != (0..<reqs[0].parts.size()).toList()) {
+                error "FATAL: meta-analysis ${tools[0]}_${reqs[0].hash} got parts ${idxs.sort(false)}, " +
+                      "expected each of 0..${reqs[0].parts.size() - 1} once."
+            }
             def ordered = [ idxs, files ].transpose().sort { a -> a[0] }.collect { a -> a[1] }
             [ reqs[0].meta + [ id: "${tools[0]}_${reqs[0].hash}".toString() ], ordered ]
         }
@@ -674,26 +726,83 @@ def gwasBaseName(f) {
     return f.name.replaceAll(/(\.(txt|tsv|csv|tbl))?(\.gz)?$/, '')
 }
 
-// Stable key of a GWAS file: name plus hash of its path
+// Absolute path of a file, the identity of an input file in every id
+def canonicalPath(f) {
+    return f.toUriString()
+}
+
+// Signature of a step: every setting by name, empty ones explicit, so that no two
+// different settings give the same string (docs/usage.md#analysis-ids)
+def sigOf(Map fields) {
+    return fields.collect { k, v ->
+        def val = v == null ? '' : v.toString().trim()
+        "${k}=${val == '' ? '<none>' : val}"
+    }.join('|').toString()
+}
+
+// "<prefix>_<first 12 hex digits of md5(signature)>"; checkSamplesheet() stops on a collision
+def sigId(prefix, sig) {
+    return "${prefix}_${sig.toString().md5().substring(0, 12)}".toString()
+}
+
+// Stable key of a GWAS file: name plus hash of its full path
 def gwasKey(f) {
-    return "${safeName(gwasBaseName(f))}_${f.toString().md5().substring(0, 6)}".toString()
+    return "${safeName(gwasBaseName(f))}_${canonicalPath(f).md5().substring(0, 12)}".toString()
 }
 
 // "<tool>_<hash>" ids, the tool never contains '_'
 // One .ma per GWAS file and sample size, shared by all mappings of that GWAS
-def maId(m) { return "ma_${"${m.gwas_key}_${m.num_samples}".md5().substring(0, 6)}".toString() }
+def maSig(m) { return sigOf(gwas: m.gwas_key, n: m.num_samples) }
+def maId(m) { return sigId('ma', maSig(m)) }
 def idTool(id) { return id.toString().substring(0, id.toString().indexOf('_')) }
 def idHash(id) { return id.toString().substring(id.toString().indexOf('_') + 1) }
+
+// The one complete .bed/.bim/.fam trio in dir; several panels or a lone file stop the run,
+// since each tool would otherwise pick "the first" file on its own
+def bfileTrio(dir) {
+    if (!dir) {
+        error "FATAL: --bfile_dir (PLINK reference panel) is required for MAGMA, PascalX and mBAT."
+    }
+    def panel_files = ["bed", "bim", "fam"].collectMany { ext -> files("${dir}/*.${ext}") }
+    def by_prefix = panel_files.groupBy { f -> f.baseName }
+    def complete  = by_prefix.findAll { _p, fs -> fs.collect { f -> f.extension }.toSet() == ['bed', 'bim', 'fam'].toSet() }
+    if (by_prefix.size() != 1 || complete.size() != 1) {
+        error "FATAL: --bfile_dir ${dir} must hold exactly one PLINK panel (<prefix>.bed/.bim/.fam); " +
+              "found: ${panel_files.collect { f -> f.name }.sort() ?: 'none'}. Move the other files elsewhere."
+    }
+    return complete.values().first().sort { f -> f.name }
+}
+
+// Settings without their mapping are ignored; say so instead of dropping them silently
+def warnOrphans(row, pheno, cols, needs) {
+    def set_cols = cols.findAll { c -> row[c]?.toString()?.trim() }
+    if (set_cols) {
+        log.warn "Row '${pheno}': ${set_cols.join(', ')} set without ${needs}; ignored."
+    }
+}
 
 // GWAS file paths of a parsed row
 def gwasPaths(r) { return r.gwas_files.collect { f -> f.toString() } }
 
-// Cross-row checks; per-row checks happen while parsing
+// Cross-row checks on the rows from linkMetaParts(); per-row checks happen while parsing
 def checkSamplesheet(rows) {
     def problems = []
 
-    // The analysis id ignores GWAS files and label, so the same id must mean the same GWAS
-    rows.groupBy { r -> r.meta_magma.id }.each { _id, group ->
+    // One id, one set of settings. Ids are 12-digit hashes, so a clash is a hash collision
+    def sigs = rows.collectMany { r ->
+        r.sigs + r.scoring_units.collect { u -> [ maId(u), maSig(u) ] } +
+            r.scoring_units.findAll { u -> u.meta_part }.collect { u -> [ u.id, u.part_sig ] }
+    }
+    sigs.groupBy { e -> e[0] }.each { id, entries ->
+        def variants = entries.collect { e -> e[1] }.unique()
+        if (variants.size() > 1) {
+            problems << "id ${id} stands for different settings (hash collision): ${variants.join(' / ')}. " +
+                        "Please report this; renaming one of the files avoids it."
+        }
+    }
+    // Same trait, sample sizes and mapping must be the same GWAS: reports and MultiQC key
+    // results by trait, tool and mapping
+    rows.groupBy { r -> "${r.pheno}|${r.ns}|${r.meta_magma.mapping_id}".toString() }.each { _k, group ->
         def variants = group.collect { r -> "'${r.gwas_name}' = ${gwasPaths(r).collect { f -> f.tokenize('/')[-1] }}" }.unique()
         if (variants.size() > 1) {
             problems << "Rows '${group[0].pheno}' with the same sample sizes ${group[0].ns} and mapping " +
@@ -729,12 +838,15 @@ def checkSamplesheet(rows) {
     }
 }
 
-// Multi-GWAS rows score each GWAS as a part; a part equal to a single-GWAS row reuses its run
+// Multi-GWAS rows score each GWAS as a part; a part equal to a single-GWAS row reuses its run.
+// A part's id depends only on GWAS file, sample size and mapping, so meta rows that share a
+// study share its part, and parts of different studies never share an id
 def linkMetaParts(rows) {
     def singles = [:]
     rows.findAll { r -> !r.is_meta }.each { r ->
         singles["${r.gwas_keys[0]}|${r.ns[0]}|${r.meta_magma.mapping_id}".toString()] = r.meta_magma
     }
+    def generated = [:]     // part id -> part, the first row's copy is used by all
     return rows.collect { r ->
         if (!r.is_meta) {
             return r + [ scoring_units: [ r.meta_magma ], meta_request: null ]
@@ -745,13 +857,18 @@ def linkMetaParts(rows) {
             def n      = r.ns[i]
             def mid    = r.meta_magma.mapping_id
             def shared = singles["${key}|${n}|${mid}".toString()]
-            def part   = shared ?: r.meta_magma + [
-                id:          "magma_${"${r.pheno}__part${i + 1}_${n}_${mid}".md5().substring(0, 6)}".toString(),
-                trait_id:    "${r.pheno}__part${i + 1}".toString(),
-                num_samples: n,
-                gwas_key:    key,
-                meta_part:   true ]
+            def part   = shared
             if (!shared) {
+                def psig = sigOf(part: 'meta', gwas: canonicalPath(r.gwas_files[i]), n: n, mapping: mid)
+                def pid  = sigId('magma', psig)
+                part = generated[pid] ?: r.meta_magma + [
+                    id:          pid,
+                    trait_id:    "${r.pheno}__part${i + 1}".toString(),
+                    num_samples: n,
+                    gwas_key:    key,
+                    meta_part:   true,
+                    part_sig:    psig ]
+                generated[pid] = part
                 units << part
             }
             parts << idHash(part.id)

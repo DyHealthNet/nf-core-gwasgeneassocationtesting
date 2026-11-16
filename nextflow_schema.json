@@ -117,7 +117,7 @@
                 "bfile_dir": {
                     "type": "string",
                     "format": "directory-path",
-                    "description": "Directory containing PLINK bfiles (.bed/.bim/.fam) for MAGMA.",
+                    "description": "Directory with exactly one PLINK panel (<prefix>.bed/.bim/.fam) for MAGMA, PascalX and mBAT; other .bed/.bim/.fam files there stop the run.",
                     "fa_icon": "fas fa-folder"
                 },
                 "normalize_max_workers": {
