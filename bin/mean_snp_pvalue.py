@@ -42,7 +42,8 @@ def score_minp(pvals):
     """Sidak-corrected minimum p-value. Assumes independent SNPs"""
     n = len(pvals)
     p_min = clamp_p(min(pvals))
-    p_gene = clamp_p(1.0 - (1.0 - p_min) ** n)
+    # 1-(1-p)^n without cancellation for tiny p
+    p_gene = clamp_p(float(-np.expm1(n * np.log1p(-p_min))))
     zstat = float(-norm.ppf(p_gene))
     return float(p_gene), zstat
 
@@ -60,7 +61,8 @@ def score_meanchi2(pvals):
     """MAGMA-lite: mean of squared Z per SNP, no LD correction.
     Sum of n iid 1-df chi2 ~ chi2(n), so mean*n ~ chi2(n)"""
     n = len(pvals)
-    chi2_vals = [norm.ppf(1.0 - clamp_p(p) / 2.0) ** 2 for p in pvals]
+    # chi2(1) quantile from the upper tail, stable for tiny p
+    chi2_vals = [float(chi2.isf(clamp_p(p), df=1)) for p in pvals]
     stat = sum(chi2_vals)  # ~ chi2(n) under independence
     p_gene = clamp_p(float(chi2.sf(stat, df=n)))
     zstat = float(-norm.ppf(p_gene))
