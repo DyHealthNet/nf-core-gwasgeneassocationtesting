@@ -143,8 +143,9 @@ goto = st.session_state.pop("_cmp_goto", None)
 if goto:
     st.session_state["cmp_zx"], st.session_state["cmp_zy"] = goto
     st.session_state["cmp_tab"] = "Z scatter"
-tab_table, tab_upset, tab_sim, tab_zdist, tab_scatter, tab_topk, tab_cov = st.tabs(
-    ["Gene table (p-values)", "Overlap (UpSet)", "Similarity", "Z distributions", "Z scatter",
+tab_table, tab_upset, tab_jac, tab_rho, tab_zdist, tab_scatter, tab_topk, tab_cov = st.tabs(
+    ["Gene table (p-values)", "Overlap (UpSet)", "Jaccard (significant genes)", "Spearman (gene rankings)",
+     "Z distributions", "Z scatter",
      "Top-k agreement", "Coverage"], key="cmp_tab", on_change="rerun")
 
 
@@ -306,34 +307,38 @@ def z_scatter_section(a, b, key):
         st.switch_page("views/gene_lookup.py")
 
 
-with tab_sim:
-    sim_order = ordering.plot_order(st, "cmp_sim_order", list(jac.index),
+plain_of = dict(zip(runs["set_label"], runs["set_plain"]))
+
+
+def similarity_tab(tab, key, matrix, fig_of, caption):
+    """One similarity heatmap with its own order; a click on a cell opens that pair in the Z scatter tab"""
+    with tab:
+        order = ordering.plot_order(st, f"{key}_order", list(matrix.index),
                                     clusters={"Jaccard": jac, "Spearman": rho},
-                                    help="Both heatmaps use this order. Global: the sidebar's order. Clustering: "
-                                         "sets with similar results next to each other.")
-    jac, rho = (m.reindex(index=sim_order, columns=sim_order) for m in (jac, rho))
-    # Side by side up to 13 sets, below each other from 14 on
-    slots = st.columns(2) if len(sets) < 14 else [st, st]
-    plain_of = dict(zip(runs["set_label"], runs["set_plain"]))
-    clicked = []
-    for slot, key, fig in ((slots[0], "cmp_heat_jaccard",
-                            plots.heatmap(jac, "Jaccard index of significant genes", colorbar_title="Jaccard",
-                                          square=True, clickable=True)),
-                           (slots[1], "cmp_heat_rho",
-                            plots.heatmap(rho, "Spearman correlation of gene rankings", zmin=-1, zmax=1,
-                                          diverging=True, colorbar_title="ρ", square=True, clickable=True))):
-        event = cchart(slot, fig, key=key, width="stretch", on_select="rerun", selection_mode="points")
+                                    help="Global: the sidebar's order. Clustering: sets with similar results "
+                                         "next to each other (by Jaccard or by Spearman).")
+        matrix = matrix.reindex(index=order, columns=order)
+        event = cchart(st, fig_of(matrix), key=key, width="stretch", on_select="rerun", selection_mode="points")
         pts = [p for p in (event.selection.points if event and event.selection else [])
                if p.get("customdata") is not None]
         pair = tuple(pts[0]["customdata"][:2]) if pts else None
         new = bool(pair) and pair != st.session_state.get(f"_prev_{key}")
         st.session_state[f"_prev_{key}"] = pair
         if new and pair[0] != pair[1] and max(pair) < len(runs):  # a cell off the diagonal, clicked just now
-            st.session_state["_cmp_goto"] = (plain_of[jac.index[pair[0]]], plain_of[jac.columns[pair[1]]])
+            st.session_state["_cmp_goto"] = (plain_of[matrix.index[pair[0]]], plain_of[matrix.columns[pair[1]]])
             st.rerun()
-    st.caption("Correlations use the genes both runs scored"
-               + (" (restricted to genes scored in every set)." if common_only else ".")
-               + " Click a cell to open that pair in the Z scatter tab.")
+        st.caption(caption + " Click a cell to open that pair in the Z scatter tab.")
+
+
+similarity_tab(tab_jac, "cmp_heat_jaccard", jac,
+               lambda m: plots.heatmap(m, "Jaccard index of significant genes", colorbar_title="Jaccard",
+                                       square=True, clickable=True),
+               f"Shared significant genes (rule: {sig.describe()}) over the genes significant in either set.")
+similarity_tab(tab_rho, "cmp_heat_rho", rho,
+               lambda m: plots.heatmap(m, "Spearman correlation of gene rankings", zmin=-1, zmax=1,
+                                       diverging=True, colorbar_title="ρ", square=True, clickable=True),
+               "Rank correlation of the gene Z statistics, over the genes both runs scored"
+               + (" (restricted to genes scored in every set)." if common_only else "."))
 
 with tab_zdist:
     box_order = ordering.plot_order(st, "cmp_zbox_order", list(wide.columns),
@@ -453,4 +458,4 @@ with tab_table:
         else:
             table = table.sort_values("significant in", ascending=False)
         gene_table(table, "cmp_tbl_all")
-        st.download_button("Download CSV", table.to_csv().encode(), "compared_genes.csv", "text/csv")
+        st.download_button("Download CSV", lambda: table.to_csv().encode(), "compared_genes.csv", "text/csv")

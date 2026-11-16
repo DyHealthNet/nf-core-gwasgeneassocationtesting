@@ -70,11 +70,14 @@ def _label_hover(fig, full):
         else:
             continue
         if all(str(y) in full for y in labels):
+            # the colour the tick labels had, so row and column labels match
+            ink = fig.layout.yaxis.tickfont.color or palette().muted
             fig.update_yaxes(showticklabels=False)
-            for y in dict.fromkeys(labels):
-                fig.add_annotation(text=y, hovertext=full[y], xref="x domain", yref="y", x=0, y=y, xshift=-14,
-                                   xanchor="right", yanchor="middle", showarrow=False,
-                                   font=dict(size=12, color=palette().ink_secondary))
+            # one layout update: add_annotation copies all annotations per call
+            fig.update_layout(annotations=list(fig.layout.annotations) + [
+                dict(text=y, hovertext=full[y], xref="x domain", yref="y", x=0, y=y, xshift=-14,
+                     xanchor="right", yanchor="middle", showarrow=False, font=dict(size=12, color=ink))
+                for y in dict.fromkeys(labels)])
             return
 
 
@@ -130,17 +133,17 @@ def prepare(fig, legend="", hover=None, legend_right=False, legend_left=False):
         _label_hover(fig, hover)
     _grid_margins(fig)
     top = _top_margin(fig)
-    if legend and legend_left:  # over the row labels, ending at the plot's left edge, level with a trace legend
-        room = 18 * (legend.count("<br>") + 1) + 12
-        fig.add_annotation(text=legend, xref="paper", yref="paper", x=0, y=1, yshift=4, xanchor="right",
-                           align="left", yanchor="bottom", showarrow=False, font=dict(size=12))
-        if room + 4 > top:  # a tall legend makes the figure taller, not the plot area smaller
-            fig.update_layout(height=(fig.layout.height or 450) + room + 4 - top)
-            top = room + 4
-        # Widen the margin for long setting names (~7 px per character)
-        wide = max(len(_plain(line)) for line in legend.split("<br>")) * 7 + 16
-        if wide > (fig.layout.margin.l or 0):
-            fig.update_layout(margin=dict(l=wide))
+    if legend and legend_left:  # left of the row labels, centred on the plot's height
+        labels = fig.layout.margin.l or 80
+        wide = max(len(_plain(line)) for line in legend.split("<br>")) * 7 + 24  # ~7 px per character
+        fig.add_annotation(text=legend, xref="paper", yref="paper", x=0, y=0.5, xshift=-labels, xanchor="right",
+                           align="left", yanchor="middle", showarrow=False, font=dict(size=12, color=palette().ink))
+        fig.update_layout(margin=dict(l=labels + wide))
+        need = 18 * (legend.count("<br>") + 1) + 12
+        bottom = fig.layout.margin.b or 50
+        plot = (fig.layout.height or 450) - top - bottom
+        if need > plot:  # a legend taller than the plot: more room below it, plot area unchanged
+            fig.update_layout(height=(fig.layout.height or 450) + need - plot, margin=dict(b=bottom + need - plot))
     elif legend:  # the colour keys at the very top, above any trace legend; one line per row of text
         room = 18 * (legend.count("<br>") + 1) + 12
         fig.add_annotation(text=legend, xref="paper", yref="paper", x=1 if legend_right else 0.5, y=1,
@@ -160,7 +163,7 @@ def chart(container, fig, filename=None, legend="", hover=None, legend_right=Fal
     The PNG keeps the title and gets the theme's surface colour as background, so it reads on a white
     page or a slide. `legend` (colour keys) is centred over the plot area; with `legend_right` it ends at
     the plot's right edge and grows left over the axis labels instead (a narrow plot with long labels); with
-    `legend_left` it sits over the row labels, ending at the plot's left edge, level with the trace legend
+    `legend_left` it stands left of the row labels, vertically centred, in full ink (black)
     """
     title = _plain(fig.layout.title.text) if fig.layout.title else ""
     fig, top = prepare(fig, legend, hover, legend_right, legend_left)

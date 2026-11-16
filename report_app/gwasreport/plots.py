@@ -101,10 +101,10 @@ def upset(inter: pd.DataFrame, names, set_sizes: dict, title="", hover=None):
                      zeroline=False, showticklabels=not hover, side="right",
                      tickfont=dict(color=pal.ink_secondary), row=2, col=1)
     if hover:  # annotations in place of the tick labels, since only those can show a tooltip
-        for i, n in enumerate(names):
-            fig.add_annotation(text=n, hovertext=hover.get(n), xref="x2 domain", yref="y2", x=1, y=i, xshift=14,
-                               xanchor="left", yanchor="middle", showarrow=False,
-                               font=dict(size=12, color=pal.ink_secondary))
+        fig.update_layout(annotations=list(fig.layout.annotations) + [
+            dict(text=n, hovertext=hover.get(n), xref="x2 domain", yref="y2", x=1, y=i, xshift=14,
+                 xanchor="left", yanchor="middle", showarrow=False, font=dict(size=12, color=pal.ink_secondary))
+            for i, n in enumerate(names)])
     fig.update_yaxes(tickvals=list(range(m)), autorange="reversed", showgrid=False, zeroline=False,
                      showticklabels=False, row=2, col=2)
     return fig
@@ -123,25 +123,30 @@ def counts_bar(labels, counts, title, xlabel="Significant genes"):
     return fig
 
 
-def coverage_dots(df: pd.DataFrame, rows, panels, methods, colours, title, total):
-    """Reference coverage of every method per mapping: one row per mapping (`rows`, plot labels top to bottom),
+def coverage_dots(df: pd.DataFrame, rows, panels, methods, colours, title, total, value="coverage",
+                  axis_title="Matched reference genes significant", unit="%", chance_line=False, fade_below=0):
+    """One measure of every method per mapping: one row per mapping (`rows`, plot labels top to bottom),
     one panel per GWAS (`panels`), one marker per method (`colours` {method: hex}), nudged up / down a little so
-    equal values stay visible, on a light bar from the lowest to the highest method of that row.
-    df: gwas, method, row, coverage (%), k, n, enrichment, name (full mapping name for the hover)"""
+    equal values stay visible, on a grey bar from the lowest to the highest method of that row.
+    df: gwas, method, row, k, n, name (full mapping name for the hover), coverage (%), precision (%), enrichment
+    and the plotted `value` column; `unit` "%" or "×"; `chance_line`: dashed line at 1 (enrichment);
+    `fade_below`: markers of runs with fewer significant genes are pale (a ratio of few genes is noisy)"""
     pal = palette()
     symbols = ["circle", "diamond", "square", "triangle-up", "triangle-down", "pentagon", "star", "hexagon"]
     fig = make_subplots(rows=1, cols=len(panels), shared_yaxes=True, horizontal_spacing=0.025,
                         subplot_titles=list(panels) if len(panels) > 1 else None)
     index = {r: i for i, r in enumerate(rows)}
     step = min(0.16, 0.6 / max(1, len(methods) - 1))
+    fmt = ".1f" if unit == "%" else ".2f"
     for c, gwas in enumerate(panels, start=1):
         d = df[df["gwas"] == gwas]
-        span = d.groupby("row")["coverage"].agg(["min", "max"])
+        span = d.groupby("row")[value].agg(["min", "max"]).dropna()
         xs, ys = [], []
         for r, (lo, hi) in span.iterrows():
             xs += [lo, hi, None]
             ys += [index[r]] * 2 + [None]
-        fig.add_trace(go.Scatter(x=xs, y=ys, mode="lines", line=dict(color=pal.grid, width=12), hoverinfo="skip",
+        # opaque grey, so the row line does not show through
+        fig.add_trace(go.Scatter(x=xs, y=ys, mode="lines", line=dict(color=pal.axis, width=12), hoverinfo="skip",
                                  showlegend=False), row=1, col=c)
         for j, m in enumerate(methods):
             e = d[d["method"] == m]
@@ -149,21 +154,31 @@ def coverage_dots(df: pd.DataFrame, rows, panels, methods, colours, title, total
                 continue
             offset = (j - (len(methods) - 1) / 2) * step
             fig.add_trace(go.Scatter(
-                x=e["coverage"], y=[index[r] - offset for r in e["row"]], mode="markers", name=m,
+                x=e[value], y=[index[r] - offset for r in e["row"]], mode="markers", name=m,
                 legendgroup=m, showlegend=c == 1,
                 marker=dict(color=colours[m], symbol=symbols[j % len(symbols)], size=10,
+                            opacity=np.where(e["n"] < fade_below, 0.35, 1.0),
                             line=dict(color=pal.surface, width=1)),
                 customdata=np.column_stack([e["name"], e["k"].astype(int).astype(str), e["n"].astype(int).astype(str),
-                                            [f"{v:.1f}" for v in e["enrichment"]], e["gwas"], e["method"]]),
+                                            [f"{v:.1f}" for v in e["enrichment"]], e["gwas"], e["method"],
+                                            [f"{v:.1f}" for v in e["coverage"]],
+                                            [f"{v:.1f}" if v == v else "–" for v in e["precision"]]]),
                 hovertemplate=(f"<b>%{{fullData.name}}</b> · {gwas}<br>%{{customdata[0]}}<br>"
-                               f"%{{x:.1f}}% (%{{customdata[1]}} of {total} matched reference genes)<br>"
-                               "%{customdata[2]} significant genes · %{customdata[3]}× chance<extra></extra>")),
+                               f"Coverage %{{customdata[6]}}% (%{{customdata[1]}} of {total} matched reference genes)<br>"
+                               "Precision %{customdata[7]}% (%{customdata[1]} of %{customdata[2]} significant genes)<br>"
+                               "Enrichment %{customdata[3]}× chance<extra></extra>")),
                 row=1, col=c)
-    base_layout(fig, height=130 + 28 * len(rows), title=title)
+    row_px = 28 + 5 * max(0, len(methods) - 3)  # more room per row from 4 methods on, so markers stay in their row
+    base_layout(fig, height=130 + row_px * len(rows), title=title)
     fig.update_layout(legend=dict(x=0.5, xanchor="center"))  # the methods centred over the panels
-    top = max(df["coverage"].max() if len(df) else 0, 1)
-    fig.update_xaxes(range=[0, min(100, top * 1.08 + 1)], ticksuffix="%", zeroline=False)
-    fig.update_xaxes(title_text="Matched reference genes significant", row=1, col=(len(panels) + 1) // 2)
+    top = df[value].max() if len(df) and df[value].notna().any() else 1
+    if unit == "%":
+        fig.update_xaxes(range=[0, min(100, max(top, 1) * 1.08 + 1)], ticksuffix="%", zeroline=False)
+    else:
+        fig.update_xaxes(range=[0, max(top, 1) * 1.08 + 0.1], ticksuffix="×", zeroline=False)
+    if chance_line:
+        fig.add_vline(x=1, line=dict(color=pal.muted, dash="dash", width=1), row="all", col="all")
+    fig.update_xaxes(title_text=axis_title, row=1, col=(len(panels) + 1) // 2)
     # A very light line per row, so a marker far from the labels is still easy to place in its row
     fig.update_yaxes(tickvals=list(range(len(rows))), ticktext=list(rows), range=[len(rows) - 0.5, -0.5],
                      showgrid=True, gridcolor=pal.grid, gridwidth=0.5, zeroline=False)

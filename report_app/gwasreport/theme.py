@@ -2,7 +2,6 @@
 
 from dataclasses import dataclass
 
-import streamlit as st
 
 
 @dataclass(frozen=True)
@@ -31,27 +30,14 @@ LIGHT = Palette(
     score="#b0307c",
 )
 
-DARK = Palette(
-    surface="#1a1a19", ink="#ffffff", ink_secondary="#c3c2b7", muted="#898781",
-    grid="#2c2c2a", axis="#383835",
-    categorical=("#3987e5", "#d95926", "#199e70", "#c98500",
-                 "#d55181", "#008300", "#9085e9", "#e66767"),
-    sequential=("#104281", "#184f95", "#1c5cab", "#256abf", "#3987e5", "#6da7ec", "#b7d3f6"),
-    diverging=("#3987e5", "#1c5cab", "#383835", "#a33a3a", "#e66767"),
-    absent="#383835",
-    score="#e26aa8",
-)
-
 # Scatter-like marks (dots overlapping in 2-D) stay CVD-safe for 3 series only
 MAX_SCATTER_SERIES = 3
 MAX_CATEGORICAL = len(LIGHT.categorical)
 
 
 def palette() -> Palette:
-    try:
-        return DARK if st.context.theme.type == "dark" else LIGHT
-    except Exception:
-        return LIGHT
+    """Always the light palette: the app has no dark mode (forced in .streamlit/config.toml)"""
+    return LIGHT
 
 
 def color_map(levels, all_levels):

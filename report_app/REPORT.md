@@ -60,7 +60,7 @@ Mappings, Gene scores, Compare, Gene lookup, Reference comparison, About. Data c
   plot's metric (largest first; ties and missing values in global order) or a
   clustering. Overview grid: significant genes, mean over the methods shown or one method; Mappings box: median SNPs
   per gene (replaced the "by median" toggle); Mappings overlap heatmaps: clustering of that matrix; Compare: bar
-  chart (significant genes), both similarity heatmaps together (clustering on Jaccard or Spearman), Z boxes
+  chart (significant genes), each similarity heatmap in its own tab with its own order (clustering on Jaccard or Spearman), Z boxes
   (median Z); Reference coverage dots: mean coverage or one method's (replaced "Order by coverage"); Gene lookup:
   Z bars (Z), heatmap (mean −log10 p or one method). Clustering is average linkage on 1 − similarity in numpy
   (no scipy in the report env), clusters joined at their closest ends.
@@ -113,6 +113,15 @@ rank genes identically.
   Top-k, Manhattan / QQ (as -log10 p), tables, Gene lookup.
 - **Z** for comparing runs over all genes, including the non-significant ones: Z distributions, Z scatter.
 - **Rank** (Spearman): the same on Z or p; the heatmap is titled "gene rankings".
+  `stats.spearman` ranks each pair within its shared genes up to 40 sets (`EXACT_SPEARMAN_MAX`); beyond, it
+  takes Pearson of each set's own ranks over the shared genes (matrix products). 2026-11-16, `results_mbat_combo`
+  (308 runs, 54,879 genes, 18 % NaN, 215 distinct gene sets): exact took 429 s (Compare "Confirm selection" timed
+  out in the smoke test), the fast path 2.4 s; on every 8th set (39) its largest deviation from exact was 0.005
+  (median 0.0003). It is less exact when two sets share only a small part of their genes (validation.md 1f M8).
+  With that, "Confirm selection" over all 308 runs still took 122 s; then 62 s after: row-label annotations
+  (`chart._label_hover`, UpSet names) added in one `update_layout` instead of one `add_annotation` each (Plotly
+  copies every annotation per call: 30 s + 7.5 s), the gene table's CSV built only on download (11.5 s), and
+  `Bundle._gene_loci` indexed once for `run_coverage` (8 s). Use one `update_layout` for many annotations.
 - Baseline methods derive p from the same SNP p-values, so their agreement with MAGMA is not independent evidence.
 
 ## Overview view
@@ -283,7 +292,10 @@ page opens a gene (it sets `gene_q`), only the merge distance is restored and th
 - A separate gene–SNP pair Jaccard heatmap compares assignments, with the same optional exclusion of gene bodies.
   It also requires `gene_snps.parquet`. Overlap tabs rerun on selection and only calculate the active heatmap, so
   a large pair file is not scanned just by visiting Mappings.
-- Tabs use `key="cmp_tab", on_change="rerun"` so a click on a Similarity cell can switch to the Z scatter tab
+- Jaccard and Spearman are two tabs, "Jaccard (significant genes)" and "Spearman (gene rankings)" (2026-11-16,
+  user's request; before: one "Similarity" tab with both, side by side below 14 sets). Each has its own "Order"
+  (`cmp_heat_jaccard_order` / `cmp_heat_rho_order`), offering both clusterings, and a caption with what it measures.
+- Tabs use `key="cmp_tab", on_change="rerun"` so a click on a cell of the Jaccard or Spearman heatmap can switch to the Z scatter tab
   (`_cmp_goto`, set before the tabs and axis selectors exist).
 - The gene table is the first tab (opened by default). A click on a gene opens Gene lookup in the table's first run
   (column order) that scored the gene (`open_gene`: `lookup_gwas`, `lookup_track_method`, `lookup_track_mapping`),
@@ -325,22 +337,43 @@ page opens a gene (it sets `gene_q`), only the merge distance is restored and th
   the per-method part below. It replaces the old per-method coverage bar chart in the second tab. Checked on
   results_mbat_combo (4 GWAS × 3 methods, SZDB list): 27 rows, renders cleanly; T2D rows are empty in the SCZ
   panels, so drop GWAS of other traits.
-  Legends (2026-11-12, on request): the mapping-name colour key sits **over the row labels** (`chart(...,
-  legend_left=True)`: annotation ending at the plot's left edge, level with the trace legend), wrapped at the
-  width of the grid labels; a longer setting name widens the left margin, a taller key makes the figure taller
-  (plot area unchanged). The method legend is centred over the panels. The row order is the global one by default; the
-  plot's "Order" gives mean coverage or one method's coverage (replaced the "Order by coverage" toggle). A very light grey line per row (y grid, `pal.grid`, 0.5 px) ties far markers to their row label. `chart.prepare(fig, legend, …)` returns the figure as `chart` shows it, so the layout can be
+  **Three tabs, one measure each** (2026-11-16, on request; before: coverage only, a switch was turned down for
+  tabs), in this order: *Enrichment* (reference genes among the significant genes / expected by chance among
+  the scored genes, ×, dashed line at 1×; first because it is the fairest across methods), *Precision*
+  (significant reference genes / significant genes, %) and *Coverage* (significant reference genes / matched
+  reference genes, %; last, it rewards large hit lists). Each tab opens with one sentence on what its measure
+  means and has its own "Order" (`ref_ov_order_<measure>`: "Mean <measure> (all points shown)" / "Mean
+  <measure> · <method>"). Why: coverage rewards a method that calls many genes significant (a scoring method
+  that makes almost everything significant wins); enrichment corrects for that and for the number of genes a
+  method scored, precision is the raw share. In Enrichment and Precision, runs with fewer than 5 significant
+  genes are pale (`FEW`, `coverage_dots(fade_below=)`): a ratio of few genes is noisy. The hover shows all three.
+  `coverage_dots(value=, axis_title=, unit=, chance_line=, fade_below=)`. Checked on results_mbat_combo + SZDB
+  weights > 2 (2026-11-16): Baseline mean-chi2 has the highest coverage in most rows but the lowest enrichment
+  (~2–5× vs ~5–12× for MAGMA / PascalX / mBAT-combo on the SCZ GWAS, precision ~2 % vs ~3–6 %), i.e. its
+  coverage comes from calling many genes significant.
+  Legends (2026-11-16, on request; before: over the row labels): the mapping-name colour key stands **left of
+  the row labels** (`chart(..., legend_left=True)`: annotation right-aligned at the labels' left edge,
+  vertically centred on the plot, text in `pal.ink` = black, was grey), lines wrapped at 40 characters; the left
+  margin grows by its width, a key taller than the plot makes the figure taller (plot area unchanged). The bars
+  from lowest to highest method are opaque `pal.axis` grey (was `pal.grid`, as light as the row lines, and a
+  translucent grey let the row line show through). Rows are 28 px, plus 5 px per method beyond 3
+  (`row_px`): checked with kaleido at 7 methods × 8 mappings × 2 GWAS, markers stay in their row, 7 distinct
+  shapes and colours (8 of each exist). Checked with kaleido on results_mbat_combo + SZDB weights > 2 list. The method legend is centred over the panels. The row order is the global one by default; the
+  plot's "Order" (one per tab) gives "Mean coverage (all points shown)" or "Mean coverage · <method>" (that method's coverage,
+  mean over the GWAS shown in which the mapping exists; named "Coverage · <method>" until 2026-11-16, which read
+  as if it were one GWAS) (replaced the "Order by coverage" toggle). A very light grey line per row (y grid, `pal.grid`, 0.5 px) ties far markers to their row label. `chart.prepare(fig, legend, …)` returns the figure as `chart` shows it, so the layout can be
   checked with kaleido outside Streamlit.
   Not built yet (deferred by the user): a "consistent gains" block, i.e. genes gained by an extension across
   methods and GWAS; the idea was the matched-pair definition of Gene lookup (`suggest._gained_by`).
 - Wording: **"mapping baseline"**, never plain "baseline", for the mapping others are compared with, because the
-  baseline *scoring methods* (fisher / minp / meanchi2) are a different thing. Tabs: "Against a mapping baseline" /
-  "Each mapping alone".
+  baseline *scoring methods* (fisher / minp / meanchi2) are a different thing. Tabs: "Mapping comparison" (first) /
+  "Against a mapping baseline" (2026-11-16, on request: swapped, and "Each mapping alone" renamed).
 - Below the overview, one GWAS and one method at a time (a list belongs to one trait; runs are only comparable
-  within a method). Every mapping is compared with a **mapping baseline** (default U10D10): *gained* = significant here and not in the
+  within a method). Every mapping is compared with a **mapping baseline** (default: the positional-only mapping
+  with the smallest window, so U0D0 when there is one; until 2026-11-16 fixed U10D10): *gained* = significant here and not in the
   baseline, *lost* = the reverse, both on the genes the two runs scored (significance still on each full run).
   The mapping-baseline selector and Gene gain/loss table are in the "Against a mapping baseline" tab; the
-  independent comparison is in "Each mapping alone" (its coverage bars moved to the overview at the top). Coverage labels use the same coloured mapping grid as Compare;
+  independent comparison is in "Mapping comparison" (its coverage bars moved to the overview at the top). Coverage labels use the same coloured mapping grid as Compare;
   positional labels use the theme's primary ink rather than the default secondary grey. Colour and shape selectors
   sit above the tabs because they apply to both scatter plots.
 - Gained reference genes are judged against chance: expected = gained × reference share of the *open* genes
@@ -379,7 +412,8 @@ page opens a gene (it sets `gene_q`), only the merge distance is restored and th
   larger (fill is taken: shapes 13–24 are the open variants, whose outline therefore has the point's colour).
   All points have the same opacity.
 - The plot uses no ink / surface colours: `st.context.theme` can report dark on a light page (first load, theme
-  switch, streamlit#11920), which made labels white and invisible. Neutral parts are `pal.muted` (same in both
+  switch, streamlit#11920), which made labels white and invisible. (Since 2026-11-16 the app has no dark mode at
+  all, see "Light mode only", so this caution is no longer needed.) Neutral parts are `pal.muted` (same in both
   palettes) and annotation text takes Streamlit's Plotly theme colour. Other plots still use `base_layout`'s
   theme-dependent grid / font colours. Legend entries are dummy traces, so colour and shape
   are explained on their own. At most 5 labels, placed with a rough pixel-box overlap check (Plotly has no label
@@ -389,6 +423,12 @@ page opens a gene (it sets `gene_q`), only the merge distance is restored and th
   genes are the fairer test.
 
 ## Plotly and Streamlit limits that shaped the code
+
+- **Light mode only** (2026-11-16, user's decision: "there should be no light and dark mode"):
+  `.streamlit/config.toml` sets `[theme] base = "light"` and `theme.palette()` always returns `LIGHT` (the DARK
+  palette was removed). Reason: `st.context.theme` reported dark on the user's light page, so `palette()` gave
+  the dark palette there: white legend text, near-black row lines (`pal.grid` #2c2c2a) on the Reference coverage
+  plot.
 
 - **Tick labels have no tooltips**: left-hand names are drawn as annotations with `hovertext`. Slanted x labels keep
   plain ticks.
@@ -401,6 +441,13 @@ page opens a gene (it sets `gene_q`), only the merge distance is restored and th
   (one point per cell, `hoverdistance=-1`) over it.
 - Square heatmap cells: `scaleanchor` + `constrain="domain"` + `constraintoward="top"` (otherwise the plot is
   centred and leaves a gap above). Height assumes a ~1500 px page.
+  2026-11-16, Compare › Similarity, 24 sets (8 mappings × MAGMA / PascalX / mBAT-combo): the user saw the
+  heatmap tiny (~300 px plot side, cut-off axis frame, thinned x ticks) on a wide page. The figure the app sends
+  is fine: the same spec (AppTest, `results_nmagma_paper_only`) rendered with kaleido at 1600 px fills the
+  width. So it is a browser-side layout (suspected: Plotly laid out at a narrow width, e.g. while the tab
+  mounted). The user then saw the right size: it takes a moment until the plot scales to the page. No fix needed.
+- Row labels of bars / heatmaps / boxes with full-name hovers are annotations (`chart._label_hover`); they take
+  the y axis tick colour (`muted`), like the column tick labels (until 2026-11-16 `ink_secondary`, darker).
 - Legends beside a plot must not scroll: `chart._legend_room` adds figure height and bottom margin instead.
 - Legend click on the coverage plot dims to 50 % instead of hiding: `gwasreport/coverage_highlight.js` uses
   `window.Plotly.restyle` and the `plotly_legendclick` events (return false cancels Plotly's default). Point traces

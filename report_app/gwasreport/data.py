@@ -76,6 +76,10 @@ class Bundle:
         return self.scores.groupby("run_id", observed=True).indices
 
     @cached_property
+    def _gene_loci(self):
+        return self.genes.set_index("gene")[["chr", "start", "end"]]
+
+    @cached_property
     def symbol(self):
         return self.genes.set_index("gene")["symbol"]
 
@@ -111,8 +115,7 @@ class Bundle:
         """Base pairs covered by the genes a run scored, overlapping genes counted once"""
         if run_id not in self._cov_cache:
             genes = self.run_scores(run_id).index
-            loc = (self.genes.set_index("gene").reindex(genes)[["chr", "start", "end"]]
-                   .dropna().sort_values(["chr", "start"]))
+            loc = self._gene_loci.reindex(genes).dropna().sort_values(["chr", "start"])
             self._cov_cache[run_id] = union_length(loc)
         return self._cov_cache[run_id]
 

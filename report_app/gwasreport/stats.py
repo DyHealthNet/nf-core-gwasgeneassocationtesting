@@ -114,11 +114,29 @@ def zstat_table(bundle, runs: pd.DataFrame, common_only: bool) -> pd.DataFrame:
     return wide.dropna() if common_only else wide
 
 
+EXACT_SPEARMAN_MAX = 40
+
+
 def spearman(wide: pd.DataFrame) -> pd.DataFrame:
-    """Pairwise Spearman, ranked within each pair's shared genes"""
+    """Pairwise Spearman over each pair's shared genes. Up to EXACT_SPEARMAN_MAX sets ranked within the
+    shared genes; beyond, Pearson of each set's own ranks (pairwise re-ranking takes minutes there)"""
     if not wide.isna().to_numpy().any():
         return wide.rank().corr(min_periods=10)
-    return wide.corr(method="spearman", min_periods=10)
+    if wide.shape[1] <= EXACT_SPEARMAN_MAX:
+        return wide.corr(method="spearman", min_periods=10)
+    ranks = wide.rank().to_numpy(dtype=np.float64)
+    mask = ~np.isnan(ranks)
+    m = mask.astype(np.float64)
+    r = np.where(mask, ranks, 0.0)
+    n = m.T @ m
+    sx = r.T @ m
+    sxx = (r * r).T @ m
+    cov = n * (r.T @ r) - sx * sx.T
+    var = (n * sxx - sx * sx) * (n * sxx - sx * sx).T
+    with np.errstate(invalid="ignore", divide="ignore"):
+        rho = cov / np.sqrt(var)
+    rho[(n < 10) | ~np.isfinite(rho)] = np.nan
+    return pd.DataFrame(np.clip(rho, -1, 1), index=wide.columns, columns=wide.columns)
 
 
 def topk_overlap(p_ref: pd.Series, p_other: pd.Series, ks):

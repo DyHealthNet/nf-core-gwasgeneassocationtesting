@@ -6,4 +6,5 @@ headless = true
 gatherUsageStats = false
 
 [theme]
+base = "light"  # no dark mode: plot colours assume a light page
 font = "sans serif"
