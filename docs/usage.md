@@ -38,17 +38,23 @@ Further pages:
 | Output directory | `--outdir` | |
 | Reference panel (BIM) | `--bim_file` | SNP ids and alleles of the reference. Every GWAS and eQTL variant is matched against it. |
 | Gene annotation (GTF) | `--gtf_file` | GENCODE v19 (hg19). The pipeline builds `gene_annotation.tsv` from it (autosomes only). |
-| PLINK panel | `--bfile_dir` | `.bed/.bim/.fam` for the LD of MAGMA, PascalX and mBAT. |
+| PLINK panel | `--bfile_dir` | Exactly **one** `<prefix>.bed/.bim/.fam` trio for the LD of MAGMA, PascalX and mBAT. Other `.bed/.bim/.fam` files in the folder stop the run (before 2026-11-16 each tool took "the first" file on its own). Its SNP ids must be unique: PREPARE_MA / MBAT_COMBO stop on an id that names two variants. |
 | A gene-scoring method | `--run_magma` (on by default) | At least one method must be on. |
 | MAGMA binary | `bin/magma` on `PATH` | MAGMA is licensed and not in a container. It is also needed for meta rows when `--run_magma false`. |
 
 On the exbio cluster, `custom_nextflow.config` sets the reference paths. It also sets the column indexes for GTEx and the prebuilt environments.
 
+**GWAS columns** are found by header name (e.g. `CHR`/`hg19chr`, `BP`/`POS`/`POS_GRCh37`, `A1`/`A2`/`EA`/`NEA`, `P`/`Pval`/`Pvalue`; lists in `bin/snp_matching.py` and `bin/prepare_ma.py`). `--chr_col`, `--pos_col`, `--ref_col`, `--alt_col`, `--norm_pval_col` and `--ma_*_col` are **1-based** and only a fallback for headers that are not recognised; they apply to every GWAS of the run. The run stops with a message naming the parameter when a column is neither recognised nor set, when two columns fit the same field (e.g. `POS` and `BP`; then the index picks one), or when one column would serve two fields. Since 2026-11-16 the defaults (all unset) work; before, an unset index crashed NORMALIZE (code review C5).
+
+**eQTL columns** (`--gene_id_col`, `--var_id_col`, `--eqtl_pval_col`, `--tss_dist_col`) are **0-based**. Unlike the GWAS columns, a set index wins over the header. Unset ones are found by name (`gene_id`, `variant_id`, `tss_distance`); GTEx lists several p values (`pval_nominal`, `pval_beta`), so with `eqtl_pval_thresh` set, `--eqtl_pval_col` must be given (the cluster config uses 11 = `pval_beta`).
+
+**Invalid GWAS rows** (2026-11-16, code review H4 / A-H1): NORMALIZE and PREPARE_MA drop rows with impossible values (p not in [0, 1], non-numeric or non-whole positions, infinite effects, SE ≤ 0, OR ≤ 0, frequency outside [0, 1]) and log the count per reason. More than `--gwas_max_invalid_fraction` (default 0.01) invalid rows stop the task: then the file is broken or a column was misread. Missing values (`NA`, empty) are dropped and reported but do not count. p = 0 is kept (an underflow, not an error).
+
 ### Required for single steps
 
 | Step | Required |
 |---|---|
-| eQTL mapping | `--gene_id_col`, `--var_id_col`; for GTEx v8 (hg38) also `--gtex_lookup_table` |
+| eQTL mapping | for GTEx v8 (hg38) `--gtex_lookup_table`; with `eqtl_pval_thresh` on GTEx files `--eqtl_pval_col` (see below) |
 | TOM mapping | `eqtl_tissue_file` in the same row; either `tom_expression_file` or `tom_pairs_file`, not both |
 | PascalX | `--run_pascalx` (the pipeline builds PascalX itself); for `--pascalx_gpu`, a CUDA node |
 | mBAT-combo, fastBAT, mBAT | `--run_mbat_combo`, `--run_fastbat`, `--run_mbat` (any combination; one MBAT_COMBO task computes all three); a raw GWAS with effect allele, other allele, beta (or OR), SE and p |
@@ -60,7 +66,7 @@ On the exbio cluster, `custom_nextflow.config` sets the reference paths. It also
 |---|---|---|
 | Positional window | 0 kb / 0 kb | Standard for MAGMA and nMAGMA; larger windows bring in neighbouring signal |
 | `tom_beta` | leave empty (automatic); set it only where the pipeline stops | See [mapping_strategies.md](mapping_strategies.md#soft-thresholding-power-tom_beta) |
-| `--pascalx_mode` | `mapping` | The same SNP sets as MAGMA and mBAT |
+| `--pascalx_mode` | `mapping` | The same SNP sets as MAGMA and mBAT, except SNPs on another chromosome than the gene (PascalX is cis only, [details](scoring_methods.md#which-genes-each-method-scores)) |
 | `--pascalx_maf` | 0.05 | Lower values make the scores unstable ([benchmark](scoring_methods.md#pascalx-maf-benchmark)) |
 | Comparing methods | on the gene intersection only | The methods score different genes ([details](scoring_methods.md#which-genes-each-method-scores)) |
 | Parameters | through `-params-file` | Booleans on the command line fail in nf-schema |
@@ -92,7 +98,7 @@ atrial_fibrillation_eqtl_tom,/data/afib.tbl,1030836,0,0,/data/Brain_Cortex.v8.si
 | `gwas_file` | **yes** | Path to the GWAS summary statistics, or a list of files for a meta-analysis (see below). |
 | `num_samples` | **yes** | GWAS sample size (N), passed to the gene-scoring methods. A list needs one value per file. |
 | `gwas_label` | no | Name of the GWAS in the report. Every row of one GWAS must use the same label. Defaults to the file name. |
-| `pos_window_up` / `pos_window_down` | no | Turns on **positional** mapping: the window in bp upstream and downstream of the gene. |
+| `pos_window_up` / `pos_window_down` | no | Turns on **positional** mapping: the window in bp upstream and downstream of the gene. Give both (0 for no extension); one alone stops the run. |
 | `eqtl_tissue_file` | no | Turns on **eQTL** mapping, e.g. GTEx `signif_variant_gene_pairs`. GTEx v8 needs `--gtex_lookup_table`. |
 | `eqtl_pval_thresh` / `eqtl_tss_thresh` | no | eQTL filters (p-value, distance to the TSS). |
 | `hic_path` | no | Turns on **Hi-C** mapping: a `.bedpe` file of chromatin contacts. |
@@ -109,19 +115,42 @@ GWAS and eQTL variants are matched to the panel (`--bim_file`) by chromosome, po
 
 Before the first task, `checkSamplesheet()` stops with `FATAL: the samplesheet is inconsistent` when:
 
-1. several rows get the same analysis id (phenocode + sample sizes + mapping) but point to different GWAS files;
+1. several rows with the same phenocode, sample sizes and mapping point to different GWAS files (reports and MultiQC key results by trait, tool and mapping);
 2. one set of files carries several `gwas_label`s;
-3. one `gwas_label` is used for several sets of files.
+3. one `gwas_label` is used for several sets of files;
+4. one id stands for two different settings (a hash collision, see [Analysis ids](#analysis-ids)).
 
-Rows that are exact duplicates only produce a warning and run once. Further checks stop with `FATAL` when:
+Rows that are exact duplicates only produce a warning and run once. Further checks, per row, stop with `FATAL` when:
 
 - the number of files and the number of `num_samples` values differ;
 - a value of `num_samples` is not a positive integer;
-- a TOM row has no eQTL file.
+- a meta row lists the same GWAS file twice (it would count the study twice);
+- only one of `pos_window_up` / `pos_window_down` is set;
+- the row has no mapping at all (no window, no eQTL file, no Hi-C file);
+- a TOM row has no eQTL file, or sets both `tom_expression_file` and `tom_pairs_file`.
+
+Settings without their mapping only **warn** and are ignored: `eqtl_pval_thresh` / `eqtl_tss_thresh` without `eqtl_tissue_file`, Hi-C settings without `hic_path`, `tom_threshold` / `tom_beta` without a TOM file or with a given `tom_pairs_file` (2026-11-16, code review M5 / H16; before, all of these were silently ignored or failed late in MERGE).
 
 **Recommended:** check the samplesheet by hand before every run as well. The automatic check finds contradictions between rows, but it does not check whether a value is correct, for example whether `num_samples` is the right N.
 
 Why the check exists: on 2026-11-11, single-GWAS rows carried the file list of the meta row by mistake. Their ids collided, and the run crashed only after days, in BUILD_REPORT_DATA (`unhashable type: 'Series'`).
+
+### Analysis ids
+
+Every step gets an id `<step>_<12 hex digits>` (`pos_`, `eqtl_`, `hic_`, `tom_`, `tommap_`, `merge_`, `magma_`, `ma_`; the scoring tools replace `magma_` by their prefix). Equal id = equal step, computed once and reused by `-resume`.
+
+The hex digits are the start of the MD5 of the step's **signature**: every setting by name, empty ones written as `<none>`, input files by their full path (`sigOf()` / `sigId()` in `workflows/gwasgeneassociationtesting.nf`). Examples:
+
+| Id | Signature |
+|---|---|
+| `eqtl_` | `file=<path>\|pval=<value>\|tss=<value>` |
+| `hic_` | file, max distance, score, promoter up/down, resolution, anchor (`promoter` written out) |
+| `merge_` | the `pos_` / `eqtl_` / `hic_` / `tommap_` ids (`SKIP_*` when unused) |
+| `magma_` | phenocode, all GWAS paths, all sample sizes, `merge_` id |
+| meta part | `part=meta`, GWAS path, sample size, `merge_` id |
+| `ma_` | GWAS key (name + hash of its path), sample size |
+
+**New scheme since 2026-11-16 (code review C3, C4, A-M5; decision E2 (b)).** The old ids hashed only file *names*, dropped empty fields and used 6 hex digits: `/a/tissue.tsv` and `/b/tissue.tsv` got the same eQTL id, and so did "p threshold 1" and "TSS threshold 1"; meta parts of different studies with the same phenocode, N and mapping shared an id. No shipped samplesheet was affected, but every id changed, so **the first run after the change recomputes everything** (`-resume` finds no old task) and the result files have new names. A clash that is still possible (12 digits = 48 bits) stops the run in `checkSamplesheet()`.
 
 ### Meta-analysis of several GWAS
 

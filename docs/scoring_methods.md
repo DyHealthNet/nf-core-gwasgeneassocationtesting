@@ -65,6 +65,8 @@ flowchart LR
 | `--pascalx_varcutoff` | 0.99 | **Recommended:** 0.99. Between 0.95 and 1.0 it barely changes the results (ρ ≥ 0.997). |
 | `--pascalx_gpu` | false (`custom_nextflow.config`: **true**) | Optional. It needs a CUDA node; the setup is described in [resources_and_troubleshooting.md](resources_and_troubleshooting.md#pascalx). |
 | `--mbat_prop` | 0.9 | **Recommended:** 0.9 (the default of the mBAT authors). |
+| `--mbat_ambiguous_maf` | 0.4 | **Recommended:** 0.4. Palindromic (A/T, C/G) SNPs with a GWAS or panel MAF above this are dropped from fastBAT / mBAT / mBAT-combo (see [palindromic SNPs](#palindromic-snps-in-fastbat-and-mbat)). 0.5 keeps all, 0 drops all palindromic SNPs. |
+| `--mbat_max_failed_fraction` | 0.01 | **Recommended:** 0.01. MBAT_COMBO stops when more than this share of the scorable genes fails with an error (see [failed genes](#failed-genes-in-mbat_combo)). |
 
 `--mbat_fastbat_max_entries` (fastBAT chunk size for GCTA) was removed on 2026-11-14 together with GCTA. The fastBAT pruning cutoff is `mbat_combo.py --fastbat-r2` (default 0.9, as GCTA); it is not a pipeline parameter, but can be changed through `ext.args` of MBAT_COMBO in a `-c` config.
 
@@ -101,13 +103,51 @@ The methods do **not** score the same genes. All of them start from the same `.a
 | it is not in `gene_annotation.tsv` (chrX, MT, PAR; autosomes only) | – | yes | yes |
 | all of its SNPs have MAF < `pascalx_maf` | – | yes | – |
 | all of its SNPs differ in allele frequency between GWAS and panel by > 0.2 | – | – | yes |
-| all of its SNPs fail the allele check or are monomorphic in the panel | – | – | yes |
+| all of its SNPs fail the allele check, are palindromic with MAF > `mbat_ambiguous_maf`, have missing genotypes or are monomorphic in the panel | – | – | yes |
+| all of its mapped SNPs lie on another chromosome than the gene (trans, from TOM or Hi-C) | – | yes | – |
 
 fastBAT and mBAT (`--run_fastbat`, `--run_mbat`) score exactly the genes of mBAT-combo; the column "mBAT" stands for all three.
 
 **Compared with GCTA's own `--mBAT-combo`**, the pipeline also scores genes with only 1 SNP and genes with more than 10,000 SNPs. GCTA 1.94.1 skips both in its window mode. Until 2026-11-14 the pipeline lost sets with more than 20,000 SNPs (GCTA 1.94.1 `--fastBAT` ignored them: 17 Hi-C+eQTL+TOM Cortex genes); since fastBAT is computed in `mbat_combo.py`, sets of any size are scored. The mBAT part is equivalent to GCTA ([validation.md](validation.md#mbat-against-gctas-native---mbat-combo)); P_fastBAT now uses an exact p value instead of GCTA's saddlepoint approximation ([validation.md](validation.md#fastbat-in-python-clean-room-replacement-of-gcta---fastbat)).
 
 SNPs that are monomorphic in the panel are dropped by mBAT before the LD step. Only if no SNP is left does the gene drop out.
+
+### PascalX scores cis SNPs only (code review C2, 2026-11-16)
+
+Until 2026-11-16 PascalX `mapping` mode did **not** score the `.annot` sets as given:
+
+1. it **added the SNPs of the gene body** (PascalX `load_mapping(..., joint=True)` is the default), even for eQTL-only or Hi-C-only mappings that do not contain them;
+2. it **left out SNPs on other chromosomes** (trans): PascalX loads the LD of the gene's chromosome only.
+
+**Fix (decision E1 (a)):** `pascalx_score.py` passes `joint=False`, so only the mapped SNPs are scored (for positional mappings with a 0 kb window the gene body is the mapping anyway). Trans SNPs are still left out, but counted: the log warns, and `pascalx/<id>.trans_snps.tsv` lists `GENE, NSNPS_MAPPED, NSNPS_TRANS` per gene (from the panel `.bim`). mBAT-combo does score trans SNPs, so for TOM / Hi-C mappings PascalX and mBAT still differ in those SNPs. Scoring trans SNPs in PascalX (LD across chromosomes) is possible later.
+
+**Test (2026-11-16, scratchpad fixture):** the vendored `_calcGeneSNPcorr` returns `body, cis` for a mapping `cis, trans` with `joint=True` and `cis` with `joint=False`; a gene with 2 cis + 1 trans SNPs gets NSNPS 2 and one row in the trans table.
+
+**Rerun needed:** PascalX for every row with eQTL, Hi-C or TOM (gene body no longer added). Positional rows with a window > 0 kb are unchanged (the window contains the body).
+
+### Palindromic SNPs in fastBAT and mBAT
+
+For A/T and C/G SNPs the alleles do not show which strand the GWAS used. MAGMA, PascalX and the baselines only use p values, so for them it does not matter. fastBAT does not depend on it either (sum of z², pruning on r²). mBAT's quadratic form uses the **sign of z**, and a GWAS on the other strand flips it. Near a frequency of 0.5 the 0.2 frequency check cannot detect that. In a two-SNP example with r = 0.5, flipping one sign changes P_mBAT from 2.5e-3 to 1.5e-8 (Codex review A-M2).
+
+**Since 2026-11-16 (decision E6 (a)):** `mbat_combo.py --ambiguous-maf` (pipeline `--mbat_ambiguous_maf`, default 0.4) drops palindromic SNPs whose GWAS **or** panel MAF is above 0.4 (frequency 0.4–0.6), before the LD step; the log line "palindromic with MAF > 0.4" counts them. fastBAT drops them too, so that all three methods keep scoring the same SNPs (one usable set per gene, as GCTA's frequency filter). Common practice: LDSC `munge_sumstats` drops strand-ambiguous SNPs by default (all of them); the 0.4 band keeps the palindromic SNPs whose strand the frequency check can still resolve. `--mbat_ambiguous_maf 0` behaves like LDSC, 0.5 like before.
+
+**Measured on the pipeline's `.ma` files (2026-11-16, 1000G EUR panel):** about 15 % of the SNPs are palindromic in every GWAS; MAF > 0.4 hits
+
+| GWAS | SNPs in `.ma` | palindromic | dropped (GWAS or panel MAF > 0.4) |
+|---|---|---|---|
+| PGC1 (scz.swe.pgc1, no frequency column) | 9,426,589 | 1,442,257 (15.3 %) | 147,070 (1.56 %) |
+| T2D (Mahajan 2018) | 14,886,344 | 2,223,579 (14.9 %) | 141,630 (0.95 %) |
+| PGC2 (daner SCZ52) | 8,904,922 | 1,363,023 (15.3 %) | 163,966 (1.84 %) |
+
+The panel has 3,570,634 palindromic SNPs, 164,378 of them with MAF > 0.4. **Rerun needed:** mBAT-combo, fastBAT and mBAT for every row.
+
+### Failed genes in MBAT_COMBO
+
+`mbat_combo.py` scores each gene in its own worker; an unexpected error in one gene (e.g. a failed eigendecomposition) must not stop a long task, but a systematic error must not hide either (Codex A-M3). **Since 2026-11-16 (decision E5 (b)):**
+
+- every gene that is not scored is listed in `mbat_combo/<id>.gene_status.tsv` (`Gene, Status, No.SNPs, Reason`): `skipped` (no SNP in GWAS ∩ panel, not in `gene_annotation.tsv`, no usable SNP) or `failed` (the error message);
+- the task stops (exit 1) when more than `--mbat_max_failed_fraction` (0.01) of the scorable genes fail;
+- a p value that cannot be computed (non-finite inversion result, A-M1) is an error of that gene, not p = 0 or 1. Statistics outside double range get their exact limit instead (P(Q > x) = 1 when even P(χ²₁ < x) < 1e-17, 0 when P(χ²ₙ > x) underflows); before, x = 1e-155 gave p = 0 instead of 1. The validated accuracy (Codex numerical harness, 2026-11-16 rerun) is unchanged.
 
 **Why the filters differ.** Each filter protects the weak point of its own model:
 
