@@ -15,7 +15,7 @@ Legend used in this file:
 | Method | Switch (default) | Statistic | GWAS input | LD from |
 |---|---|---|---|---|
 | MAGMA | `--run_magma` (**on**) | PC regression, SNP-wise mean | normalized (SNP + P) | PLINK panel (`bfile_dir`) |
-| Baselines | `--baseline_methods` (**off**) | sum of χ², Fisher, Šidák min-p, mean p | normalized | none (SNPs treated as independent) |
+| Baselines | `--baseline_methods` (**off**) | sum of χ², Fisher, Šidák min-p, mean p (tail-stable formulas since 2026-11-16, see [validation.md](validation.md#code-review-2026-11-step-1-2026-11-16)) | normalized | none (SNPs treated as independent) |
 | PascalX | `--run_pascalx` (**off**) | weighted χ² sum, weights from LD eigenvalues | normalized | PascalX panel built from `bfile_dir` |
 | mBAT-combo | `--run_mbat_combo` (**off**) | ACAT(P_fastBAT, P_mBAT) | raw GWAS with beta/SE | PLINK panel (`bfile_dir`) |
 | fastBAT | `--run_fastbat` (**off**) | sum of the SNP χ², null distribution from the LD eigenvalues (LD pruned at r² > 0.9), exact p value | as mBAT-combo | as mBAT-combo |
