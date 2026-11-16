@@ -89,23 +89,28 @@ def resolve_columns(headers, args):
         cols["a2"] = pick([a for a in OTHER_ALIASES if a != headers[cols["a1"]]],
                           args.other_allele_col, "other allele")
 
-    # Frequency, flipped later when it belongs to the other allele
-    freq_of_other = False
+    # Frequency and the column naming its allele (None: it is of the effect allele);
+    # orientation is decided per row in build()
+    freq_tag = None
     cols["freq"], freq_tag = find_tagged(headers, TAGGED_FREQ)
-    if cols["freq"] is not None:
-        freq_of_other = headers[cols["a1"]] not in TAGGED_ALLELE[freq_tag]
-    else:
+    if cols["freq"] is None:
         cols["freq"] = find_column(headers, FREQ_ALIASES)
         if cols["freq"] is None:
             for prefix in FREQ_PREFIXES:
                 cols["freq"] = next((i for i, h in enumerate(headers) if h.startswith(prefix)), None)
                 if cols["freq"] is not None:
                     # Ricopili frequencies are of A1
-                    freq_of_other = headers[cols["a1"]] not in TAGGED_ALLELE["a1"]
+                    freq_tag = "a1"
                     break
         if cols["freq"] is None:
             cols["freq"] = pick([], args.freq_col, "frequency", required=False)
-    return cols, is_or, freq_of_other
+    freq_allele, freq_unknown = None, False
+    if freq_tag and headers[cols["a1"]] not in TAGGED_ALLELE[freq_tag]:
+        freq_allele = find_column(headers, TAGGED_ALLELE[freq_tag])
+        freq_unknown = freq_allele is None
+    if freq_allele is not None:
+        cols["freq_allele"] = freq_allele
+    return cols, is_or, freq_unknown
 
 
 def to_number(s):
@@ -116,13 +121,17 @@ def build(args):
     sep = args.sep.encode().decode("unicode_escape")
     raw_header = pd.read_csv(args.input, sep=sep, nrows=0).columns
     headers = [h.strip().lower() for h in raw_header]
-    cols, is_or, freq_of_other = resolve_columns(headers, args)
+    cols, is_or, freq_unknown = resolve_columns(headers, args)
     for field, idx in cols.items():
         logger.info(f"{field}: {'not available' if idx is None else repr(raw_header[idx])}")
     if is_or:
         logger.info("Effect size is an odds ratio; writing b = ln(OR)")
-    if freq_of_other:
-        logger.info("Frequency is of the other allele; writing 1 - freq")
+    if freq_unknown:
+        logger.warning("Frequency column names an allele column that is missing; frequency dropped "
+                       "(mbat_combo.py takes it from the panel)")
+        cols["freq"] = None
+    elif "freq_allele" in cols:
+        logger.info("Frequency belongs to another allele column; oriented per row to the effect allele")
 
     bim = load_reference(args.bim)
     used = sorted({i for i in cols.values() if i is not None})
@@ -152,8 +161,12 @@ def build(args):
             invalid_n += int(invalid.sum())
             df = df[~invalid].copy()
             df["pos"] = df["pos"].astype("int64")
-            if freq_of_other:
-                df["freq"] = 1 - df["freq"]
+            if "freq_allele" in cols:
+                # Per row: keep if the frequency's allele is the effect allele, 1 - freq if it is
+                # the other one, else NA
+                fa = chunk.loc[df.index, name("freq_allele")].str.strip().str.upper()
+                df["freq"] = np.where(fa == df["a1"], df["freq"],
+                                      np.where(fa == df["a2"], 1 - df["freq"], np.nan))
             df.loc[~df["freq"].between(0, 1), "freq"] = np.nan
             df["snpid"] = df["chr"] + ":" + df["pos"].astype(str) + ":" + df["a2"] + ":" + df["a1"]
 
