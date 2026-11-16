@@ -150,10 +150,16 @@ def main():
 
     gene_snps.columns = names
 
+    n_input = len(gene_snps)
     if args.pval is not None:
-        gene_snps = gene_snps[gene_snps["pval"] <= args.pval]
+        gene_snps = gene_snps[pd.to_numeric(gene_snps["pval"], errors="coerce") <= args.pval]
     if args.distance is not None:
-        gene_snps = gene_snps[gene_snps["distance"] <= args.distance]
+        # GTEx tss_distance is signed (upstream < 0)
+        gene_snps = gene_snps[pd.to_numeric(gene_snps["distance"], errors="coerce").abs() <= args.distance]
+    if gene_snps.empty:
+        raise SystemExit(f"ERROR: no eQTL pairs left after filtering {file_path_snp} "
+                         f"({n_input} pairs read; eqtl_pval_thresh={args.pval}, "
+                         f"eqtl_tss_thresh={args.distance}). Relax the thresholds or check the columns.")
 
     # Clean IDs
     gene_snps["gene_id"] = gene_snps["gene_id"].str.replace(r"\..*$", "", regex=True)
@@ -165,6 +171,9 @@ def main():
                              "was given to translate them to hg19; set params.gtex_lookup_table.")
         gene_snps["variant_id"] = translate_b38_to_b37(gene_snps["variant_id"], args.lookup)
         gene_snps = gene_snps.dropna(subset=["variant_id"])
+        if gene_snps.empty:
+            raise SystemExit(f"ERROR: none of the {n_pairs} filtered eQTL pairs of {file_path_snp} "
+                             f"could be lifted to hg19 with {args.lookup}.")
     gene_snps["variant_id"] = gene_snps["variant_id"].str.replace(r"_b37$", "", regex=True)
 
     if args.bim:
@@ -173,6 +182,9 @@ def main():
         gene_snps = gene_snps.dropna(subset=["variant_id"])
     else:
         gene_snps["variant_id"] = gene_snps["variant_id"].str.replace("_", ":")
+    if gene_snps.empty:
+        raise SystemExit(f"ERROR: none of the {n_pairs} filtered eQTL pairs of {file_path_snp} "
+                         f"matched a reference variant (check genome build / --lookup / --bim).")
     logger.info(f"Kept {len(gene_snps)} of {n_pairs} significant eQTL pairs "
                 f"({gene_snps['gene_id'].nunique()} genes)")
 
