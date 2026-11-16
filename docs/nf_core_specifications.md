@@ -2,8 +2,14 @@
 
 A condensed summary of the official nf-core specifications, for development work on this pipeline.
 Source: [nf-co.re/docs/specifications](https://nf-co.re/docs/specifications/overview) and all its subpages, read on
-2026-11-14. Only the official pages were used; nothing here is our own interpretation. When in doubt, the linked
-page is authoritative and may have changed since.
+2026-11-14. Only the official pages were used, kept close to their wording; condensing is still a selection, so when
+in doubt the linked page is authoritative and may have changed since.
+
+**Corrections of 2026-11-16** (independent nf-core audit by Codex, part 1, against the official pages, nf-core/tools
+4.2.2 and nf-schema 2.6.1; raw report `test_results/codex_review_2026-11/raw/3_nfcore_audit_2026-11-16.md`,
+git-excluded) are worked in below and marked "(audit 2026-11-16)". The main points: several rules were summarised as
+MUST that are SHOULD; the strict rules for the shared nf-core/modules library apply to a pipeline's local modules only
+as recommendations; release-review and lint details were missing ([section 6](#6-release-review-and-lint-details)).
 
 Keywords follow [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119): **MUST** / **MUST NOT** = mandatory,
 **SHOULD** / **SHOULD NOT** = strong recommendation, **MAY** = optional.
@@ -38,7 +44,7 @@ The specifications have four parts: [Pipelines](#1-pipelines), [Components](#2-c
 | [Software license](https://nf-co.re/docs/specifications/pipelines/requirements/mit_license) | MUST be MIT licensed. Scripts with a different or incompatible license MUST NOT be bundled (e.g. in `bin/`); such scripts SHOULD go to Bioconda. Custom scripts written for the pipeline MUST carry a license comment at the top matching the pipeline license. |
 | [Bundled documentation](https://nf-co.re/docs/specifications/pipelines/requirements/documentation) | All docs MUST be in `docs/` of the main repo and hosted only on the nf-core website and GitHub (no readthedocs / GitHub pages). Required files: `README.md`, `docs/usage.md`, `docs/output.md`. Extra pages MAY go into `docs/usage/` or `docs/output/` (rendered as sub-pages; link them from `usage.md` / `output.md`). Markdown elsewhere in `docs/` is **not** rendered on nf-co.re (404 there, fine on GitHub). |
 | [Docker support](https://nf-co.re/docs/specifications/pipelines/requirements/docker) | MUST run with `-profile docker` with all software satisfied. All containers MUST be pinned to specific, stable versions; tags like `latest`, `dev`, `master` MUST NOT be used. Tools SHOULD come from Bioconda / conda-forge; if a custom image is unavoidable, contact `@core-team`. |
-| [CI testing](https://nf-co.re/docs/specifications/pipelines/requirements/ci_testing) | MUST have automated CI with GitHub Actions, plus AWS CI tests (`test` and `test_full`). MUST have a `test` profile that SHOULD run as much of the pipeline as possible with as tiny a data set as possible (meaningless output is fine). |
+| [CI testing](https://nf-co.re/docs/specifications/pipelines/requirements/ci_testing) | MUST have automated CI with GitHub Actions, plus AWS CI tests (`test` and `test_full`). MUST have a `test` profile that SHOULD run as much of the pipeline as possible with as tiny a data set as possible (meaningless output is fine). The tests must work outside the author's cluster, exercise the meaningful branches and commit a stable snapshot; a `test` / `test_full` profile or an nf-test file that only exists is not enough (audit 2026-11-16). |
 | [Semantic versioning](https://nf-co.re/docs/specifications/pipelines/requirements/semantic_versioning) | Stable release tags via GitHub releases with a detailed changelog. Tags numeric only (no `v`), `[major].[minor].[patch]`. First release SHOULD be `1.0.0` (pre-releases strongly discouraged). See [1.4](#14-semantic-versioning-which-increment). |
 | [Standardised parameters](https://nf-co.re/docs/specifications/pipelines/requirements/parameters) | SHOULD reuse option names of other pipelines for comparable options (e.g. `--input`, `--genome`) and they SHOULD behave the same (`--input` usually takes a `.csv` samplesheet). |
 | [Single command](https://nf-co.re/docs/specifications/pipelines/requirements/single_command) | One pipeline per repo; one `main.nf` as the single entry point. Several "tracks" selected by config are fine; using another nf-core pipeline's output as input is fine. All parts MUST run via `nextflow run nf-core/<pipeline>` without a specific file name. |
@@ -46,7 +52,7 @@ The specifications have four parts: [Pipelines](#1-pipelines), [Components](#2-c
 | [Pass lint tests](https://nf-co.re/docs/specifications/pipelines/requirements/linting) | MUST NOT have failures in `nf-core pipelines lint`. Lint MUST run in GitHub Actions CI and pass before release. Tests MAY be ignored in `.nf-core.yml` only in exceptional cases agreed with the community. |
 | [Credits and acknowledgements](https://nf-co.re/docs/specifications/pipelines/requirements/acknowledgements) | Original authors of reused work MUST be acknowledged. SHOULD: tell them (Slack) and ask how they want credit; obey the license (e.g. CC-BY attribution); link the original repo; keep existing credits intact; report and fix bugs upstream. |
 | [Minimum inputs](https://nf-co.re/docs/specifications/pipelines/requirements/minimum_inputs) | MAY accept many inputs but SHOULD run with as few as possible. SHOULD auto-generate missing reference files (e.g. build an index from a FASTA) and SHOULD optionally accept prebuilt ones. |
-| [Git branches](https://nf-co.re/docs/specifications/pipelines/requirements/git_branches) | Latest stable release MUST be on `master` / `main`; no further pushes there after a release (SHOULD). Development MUST be on `dev` (SHOULD be the default branch until the first release). A `patch` branch MAY be merged directly into `master` for minor fixes. `TEMPLATE` MUST contain only vanilla template code (used for template sync). |
+| [Git branches](https://nf-co.re/docs/specifications/pipelines/requirements/git_branches) | Latest stable release MUST be on `master` **or** `main` (either name is allowed, a second stable branch is not needed; audit 2026-11-16); no further pushes there after a release (SHOULD). Development MUST be on `dev` (SHOULD be the default branch until the first release; that default-branch rule is separate from the `dev` MUST). A `patch` branch MAY be merged directly into `master` for minor fixes. `TEMPLATE` MUST contain only vanilla template code (used for template sync). |
 | [RO-Crate](https://nf-co.re/docs/specifications/pipelines/requirements/ro_crate) | MUST ship its own Research Object Crate (`ro-crate-metadata.json`, generated by nf-core/tools). It describes the pipeline, not runs; for run provenance use the nf-prov plugin. |
 
 ### 1.2 Recommendations (SHOULD)
@@ -111,6 +117,12 @@ a metro map declared with `manifest.diagram`, extended docs, every output descri
 
 ## 2. Components (modules and subworkflows)
 
+**Scope (audit 2026-11-16):** the component specifications are written for the shared nf-core/modules library. For
+the local modules and subworkflows of a pipeline (`modules/local/`) they are recommendations: the pipeline testing
+page *recommends* local module tests, while library components have stronger MUSTs (CI, stub test, snapshot). A
+passing `nf-core pipelines lint` is no proof that every local module meets the library specification. Reviewers of a
+release do look at local modules ([section 6](#6-release-review-and-lint-details)).
+
 ### 2.1 Modules
 
 **General** ([page](https://nf-co.re/docs/specifications/components/modules/general))
@@ -124,7 +136,9 @@ a metro map declared with `manifest.diagram`, extended docs, every output descri
   ext.prefix = { "${meta.id}" }
   ```
   Sample-specific values go into `meta` and then into `ext.args` (`ext.args = { "--id ${meta.id}" }`).
-- Granularity: one module = one command or subcommand (`<tool>` or `<tool>/<subtool>`); flag-selected exclusive modes
+- Granularity (SHOULD, with justified exceptions such as piping or batching; a helper script plus shell setup is not
+  automatically a multi-tool module; audit 2026-11-16): one module = one command or subcommand (`<tool>` or
+  `<tool>/<subtool>`); flag-selected exclusive modes
   MAY use the flag as subtool name (`angsd/docounts`); sub-sub-commands are appended (`aws/s3ls`).
 - Pipeable tools SHOULD be separate modules unless piping saves run time or storage (e.g. `bwa mem | samtools view`).
   Multi-tool modules (including batch modules using `xargs` / `parallel`) burden maintainers: keep them local where
@@ -146,7 +160,13 @@ a metro map declared with `manifest.diagram`, extended docs, every output descri
   Tools without a CLI version use `val('1.2.3')` (plus a `// WARN` comment to bump it with the container). Modules
   using `template` still write `versions.yml` (HEREDOC) but MUST send it to the `versions` topic. `sed` tips:
   `sed '1!d'`, `sed '/pattern/!d; s/x//'`, `|&` for stderr, `|| true` for non-zero exits.
-- The `when` statement MUST NOT be changed; use `ext.when` in config (`ext.when = !params.skip_x`).
+  (Audit 2026-11-16:) the version *report* is the MUST; the `topic` qualifier is a SHOULD for plain modules (legacy
+  `versions.yml` is no general failure, tools 4.2.2 lint only warns), and a MUST only for the routing of templated
+  modules. **MultiQC exception:** MultiQC must not emit into a `versions` topic that its own input depends on, or the
+  graph can deadlock (the upstream nf-core MultiQC module does not); keep this when migrating.
+- The `when` statement MUST NOT be changed; use `ext.when` in config (`ext.when = !params.skip_x`). (Audit
+  2026-11-16:) the Nextflow strict-syntax migration deprecates process `when:` in favour of config `process.when`;
+  the two sources are in transition, so follow the template release that is chosen.
 - Capture STDOUT/STDERR with `tee` and the forced redirect `2>|` (nf-core sets `noclobber`):
   `tool ... 2>| >(tee ${prefix}.stderr.log >&2) | tee ${prefix}.stdout.log`.
 - Tools with wrong exit codes: `tool ... || test -s ${prefix}.summary` (or `grep -c`).
@@ -190,7 +210,9 @@ a metro map declared with `manifest.diagram`, extended docs, every output descri
 - A resource label from the template MUST be set. Since nf-core/tools 4.1.0: exactly one bundled label
   (`process_single`, `process_low`, `process_medium`, `process_high`) plus optional modifier labels
   (`process_long`, `process_low_memory`, `process_high_memory`). Precedence follows the order of `withLabel` blocks in
-  the config (modifiers come after bundled ones), not the order in the process.
+  the config (modifiers come after bundled ones), not the order in the process. (Audit 2026-11-16:) nf-core/tools
+  4.2.2 lint still warns when a process has more than one recognised label, also for the valid
+  `process_high` + `process_long`; keep correct modifiers, the warning is a tools/docs discrepancy.
 - Single-threaded tools: consider `process_single` unless they need much RAM. Piped multi-threaded tools: assign CPUs
   per tool.
 - GPU: modules SHOULD detect a GPU via `task.accelerator` and SHOULD NOT set `accelerator` themselves; pipelines set
@@ -258,8 +280,8 @@ a metro map declared with `manifest.diagram`, extended docs, every output descri
 - **Input/output**: all possible input files in `take:`; every output emitted with a named extension; optional inputs
   as `[]`.
 - **Parameters**: MUST NOT assume parent-workflow `params`; use value input channels.
-- **Documentation**: a structure comment on each `take:` / `emit:` channel (`// channel: [ val(meta), path(bam) ]`)
-  and the structure in the `meta.yml` description.
+- **Documentation** (SHOULD; audit 2026-11-16): a structure comment on each `take:` / `emit:` channel
+  (`// channel: [ val(meta), path(bam) ]`) and the structure in the `meta.yml` description.
 - **Formatting**: same strict-syntax lint as modules; Harshil Alignment.
 - **Testing**: as for modules (stub test minimum; snapshot all outputs or at least check existence; `assertAll()`
   with success + versions; tags `subworkflows`, `subworkflows_nfcore`, `<subworkflow-name>` and each tool/subtool;
@@ -268,7 +290,8 @@ a metro map declared with `manifest.diagram`, extended docs, every output descri
 
 ## 3. Configs (nf-core/configs)
 
-Applies to institutional configs in nf-core/configs; also the reference for writing good cluster configs.
+Applies to institutional configs in nf-core/configs; also the reference for writing good cluster configs. The
+publication rules do not apply to a private `-c` config such as `custom_nextflow.config` (audit 2026-11-16).
 
 - **Permission and policy**: hosting SHOULD be approved by the infrastructure admins (MUST for sensitive-data
   clusters; MAY be marked unofficial). Configs SHOULD reflect and document local policies (e.g. partition rules; if
@@ -289,12 +312,14 @@ Applies to institutional configs in nf-core/configs; also the reference for writ
   (`Name (@github)`), `config_profile_url`; `process.resourceLimits = [memory:…, cpus:…, time:…]`. Optional `max_*`
   params mirroring `resourceLimits` for old pipelines. Custom params MUST be documented and listed in
   `validation.ignoreParams`.
-- **Strict syntax**: MUST be strict-syntax compliant: no `def` variables (use `params.x`), conditional values in a
+- **Strict syntax**: MUST be strict-syntax compliant: no top-level `def` variables (use `params.x`; `def` inside a
+  closure is allowed by Nextflow, audit 2026-11-16), conditional values in a
   closure with `.call()`, no functions, no `switch`; ternary for simple conditions, `if/else` for larger ones;
   environment variables via `System.getenv('USER')`; conditional `includeConfig({ ... }.call())` allowed.
 - **Documentation**: MUST explain use on that infrastructure (loading Nextflow, `module load`, `conda activate`,
   offline steps), MUST describe mandatory params / env vars, MUST NOT contain generic info (installing Nextflow);
-  copy-pasteable test-profile commands RECOMMENDED.
+  copy-pasteable test-profile commands RECOMMENDED. The institution doc MUST link to the pipeline-specific config docs
+  and SHOULD list common optional environment variables (audit 2026-11-16).
 - **Maintenance**: the contact maintains, tests and merges changes; hands over if they lose access. Core/maintainer
   teams MAY make minor compatibility fixes, MUST NOT make major ones without the maintainer. Deprecation = deleting
   all files of the config: by the maintainer if nobody takes over or the system is decommissioned; by the community
@@ -303,7 +328,9 @@ Applies to institutional configs in nf-core/configs; also the reference for writ
 
 ## 4. Test data
 
-- All test data lives in [nf-core/test-datasets](https://github.com/nf-core/test-datasets).
+- Contributed test data goes to [nf-core/test-datasets](https://github.com/nf-core/test-datasets); components MUST
+  reuse it where possible. (Audit 2026-11-16: not every data set must live there; the `test_full` template allows
+  direct public sources such as SRA. What counts: public access, a reusable licence, small reproducible fixtures.)
 - SHOULD NOT duplicate existing data; derive files from existing ones (e.g. index an existing FASTA instead of
   uploading an index). Modules MUST reuse existing files where at all possible; otherwise ask in `#modules`.
 - As small as possible, aggressively sub-sampled; MUST NOT exceed GitHub's file size limit.
@@ -320,26 +347,56 @@ Applies to institutional configs in nf-core/configs; also the reference for writ
 - **Rapid merge**: merge SHOULD happen promptly after one approval with no open concerns. Release PRs to `master`
   MUST have two approvals; first-release pseudo-PRs MUST have at least one review from the core or maintainer team.
   After major changes during review, a second review SHOULD be requested. Strong reservations SHOULD be a
-  "request changes" review, not just a comment.
+  "request changes" review, not just a comment. (Audit 2026-11-16:) these two approvals and the core/maintainer
+  review of the first release are the operative rule; a 2025 retreat blog proposed fewer reviews but is not the
+  specification. A release also needs lint and full-test gates and a completed version, date and changelog
+  ([nf-core release procedure](https://nf-co.re/docs/contributing/release-procedure)).
 - **Scope**: outdated "request changes" reviews MAY be dismissed by the author once resolved; approved PRs with open
   questions MAY be merged after answering them reasonably; a PR stuck on a reviewer who never re-reviews MAY be merged
   after 3 months with an independent approval.
 - **Commits**: merge commits preferred (verbose history, easy merges); squashing is acceptable if the PR team
   prefers. Feature branches SHOULD be deleted right after merge (enable auto-delete).
 
+## 6. Release-review and lint details
+
+Added on 2026-11-16 from the audit (part 1). Most are review expectations or tools checks, not all RFC MUSTs.
+
+- **Pipeline release review** ([checklist](https://nf-co.re/docs/contributing/reviewing-pull-requests/review_checklists/pipeline-release)):
+  authorship in the headers of custom scripts; accurate schemas, defaults and enums; complete `CITATIONS.md`;
+  every output described in `docs/output.md`; contributors in the manifest; snake_case parameters and booleans
+  that default to `false` where sensible.
+- **Component review** ([checklist](https://nf-co.re/docs/contributing/reviewing-pull-requests/review_checklists/component)):
+  runs offline, no implicit database downloads; works with the container's shell and entrypoint; optional outputs
+  covered by tests; efficient temporary files; `meta.yml` correct in content, not only valid against the schema.
+- **Lint checks** (nf-core/tools 4.2.2): `environment.yml` and `meta.yml` schema validation, dependencies sorted
+  alphabetically, no module with both a `Dockerfile` and an `environment.yml`, imports consistent with
+  `modules.json`, container metadata consistent with the configs, template files unchanged, RO-Crate and README in
+  sync. Some only warn or repair, some apply only to imported components.
+- **Lint is not read-only:** the RO-Crate sync rewrites mismatches even without `--fix`, the environment lint sorts
+  dependencies, the container-config lint writes temporary files, and lint may call Nextflow. Run it only on a copy.
+- **Parameter types:** nf-schema v2 changed how CLI values are typed ([nf-core blog](https://nf-co.re/blog/2026/parameter-types)).
+  Schema validation is separate from how workflow code converts values, so a plugin bump does not restore the old
+  truthiness of strings. This pipeline documents the `-params-file` workaround for boolean params
+  ([usage.md](usage.md)).
+- **Accurate as written** (the audit says not to "correct" these): a missing RO-Crate is a MUST although the lint
+  only warns; `meta.yml` is the real file name; `1.0.0dev` is a development version, not a malformed tag.
+
 ## Checklist for this repository
 
 A quick list of the MUST items that a pipeline repo has to satisfy, taken from the sections above:
 
-- [ ] Nextflow DSL2, built from the nf-core template, `TEMPLATE` / `dev` / `master` branches
+- [ ] Nextflow DSL2, built from the nf-core template, `TEMPLATE` / `dev` / `main` (or `master`) branches
 - [ ] MIT license; license header in custom `bin/` scripts; no incompatibly licensed scripts bundled
 - [ ] `README.md`, `docs/usage.md`, `docs/output.md`; docs only on GitHub / nf-co.re
 - [ ] `-profile docker` works; all containers pinned (no `latest` / `dev`)
 - [ ] GitHub Actions CI incl. `nf-core pipelines lint` without failures; `test` and `test_full` profiles
-- [ ] nf-test pipeline test with `-profile test`
+- [ ] nf-test pipeline test with `-profile test` that runs outside our cluster, with a stable snapshot
 - [ ] Numeric semantic version tags, GitHub release + changelog
 - [ ] `ro-crate-metadata.json`
 - [ ] Single `main.nf` entry point
 - [ ] Acknowledge reused work
-- [ ] Modules: resource label, `ext.args` for optional args, versions on the `versions` topic, stub block,
-      `meta.yml`, strict-syntax lint clean
+- [ ] Every tool's version reported
+
+Recommended for the local modules (library MUSTs, see the scope note in [section 2](#2-components-modules-and-subworkflows)):
+resource label, `ext.args` for optional args, versions on the `versions` topic (MultiQC excepted), stub block,
+`meta.yml`, strict-syntax lint clean, module tests.
