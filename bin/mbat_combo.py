@@ -152,8 +152,8 @@ def wchisq_sf(lam, x, h=0.15, gamma=0.5, tol=1e-18, max_u=400.0):
     on the parabola s = c + alpha tau^2 + i tau through the saddle point c of the
     cumulant generating function, which opens to the right around the branch cuts;
     the trapezoid rule converges geometrically there, and the factor exp(K(c) - c x)
-    is taken out, so the relative error stays <= 3e-13 down to p ~ 1e-300 (validated
-    against 50-digit mpmath references, docs/validation.md)."""
+    is taken out; on the test bank (1-3,000 eigenvalues, p down to 1e-300, 50-digit
+    mpmath references, docs/validation.md) the relative error was <= 3e-13."""
     lam = np.asarray(lam, dtype=float)
     lam = lam[lam > 0]
     if not x > 0 or len(lam) == 0:
@@ -505,7 +505,7 @@ def main():
                     help="fastBAT LD pruning: of a pair with r^2 above this one SNP is dropped [0.9, as GCTA].")
     ap.add_argument("--eigen-tie-tol", type=float, default=TIE_TOL,
                     help="mBAT cut: eigenvalues within this share of the largest count as tied "
-                         "with the last one kept and are kept too; 0 = plain cut [1e-9].")
+                         "with the last one kept and are kept too; 0 = only exactly equal ones [1e-9].")
     ap.add_argument("--out", required=True)
     ap.add_argument("--threads", type=int, default=1, help="Genes scored in parallel by forked workers [1].")
     ap.add_argument("--ambiguous-maf", type=float, default=AMBIGUOUS_MAF,
