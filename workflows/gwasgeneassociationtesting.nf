@@ -587,7 +587,8 @@ workflow GWASGENEASSOCIATIONTESTING {
             ch_source_pkls,
             ch_hic_regions,
             report_tissue_map,
-            ch_report_order
+            ch_report_order,
+            bim_file
         )
         ch_versions = ch_versions.mix(BUILD_REPORT_DATA.out.versions)
     }

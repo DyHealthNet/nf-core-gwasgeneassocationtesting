@@ -98,7 +98,8 @@ class Bundle:
 
     def run_scores(self, run_id):
         """Gene scores of one run, indexed by gene id"""
-        return self.scores.iloc[self.run_index[run_id]].set_index("gene")
+        # runs without scored genes have no index entry
+        return self.scores.iloc[self.run_index.get(run_id, [])].set_index("gene")
 
     def run_qvalues(self, run_id):
         if run_id not in self._q_cache:
@@ -154,6 +155,13 @@ class Bundle:
             flt = ("trait_id", "=", trait_id)
         table = pq.read_table(path, filters=[flt, ("snp", "in", list(snps))])
         return table.to_pandas()[["snp", "p"]]
+
+    def snp_coords(self, snps):
+        """snp, chr, pos from snp_positions.parquet (SNPs whose id holds no position); empty without it"""
+        path = self.root / "snp_positions.parquet"
+        if not path.exists() or not len(snps):
+            return pd.DataFrame({"snp": [], "chr": [], "pos": []})
+        return pq.read_table(path, filters=[("snp", "in", list(snps))]).to_pandas()
 
     @property
     def has_snp_sources(self):

@@ -188,18 +188,20 @@ def reference_scatter(df: pd.DataFrame, band, title, xlabel, what, colour_legend
 
     `df` needs run_id, name (hover and label), n, k (reference genes among the n), expected, enrichment, p, and
     hex / symbol from `labels.mapping_styles`, whose legends ({name: hex}, {name: symbol}) are drawn as on
-    Compare's coverage plot. `band` is (n, lower, upper) from reference.chance_band
+    Compare's coverage plot. `band` is (n, lower, upper) from reference.chance_band, optionally with its legend
+    label; the points' own p-values (tooltip) use each mapping's gene pool
     """
     pal = palette()
     neutral = pal.muted
     sig = (df["p"] < 0.05).to_numpy()
     fig = go.Figure()
-    ns, lower, upper = band
+    ns, lower, upper = band[:3]
+    band_label = band[3] if len(band) > 3 else "range of chance (90 %)"
     fig.add_trace(go.Scatter(x=ns, y=lower, mode="lines", line=dict(width=0, shape="hv"), hoverinfo="skip",
                              showlegend=False))
     fig.add_trace(go.Scatter(x=ns, y=upper, mode="lines", line=dict(width=1, shape="hv", color=neutral),
                              fill="tonexty", fillcolor="rgba(137,135,129,0.18)", hoverinfo="skip",
-                             name="range of chance (90 %)"))
+                             name=band_label))
     rate = df["expected"].sum() / max(df["n"].sum(), 1)
     fig.add_trace(go.Scatter(x=[0, ns[-1]], y=[0, ns[-1] * rate], mode="lines", hoverinfo="skip",
                              line=dict(color=neutral, dash="dash", width=1.5), name="expected by chance"))

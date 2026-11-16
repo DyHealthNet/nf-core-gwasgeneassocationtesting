@@ -61,6 +61,9 @@ def parse_args():
     p.add_argument("--gwas-dir", type=Path,
                    help="Directory with the normalised <trait_id>.tsv files (SNP, P). With --snp-lists, "
                         "writes snp_pvalues.parquet: the p-value of every mapped SNP, per trait")
+    p.add_argument("--bim", type=Path,
+                   help="PLINK .bim of the SNP ids. With --snp-lists, writes snp_positions.parquet for mapped SNPs "
+                        "whose id is not CHR:POS:... (e.g. rsIDs), so the locus plot can place them")
     p.add_argument("--workers", type=int, default=1,
                    help="Parallel processes for the .annot files and source pickles (memory grows with it)")
     p.add_argument("--pipeline-version", default="unknown")
@@ -144,6 +147,27 @@ def tissue_of(row):
     return " / ".join(names) if names else "none"
 
 
+def unique_mapping_labels(man, labels):
+    """One label per mapping_id: mappings sharing a label get the settings in which they differ appended
+    (e.g. "U0D0 EQTL Cortex (eqtl_pval 0.01)"), else their id. The app keys tables and plots by label"""
+    labels = labels.copy()
+    per_map = man.assign(_label=labels).drop_duplicates("mapping_id")
+    for label, group in per_map.groupby("_label"):
+        if len(group) < 2:
+            continue
+        differ = [c for c in MAPPING_PARAM_COLS if group[c].astype(str).nunique() > 1]
+        for _, row in group.iterrows():
+            extra = ", ".join(f"{c} {_fmt_value(row[c])}" for c in differ) or row["mapping_id"]
+            labels[man["mapping_id"] == row["mapping_id"]] = f"{label} ({extra})"
+    return labels
+
+
+def _fmt_value(v):
+    if pd.isna(v):
+        return "none"
+    return f"{v:g}" if isinstance(v, (int, float, np.floating)) else str(v)
+
+
 def load_manifest(path, samplesheet, tissue_map):
     man = pd.read_csv(path)
     for col in MAPPING_PARAM_COLS:
@@ -162,7 +186,8 @@ def load_manifest(path, samplesheet, tissue_map):
             man["gwas"] = man["trait_id"]
 
     man["mapping_type"] = man.apply(mapping_type, axis=1)
-    man["mapping_label"] = drop_uniform_hic_anchor(man).apply(lambda r: build_strategy_name(r.to_dict()), axis=1)
+    man["mapping_label"] = unique_mapping_labels(
+        man, drop_uniform_hic_anchor(man).apply(lambda r: build_strategy_name(r.to_dict()), axis=1))
     man["tissue"] = man.apply(tissue_of, axis=1)
     # eQTL + Hi-C rows can name one tissue group twice
     man["tissue_group"] = man["tissue"].map(lambda t: " / ".join(dict.fromkeys(
@@ -466,6 +491,21 @@ def build_hic_regions(regions_dir, genes):
     return out
 
 
+def write_snp_positions(mapped, bim_path, out_path):
+    """chr, pos of every mapped SNP whose id the app cannot parse as CHR:POS:...; False when there is none"""
+    bim = pd.read_csv(bim_path, sep=r"\s+", header=None, usecols=[0, 1, 3], names=["chr", "snp", "pos"],
+                      dtype={"chr": str, "snp": str, "pos": "int64"})
+    bim = bim[np.isin(pd.util.hash_array(bim["snp"].to_numpy(dtype=object)), mapped)]
+    parsable = pd.to_numeric(bim["snp"].str.split(":", n=2).str[1], errors="coerce").notna()
+    bim = bim[~parsable].drop_duplicates("snp")
+    if bim.empty:
+        return False
+    bim["chr"] = bim["chr"].str.replace("^chr", "", regex=True)
+    bim[["snp", "chr", "pos"]].to_parquet(out_path, index=False, compression="zstd")
+    print(f"[snp-positions] {len(bim)} SNPs without a CHR:POS id", flush=True)
+    return True
+
+
 def write_snp_pvalues(mapped, gwas_dir, gwas_keys, out_path):
     """GWAS p-value of every mapped SNP (mapped: sorted SNP hashes), one row per (GWAS, SNP)"""
     schema = pa.schema([("gwas_key", pa.dictionary(pa.int32(), pa.string())),
@@ -554,6 +594,9 @@ def main():
         if write_snp_pvalues(mapped_snps, args.gwas_dir, manifest["gwas_key"].dropna(),
                              args.outdir / "snp_pvalues.parquet"):
             extra.append("snp_pvalues.parquet")
+    if snp_path is not None and snp_path.exists() and args.bim:
+        if write_snp_positions(mapped_snps, args.bim, args.outdir / "snp_positions.parquet"):
+            extra.append("snp_positions.parquet")
     files = sorted(list(outputs) + extra)
     meta = {
         "schema_version": SCHEMA_VERSION,

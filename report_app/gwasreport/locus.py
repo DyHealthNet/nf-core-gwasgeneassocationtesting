@@ -24,15 +24,21 @@ def chrom_key(c):
     return (0, int(c), "") if c.isdigit() else (1, {"X": 23, "Y": 24, "M": 25, "MT": 25}.get(c, 99), c)
 
 
-def snp_positions(snps: pd.Series, chrom=None) -> pd.DataFrame:
+def snp_positions(snps: pd.Series, chrom=None, lookup=None) -> pd.DataFrame:
     """snp (CHR:POS:REF:ALT) -> snp, chr, pos, sorted by chromosome and position; only those on `chrom`
-    when given. Unparsable ids are dropped"""
-    parts = snps.astype(str).drop_duplicates().str.split(":", n=3, expand=True)
+    when given. Ids without a position (rsIDs) are looked up with `lookup(ids)` (snp, chr, pos), else dropped"""
+    uniq = snps.astype(str).drop_duplicates()
+    parts = uniq.str.split(":", n=3, expand=True)
     if parts.shape[1] < 2:
-        return pd.DataFrame({"snp": [], "chr": [], "pos": []})
-    out = pd.DataFrame({"snp": snps.astype(str).drop_duplicates().to_numpy(),
-                        "chr": parts[0].str.replace("^chr", "", regex=True).to_numpy(),
+        parts = pd.DataFrame({0: uniq.to_numpy(), 1: [None] * len(uniq)}, index=uniq.index)
+    out = pd.DataFrame({"snp": uniq.to_numpy(),
+                        "chr": parts[0].astype(str).str.replace("^chr", "", regex=True).to_numpy(),
                         "pos": pd.to_numeric(parts[1], errors="coerce").to_numpy()})
+    if lookup is not None and out["pos"].isna().any():
+        found = lookup(out.loc[out["pos"].isna(), "snp"])
+        if len(found):
+            found = found.assign(chr=found["chr"].astype(str), pos=pd.to_numeric(found["pos"]))
+            out = pd.concat([out.dropna(subset=["pos"]), found[["snp", "chr", "pos"]]], ignore_index=True)
     out = out.dropna(subset=["pos"])
     if chrom is not None:
         out = out[out["chr"] == str(chrom).replace("chr", "")]

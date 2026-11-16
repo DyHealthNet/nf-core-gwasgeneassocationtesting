@@ -237,7 +237,11 @@ def view(prefix, n_col, total_col, hits_col, rows):
     """The rows' columns for one view under the names the plot takes; sorted by reference genes beyond chance"""
     out = rows.assign(n=rows[n_col], k=rows[f"{prefix}_in_ref"], expected=rows[f"{prefix}_expected"],
                       enrichment=rows[f"{prefix}_enrichment"], p=rows[f"{prefix}_p"])
-    b = band(int(out[total_col].median()), int(out[hits_col].median()), max(10, int(out["n"].max() * 1.08)))
+    # One band fits every point only when all share the gene pool; else it is the median pool's, as a guide
+    total, hits = int(out[total_col].median()), int(out[hits_col].median())
+    shared = out[total_col].nunique() == 1 and out[hits_col].nunique() == 1
+    b = band(total, hits, min(total, max(10, int(out["n"].max() * 1.08))))
+    b = (*b, "range of chance (90 %)" if shared else "range of chance (90 %, median gene pool)")
     return out.assign(_excess=out["k"] - out["expected"]).sort_values("_excess", ascending=False), b
 
 

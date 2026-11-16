@@ -22,7 +22,7 @@ def mapped_snps(bundle, gene, mapping_id, trait_id, chrom=None):
     links to `gene`: on chromosome `chrom` only, or on all (TOM and Hi-C can link other chromosomes)"""
     snps = bundle.gene_snps(gene)
     snps = snps[snps["mapping_id"].astype(str) == mapping_id]
-    pos = snp_positions(snps["snp"], chrom)
+    pos = snp_positions(snps["snp"], chrom, lookup=bundle.snp_coords)
     if "source" in snps:
         pos = pos.merge(snps.drop_duplicates("snp")[["snp", "source"]], on="snp", how="left")
     if pos.empty:

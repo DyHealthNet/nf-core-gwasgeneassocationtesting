@@ -18,6 +18,7 @@ process BUILD_REPORT_DATA {
     path(hic_regions, stageAs: 'hic_regions/*')
     path(tissue_map)
     path(report_order)
+    path(bim)
 
     output:
     path "report_data",  emit: report_data
@@ -40,6 +41,7 @@ process BUILD_REPORT_DATA {
         --gwas-dir gwas \\
         --tissue-map "${tissue_map}" \\
         --order "${report_order}" \\
+        --bim "${bim}" \\
         --pipeline-version "${workflow.manifest.version}" \\
         --workers ${workers} \\
         ${snp_lists} \\
