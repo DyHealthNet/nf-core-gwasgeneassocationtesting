@@ -8,6 +8,7 @@ process TOM_MAPPING {
 
     input:
     tuple val(meta), path(tom_pairs), path(eqtl_pkl)
+    path gtf_file
 
     output:
     tuple val(meta), path("${meta.id}.pkl"), emit: tom_mapping_output
@@ -18,7 +19,7 @@ process TOM_MAPPING {
     tom_mapping.py \\
         --tom-pairs "${tom_pairs}" \\
         --eqtl-pkl "${eqtl_pkl}" \\
-        --gencode ${params.gtf_file} \\
+        --gencode "${gtf_file}" \\
         --output "${meta.id}.pkl"
 
     cat <<-END_VERSIONS > versions.yml

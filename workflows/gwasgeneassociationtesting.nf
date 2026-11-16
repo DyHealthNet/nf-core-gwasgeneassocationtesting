@@ -193,6 +193,14 @@ workflow GWASGENEASSOCIATIONTESTING {
                   "eqtl_tissue_file and/or hic_path."
         }
 
+        // PascalX native scores window-only rows with one symmetric --window (= pos_window_up)
+        if (params.run_pascalx && params.pascalx_mode == 'native' && has_pos && eqtl_id == "SKIP_EQTL" &&
+            hic_id == "SKIP_HIC" && pos_window_up != pos_window_down) {
+            error "FATAL: Row '${pheno}': --pascalx_mode native scores a symmetric window, but pos_window_up is " +
+                  "${pos_window_up} and pos_window_down ${pos_window_down}. Use --pascalx_mode mapping " +
+                  "(scores the pipeline's strand-aware window) or equal windows."
+        }
+
         def mapping_sig = sigOf(pos: pos_id, eqtl: eqtl_id, hic: hic_id, tom: tommap_id)
         def mapping_id  = sigId('merge', mapping_sig)
         def magma_sig   = sigOf(trait: pheno, gwas: gwas_files.collect { f -> canonicalPath(f) }.join(';'),
@@ -362,7 +370,7 @@ workflow GWASGENEASSOCIATIONTESTING {
         .combine( ch_eqtl_res.map { meta, f -> [ meta.id, f ] }, by: 0 )
         .map { _id, m, pairs, eqtl -> [ m, pairs, eqtl ] }
 
-    ch_tom_active = TOM_MAPPING(ch_tom_map_input).tom_mapping_output
+    ch_tom_active = TOM_MAPPING(ch_tom_map_input, gtf_file).tom_mapping_output
     ch_versions   = ch_versions.mix(TOM_MAPPING.out.versions.first())
     ch_tom_skip   = ch_tom_map_params.filter { meta -> meta.id == "SKIP_TOM" }.map { meta -> tuple(meta, []) }
     ch_tom_res    = ch_tom_active.mix(ch_tom_skip)
@@ -382,7 +390,7 @@ workflow GWASGENEASSOCIATIONTESTING {
         .combine( ch_tom_res.map { m, f -> [ m.id, f ] }, by: 0 )
         .map { _id, m, p, e, h, t -> [ m, p, e, h, t ] }
 
-    MERGE(ch_merge_input)
+    MERGE(ch_merge_input, gtf_file)
     ch_versions = ch_versions.mix(MERGE.out.versions.first())
 
     // =========================================================================
@@ -808,19 +816,19 @@ def buildMagmaManifest(rows) {
     def active = headers.findAll { h -> rows.any { r -> isValidManifestValue(r[h]) } }
     // Sorted, so the content is stable across runs and -resume keeps it
     def lines  = [active.join(',')] + rows.collect { r ->
-        active.collect { h -> isValidManifestValue(r[h]) ? r[h] : '' }.join(',')
+        active.collect { h -> isValidManifestValue(r[h]) ? csvField(r[h]) : '' }.join(',')
     }.sort()
     return lines.join('\n')
 }
 
-def isValidManifestValue(v) {
-    v != null && v.toString().trim() != '' && v != 'NONE' && !v.toString().startsWith('SKIP_')
+// CSV field, quoted when it holds a comma, quote or line break
+def csvField(v) {
+    def s = v.toString()
+    return (s ==~ /(?s).*[",\r\n].*/) ? '"' + s.replace('"', '""') + '"' : s
 }
 
-// "atrial_fibrillation" -> "Atrial Fibrillation"
-def prettyTrait(trait) {
-    if (!trait) return 'Unknown'
-    return trait.toString().split('_').collect { w -> w ? w.capitalize() : w }.join(' ')
+def isValidManifestValue(v) {
+    v != null && v.toString().trim() != '' && v != 'NONE' && !v.toString().startsWith('SKIP_')
 }
 
 // Same as METHODS in bin/mean_snp_pvalue.py

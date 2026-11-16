@@ -9,16 +9,16 @@
         "properties": {
             "gwas_phenocode": {
                 "type": "string",
-                "pattern": "^\\S+$",
-                "errorMessage": "Phenotype code must be provided and cannot contain spaces",
+                "pattern": "^[A-Za-z0-9._-]+$",
+                "errorMessage": "Phenotype code must be provided and may only contain letters, digits, '.', '_' and '-' (it names output folders and CSV fields)",
                 "meta": [
                     "id"
                 ]
             },
             "gwas_label": {
                 "type": "string",
-                "pattern": "^[^,]+$",
-                "errorMessage": "gwas_label must not contain commas",
+                "pattern": "^[^,\"]+$",
+                "errorMessage": "gwas_label must not contain commas or double quotes",
                 "description": "Name of the GWAS shown in the report (rows of the same GWAS share it). Defaults to the GWAS file name."
             },
             "gwas_file": {

@@ -7,6 +7,7 @@ process MERGE {
 
     input:
     tuple val(meta), path(pos_pkl), path(eqtl_pkl), path(hic_pkl), path(tom_pkl)
+    path gtf_file
 
     output:
     tuple val(meta), path("${meta.mapping_id}.annot"), emit: final_mapping_output
@@ -23,7 +24,7 @@ process MERGE {
 
     merge.py \\
         -i \$REAL_FILES \\
-        -g ${params.gtf_file} \\
+        -g ${gtf_file} \\
         -o ${meta.mapping_id}.annot
 
     cat <<-END_VERSIONS > versions.yml
