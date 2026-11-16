@@ -23,8 +23,6 @@ include { PREPARE_MA                  } from '../modules/local/prepare_ma/main'
 include { MBAT_COMBO                  } from '../modules/local/mbat_combo/main'
 include { MBAT_TO_GENESOUT            } from '../modules/local/mbat_to_genesout/main'
 include { BUILD_REPORT_DATA           } from '../modules/local/build_report_data/main'
-include { GENERATE_MAPPING_MULTIQC    } from '../modules/local/generate_mapping_multiqc/main'
-include { GENERATE_GENE_SCORE_MULTIQC } from '../modules/local/generate_gene_score_multiqc/main'
 include { MULTIQC                     } from '../modules/nf-core/multiqc/main'
 include { paramsSummaryMap            } from 'plugin/nf-schema'
 include { paramsSummaryMultiqc        } from '../subworkflows/nf-core/utils_nfcore_pipeline'
@@ -253,8 +251,6 @@ workflow GWASGENEASSOCIATIONTESTING {
     ch_tom_map_params            = ch_raw_input.map { row -> row.meta_tom_map }.unique()
     ch_merge_params              = ch_raw_input.map { row -> row.meta_merge }.unique()
     ch_magma_params              = ch_raw_input.flatMap { row -> row.scoring_units }.unique()
-    // Results shown in the reports (single rows and meta-analyses)
-    ch_result_params             = ch_raw_input.map { row -> row.meta_magma }.unique()
     ch_meta_requests             = ch_raw_input.map { row -> row.meta_request }.filter { req -> req }.unique()
 
     // =========================================================================
@@ -292,7 +288,7 @@ workflow GWASGENEASSOCIATIONTESTING {
                      newLine: true, sort: true,
                      seed: "mapping_id,positional_mapping_id,eqtl_mapping_id,hic_mapping_id,tom_mapping_id")
 
-    // sort: true keeps the -resume cache, otherwise the new mtime re-runs MultiQC
+    // sort: true keeps the -resume cache, otherwise the new mtime re-runs BUILD_REPORT_DATA
     // GWAS name only here, in meta_magma it would change every task hash
     ch_magma_manifest = ch_raw_input
         .map { row -> row.meta_magma + [ gwas: row.gwas_name ] }
@@ -564,7 +560,7 @@ workflow GWASGENEASSOCIATIONTESTING {
             ch_versions    = ch_versions.mix(HIC_REGIONS.out.versions.first())
             ch_hic_regions = HIC_REGIONS.out.regions.map { _meta, f -> f }.collect(sort: true).ifEmpty([])
         }
-        // Samplesheet row per analysis for the report order. Own file, so the MultiQC inputs stay the same
+        // Samplesheet row per analysis for the report order (own file, not a manifest column)
         def ch_report_order = ch_parsed_rows.toList()
             .map { rows ->
                 (["analysis_id,sheet_row"] + rows.withIndex().collect { r, i -> "${r.meta_magma.id},${i + 1}".toString() })
@@ -589,76 +585,10 @@ workflow GWASGENEASSOCIATIONTESTING {
     }
 
     // =========================================================================
-    // 5. MULTIQC DATA, per trait: mapping overview, by_tool, by_mapping
+    // 5. MULTIQC: nf-core default report (versions, parameters, methods);
+    //    results are compared in the Streamlit report (report_app/)
     // =========================================================================
 
-    // Tool = leading token of "<tool>_<hash>"
-    ch_scores_labeled = ch_gene_scores.map { meta, genes_out ->
-        def tool = meta.id.tokenize('_')[0]
-        tuple(meta + [ tool: tool ], genes_out)
-    }
-
-    // File lists are sorted by name so the task hash is stable for -resume
-
-    // --- by_tool: one tool, its mappings compared (needs >= 2) ---
-    ch_by_tool_groups = ch_scores_labeled
-        .map { meta, f -> tuple("${meta.trait_id}::${meta.tool}", meta, f) }
-        .groupTuple()
-        .map { _key, metas, files ->
-            def m   = metas[0]
-            def lbl = toolLabel(m.tool)
-            tuple([ id:           safeName("${m.trait_id}__tool-${m.tool}"),
-                    report_type:  'by_tool',
-                    trait:        m.trait_id,
-                    group_label:  lbl,
-                    report_title: "${prettyTrait(m.trait_id)} — ${lbl} (mapping comparison)" ],
-                  files.sort(false) { f -> f.name })
-        }
-        .filter { _meta, files -> files.size() >= 2 }
-
-    // --- by_mapping: one mapping, its tools compared (needs >= 2) ---
-    ch_by_mapping_groups = ch_scores_labeled
-        .map { meta, f -> tuple("${meta.trait_id}::${meta.mapping_id}", meta, f) }
-        .groupTuple()
-        .map { _key, metas, files ->
-            def m    = metas[0]
-            def lbl  = mappingLabel(m)
-            // Hash in the id, so mappings with the same label don't collide
-            def hash = m.mapping_id.toString().replaceFirst(/^merge_/, '')
-            tuple([ id:           safeName("${m.trait_id}__map-${lbl}-${hash}"),
-                    report_type:  'by_mapping',
-                    trait:        m.trait_id,
-                    group_label:  lbl,
-                    report_title: "${prettyTrait(m.trait_id)} — ${lbl} (tool comparison)" ],
-                  files.sort(false) { f -> f.name })
-        }
-        .filter { _meta, files -> files.size() >= 2 }
-
-    GENERATE_GENE_SCORE_MULTIQC(ch_by_tool_groups.mix(ch_by_mapping_groups), ch_magma_manifest.collect())
-    ch_versions = ch_versions.mix(GENERATE_GENE_SCORE_MULTIQC.out.versions.first())
-
-    // --- mapping overview ---
-    ch_mapping_overview_groups = ch_result_params
-        .map { m -> tuple(m.mapping_id, m.trait_id) }
-        .unique()
-        .combine( MERGE.out.final_mapping_output.map { mm, annot -> tuple(mm.mapping_id, annot) }, by: 0 )
-        .map { _mid, trait_id, annot -> tuple(trait_id, annot) }
-        .groupTuple()
-        .map { trait_id, annots ->
-            tuple([ id:           safeName("${trait_id}__mapping-overview"),
-                    trait:        trait_id,
-                    report_title: "${prettyTrait(trait_id)} — mapping overview" ],
-                  annots.sort(false) { a -> a.name })
-        }
-
-    GENERATE_MAPPING_MULTIQC(ch_mapping_overview_groups, ch_magma_manifest.collect())
-    ch_versions = ch_versions.mix(GENERATE_MAPPING_MULTIQC.out.versions.first())
-
-    // =========================================================================
-    // 6. MULTIQC REPORTS, one HTML per group
-    // =========================================================================
-
-    // Shared by every report
     def ch_collated_versions = softwareVersionsToYAML(ch_versions)
         .collectFile(
             storeDir: "${params.outdir}/pipeline_info",
@@ -675,29 +605,19 @@ workflow GWASGENEASSOCIATIONTESTING {
         : file("${projectDir}/assets/methods_description_template.yml", checkIfExists: true)
     def ch_methods_description = channel.value(methodsDescriptionText(ch_multiqc_custom_methods_description))
 
-    def ch_shared_mqc_files = channel.empty()
-        .mix(ch_collated_versions)
-        .mix(ch_workflow_summary.collectFile(name: 'workflow_summary_mqc.yaml'))
-        .mix(ch_methods_description.collectFile(name: 'methods_description_mqc.yaml', sort: true))
-        .collect()
-
     def ch_mqc_config = multiqc_config
         ? file(multiqc_config, checkIfExists: true)
         : file("${projectDir}/assets/multiqc_config.yml", checkIfExists: true)
     def ch_mqc_logo = multiqc_logo ? file(multiqc_logo, checkIfExists: true) : []
 
-    // combine() flattens the shared files: items = [ meta, report_dir, shared_1, ... ]
-    ch_multiqc_inputs = GENERATE_GENE_SCORE_MULTIQC.out.report_dir
-        .mix(GENERATE_MAPPING_MULTIQC.out.report_dir)
-        .combine(ch_shared_mqc_files)
-        .map { items ->
-            def meta  = items[0]
-            def files = items[1..-1]
-            [ meta, files, ch_mqc_config, ch_mqc_logo, [], [] ]
-        }
+    ch_multiqc_files = channel.empty()
+        .mix(ch_collated_versions)
+        .mix(ch_workflow_summary.collectFile(name: 'workflow_summary_mqc.yaml'))
+        .mix(ch_methods_description.collectFile(name: 'methods_description_mqc.yaml', sort: true))
+        .collect()
+        .map { files -> [ [ id: 'multiqc_report' ], files, ch_mqc_config, ch_mqc_logo, [], [] ] }
 
-    MULTIQC(ch_multiqc_inputs)
-    ch_versions = ch_versions.mix(MULTIQC.out.versions)
+    MULTIQC(ch_multiqc_files)
 
     emit:
     multiqc_report = MULTIQC.out.report.map { _meta, report -> [report] }.toList()
@@ -800,7 +720,7 @@ def checkSamplesheet(rows) {
                         "Please report this; renaming one of the files avoids it."
         }
     }
-    // Same trait, sample sizes and mapping must be the same GWAS: reports and MultiQC key
+    // Same trait, sample sizes and mapping must be the same GWAS: the report keys
     // results by trait, tool and mapping
     rows.groupBy { r -> "${r.pheno}|${r.ns}|${r.meta_magma.mapping_id}".toString() }.each { _k, group ->
         def variants = group.collect { r -> "'${r.gwas_name}' = ${gwasPaths(r).collect { f -> f.tokenize('/')[-1] }}" }.unique()
@@ -925,36 +845,6 @@ def parseBaselineMethods(value) {
               "Valid methods are: ${valid.join(', ')}."
     }
     return methods
-}
-
-// Display label of a tool prefix
-def toolLabel(tool) {
-    def labels = [ magma: 'MAGMA', baseline: 'Mean-SNP-p baseline', pascalx: 'PascalX', mbat: 'mBAT-combo',
-                   fastbat: 'fastBAT', 'mbat-only': 'mBAT' ]
-    def name = tool?.toString() ?: ''
-    if (name.startsWith('baseline-')) {
-        def method = name.substring('baseline-'.length())
-        return baselineMethodLabels().getOrDefault(method, "Baseline ${method}")
-    }
-    return labels.getOrDefault(tool, tool)
-}
-
-// Mapping label like in bin/utils.py, e.g. "U10D10+HiC-adultbrain"
-def mappingLabel(m) {
-    def parts = []
-    if (isValidManifestValue(m.pos_up) && isValidManifestValue(m.pos_down)) {
-        parts << "U${(m.pos_up as int).intdiv(1000)}D${(m.pos_down as int).intdiv(1000)}"
-    }
-    if (isValidManifestValue(m.eqtl_tissue)) {
-        parts << "EQTL-${m.eqtl_tissue}"
-    }
-    if (isValidManifestValue(m.hic_file)) {
-        parts << "HiC-${m.hic_file.toString().replace('_hic', '').replace('hic_', '')}"
-    }
-    if (isValidManifestValue(m.tom_expr)) {
-        parts << "TOM-${m.tom_expr}"
-    }
-    return parts ? parts.join('+') : 'unmapped'
 }
 
 // Safe for ids and file names

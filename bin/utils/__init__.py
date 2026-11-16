@@ -1,16 +1,16 @@
 from .utils import (
-    string_replace_multiple,
-    write_yaml,
-    map_gene_symbols,
-    merge_manifest_metadata,
+    build_strategy_name,
+    drop_uniform_hic_anchor,
     hic_anchor_tag,
+    split_tool_id,
+    tool_label,
 )
 
 
 __all__ = [
-    "string_replace_multiple",
-    "write_yaml",
-    "map_gene_symbols",
-    "merge_manifest_metadata",
+    "build_strategy_name",
+    "drop_uniform_hic_anchor",
     "hic_anchor_tag",
+    "split_tool_id",
+    "tool_label",
 ]

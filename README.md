@@ -24,7 +24,7 @@
 **nf-core/gwasgeneassociationtesting** turns GWAS summary statistics into gene-level
 association scores. It harmonises the input GWAS, assigns SNPs to genes using one or
 more mapping strategies, scores genes with one or more statistical methods, and
-produces MultiQC reports that compare those choices against each other.
+compares those choices in an interactive Streamlit report (`report_app/`).
 
 The point of the pipeline is that **mapping strategy and scoring method are
 independent axes**: every scoring method consumes the same SNP-to-gene annotation and
@@ -44,7 +44,7 @@ and gene scores feed straight into downstream network analyses such as the
    - [**PascalX**](https://github.com/BergmannLab/PascalX) (LD-aware p-value aggregation, optionally GPU-accelerated)
    - **mBAT-combo** (ACAT of fastBAT and mBAT; Bakshi et al., Sci Rep 2016; Li et al., Am J Hum Genet 2023; own Python implementation on custom SNP sets), and fastBAT / mBAT on their own
    - **SNP-p-value baselines** (mean-χ², Fisher, Šidák min-p, mean-p — several at once)
-5. Summarise and compare everything with [MultiQC](http://multiqc.info/)
+5. Compare everything in the Streamlit report; a [MultiQC](http://multiqc.info/) report records software versions and parameters
 
 See [mapping strategies](docs/mapping_strategies.md) and [scoring methods](docs/scoring_methods.md)
 for the samplesheet columns, the co-expression network step, how to enable several
@@ -137,7 +137,7 @@ TOM-specific parameters: `--tom_threshold` (0.15), `--tom_cut_height` (110000),
 ### Gene-scoring methods
 
 Enable any combination — each result is reported as its own tool and compared in the
-MultiQC reports.
+Streamlit report.
 
 ```bash
 --run_magma                       # MAGMA (default: on)
@@ -213,16 +213,12 @@ Results are written to `--outdir`, one subdirectory per step:
 | `magma/`, `pascalx/`, `mbat_combo/`, `fastbat/`, `mbat/`, `mean_snp_pvalue/` | Gene scores as `<tool>_<hash>.genes.out`, all in the MAGMA column layout (`GENE CHR START STOP NSNPS NPARAM N ZSTAT P`) |
 | `summaries/` | Per-result top-gene tables and headline statistics |
 | `gene_annotation/`, `pascalx_refpanel/` | Derived reference data built once and reused (gene annotation from the GTF; PascalX panel when not supplied) |
-| `multiqc/` | One HTML per report group (see below) |
+| `report_data/` | Parquet bundle for the Streamlit report (`report_app/`) |
+| `multiqc/` | nf-core default MultiQC report (software versions, parameters, methods) |
 | `pipeline_info/` | Execution reports, software versions |
 
 Gene-score files share a `<hash>` across tools for the same (trait × mapping)
-combination, which is how the reports line results up. Three report families are
-produced, each scoped to one trait:
-
-- **mapping overview** — structural comparison of that trait's mapping strategies
-- **by_tool** — one scoring tool, its mapping strategies compared
-- **by_mapping** — one mapping strategy, its scoring tools compared
+combination, which is how the report lines results up.
 
 Because every method emits the same `.genes.out` format, the outputs feed directly into
 downstream gene-level analyses such as the
