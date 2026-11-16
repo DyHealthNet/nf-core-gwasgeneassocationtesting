@@ -171,8 +171,8 @@ reported as its own tool** (`baseline-<method>`):
 --pascalx_mode native    # PascalX's own positional-window assignment
 ```
 
-- **`mapping`** gives PascalX the same SNP sets MAGMA and mBAT-combo receive
-  (positional + eQTL + Hi-C + TOM), so all tools are directly comparable.
+- **`mapping`** gives PascalX the SNP sets MAGMA and mBAT-combo receive, without SNPs on another chromosome than the gene (PascalX computes LD per chromosome; they are counted in `pascalx/<id>.trans_snps.tsv`)
+  (positional + eQTL + Hi-C + TOM), so the tools are comparable on the same cis SNPs.
 - **`native`** lets PascalX do its own windowing, using each row's `pos_window_up`. Only
   window-only rows are scored in this mode, because PascalX's window logic cannot
   express eQTL or Hi-C links.

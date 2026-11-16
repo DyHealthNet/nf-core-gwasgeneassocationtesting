@@ -2,7 +2,12 @@
 """Score genes with PascalX and write MAGMA ``.genes.out``
 
 SNP sets from --mapping-annot or PascalX's own --window. NPARAM is written as 0,
-ZSTAT is derived from P
+ZSTAT is derived from P.
+
+Mapping mode scores exactly the .annot SNPs on the gene's chromosome: the gene body is
+not added (joint=False), and SNPs on other chromosomes (trans, from TOM or Hi-C) are
+left out because PascalX computes LD per chromosome. With --bim they are counted per
+gene in {out}.trans_snps.tsv (docs/scoring_methods.md)
 """
 import argparse
 import multiprocessing
@@ -38,6 +43,9 @@ def parse_args():
     parser.add_argument("--mapping-annot", default=None,
                         help="MAGMA .annot file with explicit SNP-to-gene mapping. "
                              "If omitted, PascalX uses its own window-based mapping.")
+    parser.add_argument("--bim", default=None,
+                        help="Reference .bim (SNP chromosomes); with --mapping-annot, SNPs on another "
+                             "chromosome than their gene are dropped and counted.")
     args = parser.parse_args()
     return args
 
@@ -51,23 +59,59 @@ def load_gene_positions(annotation):
     return pos
 
 
-def annot_to_mapping(annot_file, out_file):
-    """Expand a MAGMA .annot (gene <tab> chr:start:end <tab> snp1 snp2 ...) into the
-    one-pair-per-line ``gene_id <tab> snp_id`` format expected by PascalX load_mapping"""
-    n = 0
-    with open(annot_file) as fin, open(out_file, "w") as fout:
+def norm_chr(c):
+    """'chr1' / '1' -> '1', 'X' -> '23' (the .bim code)"""
+    c = str(c).strip().replace("chr", "")
+    return {"X": "23", "Y": "24", "MT": "26", "M": "26"}.get(c, c)
+
+
+def read_annot(annot_file):
+    """MAGMA .annot (gene <tab> chr:start:end <tab> snp1 snp2 ...) -> {gene: [snps]}"""
+    sets = {}
+    with open(annot_file) as fin:
         for line in fin:
             if line.startswith("#"):
                 continue
             fields = line.rstrip("\n").split("\t")
             if len(fields) < 3:
                 continue
-            gene = fields[0]
-            for snp in fields[2:]:
-                if snp:
-                    fout.write(f"{gene}\t{snp}\n")
-                    n += 1
-    return n
+            sets[fields[0]] = [snp for snp in fields[2:] if snp]
+    return sets
+
+
+def snp_chromosomes(bim, wanted):
+    """{snp: chromosome} from the .bim for the SNPs in wanted"""
+    out = {}
+    for chunk in pd.read_csv(bim, sep=r"\s+", header=None, usecols=[0, 1], names=["chr", "snp"],
+                             dtype=str, chunksize=5_000_000):
+        chunk = chunk[chunk["snp"].isin(wanted)]
+        out.update(zip(chunk["snp"], chunk["chr"].map(norm_chr)))
+    return out
+
+
+def annot_to_mapping(sets, out_file, positions=None, snp_chr=None, trans_file=None):
+    """Write the one-pair-per-line ``gene_id <tab> snp_id`` format expected by PascalX
+    load_mapping. With positions and snp_chr, trans pairs are left out and counted per
+    gene in trans_file. Returns (pairs written, trans pairs, genes with trans pairs)"""
+    n = n_trans = 0
+    trans_rows = []
+    with open(out_file, "w") as fout:
+        for gene, snps in sets.items():
+            if snp_chr is not None and gene in positions:
+                gchr = norm_chr(positions[gene][0])
+                trans = [snp for snp in snps if snp in snp_chr and snp_chr[snp] != gchr]
+                if trans:
+                    trans_rows.append((gene, len(snps), len(trans)))
+                    n_trans += len(trans)
+                    drop = set(trans)
+                    snps = [snp for snp in snps if snp not in drop]
+            for snp in snps:
+                fout.write(f"{gene}\t{snp}\n")
+                n += 1
+    if trans_file is not None:
+        pd.DataFrame(trans_rows, columns=["GENE", "NSNPS_MAPPED", "NSNPS_TRANS"]).to_csv(
+            trans_file, sep="\t", index=False)
+    return n, n_trans, len(trans_rows)
 
 
 def main():
@@ -81,11 +125,22 @@ def main():
     scorer.load_genome(args.annotation, cid=0, ccol=1, cstx=2, cetx=3, cs=4, csymb=0, header=False)
     scorer.load_GWAS(args.gwas, rscol=0, pcol=1, header=True, delimiter="\t")
 
+    positions = load_gene_positions(args.annotation)
     if args.mapping_annot:
         mapping_file = f"{args.out}.mapping.tsv"
-        n_pairs = annot_to_mapping(args.mapping_annot, mapping_file)
+        sets = read_annot(args.mapping_annot)
+        snp_chr = None
+        if args.bim:
+            snp_chr = snp_chromosomes(args.bim, {snp for snps in sets.values() for snp in snps})
+        n_pairs, n_trans, n_genes = annot_to_mapping(sets, mapping_file, positions, snp_chr,
+                                                     f"{args.out}.trans_snps.tsv" if args.bim else None)
         print(f"Loaded {n_pairs} gene-SNP pairs from {args.mapping_annot}")
-        scorer.load_mapping(mapping_file, gcol=0, rcol=1, delimiter="\t", header=False)
+        if n_trans:
+            print(f"WARNING: {n_trans} gene-SNP pairs of {n_genes} genes lie on another chromosome "
+                  f"than their gene; PascalX scores cis SNPs only, so they are left out "
+                  f"(listed in {args.out}.trans_snps.tsv)")
+        # joint=False: only the mapped SNPs, PascalX would otherwise add the gene body
+        scorer.load_mapping(mapping_file, gcol=0, rcol=1, delimiter="\t", header=False, joint=False)
     else:
         print(f"No external mapping loaded — using PascalX's own window=±{args.window} bp.")
 
@@ -98,8 +153,6 @@ def main():
 
     scores = pd.read_csv(tmp_path, sep=r"\s+", header=None, names=["GENE", "P"])
     scores = scores.dropna(subset=["P"])
-
-    positions = load_gene_positions(args.annotation)
 
     rows = []
     for _, r in scores.iterrows():
