@@ -38,6 +38,11 @@ The pipeline stops early with a `FATAL` message when:
 
 - **Recommended:** 0 kb / 0 kb, i.e. only SNPs inside the gene. This is what MAGMA and nMAGMA use by default.
 - Larger windows (10 or 50 kb) add genes and SNPs, but they also bring in neighbouring signal. In the 2026-11-12 run, the agreement between methods was slightly lower with 10/50 kb windows (see [scoring_methods.md](scoring_methods.md#how-well-the-methods-agree)).
+- **Chromosome codes:** GTF, BIM, Hi-C and eQTL chromosomes are compared as PLINK codes (`X` = 23, `Y` = 24,
+  `XY` = 25, `M`/`MT` = 26; `chr` prefix ignored, `clean_chr()` in `bin/snp_matching.py`). Until 2026-11-16 the
+  positional and Hi-C mappings compared GTF `X` with BIM `23` and silently mapped **no chrX gene** (EUR panel:
+  933,348 chrX SNPs; GENCODE v19: 2,392 chrX genes). Now chrX genes are mapped; MAGMA and the baselines score them
+  when the GWAS has chrX SNPs. PascalX and mBAT still score autosomes only (`gene_annotation.tsv`).
 
 ## eQTL
 
@@ -52,7 +57,13 @@ The pipeline stops early with a `FATAL` message when:
 
 ## Hi-C
 
-- **Input:** a `.bedpe` file of chromatin interactions.
+- **Input:** chromatin interactions as `.bedpe`, `.bedpe.gz` (header line optional; extra columns are kept, so
+  `hic_*_col` can point anywhere), `.cool` or `.mcool` (with `hic_resolution`). Other suffixes stop the run. The GTF
+  may be gzipped. Checked with small fixtures 2026-11-16; before, `.cool` and gzipped files failed in the chunk
+  runner and a column after the score shifted the read.
+- **Coordinates:** BEDPE and cool anchors are 0-based half-open `[start, end)`, BIM positions 1-based, so a SNP is
+  in an anchor when `start < pos ≤ end`. Until 2026-11-16 `pos = start` counted too, which put every SNP on a bin
+  border into both neighbouring bins: 4,972 of the 25,063,419 EUR panel SNPs (0.02 %) at 5 kb (3DIV) resolution.
 - **How it works (as in H-MAGMA):** a SNP in one anchor is linked to a gene whose region overlaps the other anchor.
 - **Anchor type** (`hic_anchor`, default `promoter`): the gene region the other anchor has to overlap.
   - `promoter` = 2 kb upstream of each TSS;

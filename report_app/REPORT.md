@@ -92,6 +92,16 @@ Mappings, Gene scores, Compare, Gene lookup, Reference comparison, About. Data c
   first). Not a manifest column, which would change the MultiQC inputs. Older bundles have no `sheet_row`: the
   Samplesheet option is hidden there and the tissue matching skips criterion 3.
 - Order affects results in Compare's ΔZ, which is now **independent of the order**: see Compare view.
+- **Mapping labels are unique per mapping** (`build_report_data.unique_mapping_labels`, 2026-11-16, Codex H8):
+  views key dicts, pivots and plot data by `mapping_label`, so two mappings that differ only in a setting the label
+  leaves out (eQTL p 0.05 vs 0.01) overwrote each other. They now get the differing settings appended
+  (`U0D0 EQTL Cortex (eqtl_pval 0.01)`, else the mapping id). `source_parts` then reads the suffix as part of the
+  last source's detail, which gives the two their own colours. Bundles built before keep the old labels.
+- **SNP positions**: the locus code reads chr / pos from `CHR:POS:...` ids. Ids without a position (rsIDs) come
+  from `snp_positions.parquet` (BIM chr / pos of the mapped non-coordinate SNPs, only written when there are some;
+  `Bundle.snp_coords`, passed as `lookup` to `locus.snp_positions`). Before 2026-11-16 such SNPs were dropped silently.
+- A run whose `.genes.out` has no genes is in `runs` but not in `run_index`; `Bundle.run_scores` returns an empty
+  frame for it (was KeyError).
 
 ## Z vs p
 
@@ -397,6 +407,12 @@ page opens a gene (it sets `gene_q`), only the merge distance is restored and th
   `single-cell`; Styler refuses more than 250 000 cells, then the table is plain.
 - `st.html` runs `<script>` only with `unsafe_allow_javascript=True`; sidebar switch CSS is in `app.py`.
 - `st.dialog` (fullscreen) and the PNG download copy the figure after all adjustments, so they include the legend.
+
+## Reference comparison: chance band
+
+One grey band for all points is only exact when they share the gene pool (`total` and reference hits). Otherwise
+it is the band of the median pool, labelled "range of chance (90 %, median gene pool)" (2026-11-16, Codex M21);
+each point's tooltip p-value uses its own pool. Draws are capped at the pool size.
 
 ## Writing style for charts
 

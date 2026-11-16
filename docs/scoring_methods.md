@@ -2,7 +2,7 @@
 
 A gene-scoring method takes the SNP-level GWAS results of a gene's SNPs and turns them into one gene-level p-value.
 
-All methods write the same MAGMA `.genes.out` columns (`GENE CHR START STOP NSNPS NPARAM N ZSTAT P`). Because of that, the report, MultiQC and GENE_META treat every method the same way. How SNPs are assigned to genes is described in [mapping_strategies.md](mapping_strategies.md).
+All methods write the same MAGMA `.genes.out` columns (`GENE CHR START STOP NSNPS NPARAM N ZSTAT P`). Because of that, the report and GENE_META treat every method the same way. How SNPs are assigned to genes is described in [mapping_strategies.md](mapping_strategies.md).
 
 Legend used in this file:
 
@@ -43,7 +43,7 @@ flowchart LR
     MAP["Mappings → MERGE"] --> ANNOT[/".annot<br/>gene → SNP set"/]
     NORM & ANNOT --> MAGMA & BASE["Baselines"] & PX["PascalX"]
     MA & ANNOT --> MB["mbat_combo.py<br/>fastBAT · mBAT · ACAT"]
-    MAGMA & BASE & PX & MB --> OUT[/"*.genes.out"/] --> META["GENE_META<br/>(meta rows)"] & REP["Report / MultiQC"]
+    MAGMA & BASE & PX & MB --> OUT[/"*.genes.out"/] --> META["GENE_META<br/>(meta rows)"] & REP["Report"]
 ```
 
 ## Requirements per method
@@ -60,7 +60,7 @@ flowchart LR
 | Parameter | Default | Recommendation |
 |---|---|---|
 | `--magma_maf`, `--magma_prune` | unset (MAGMA's own defaults, as in the nMAGMA paper) | **Recommended:** leave unset. |
-| `--pascalx_mode` | `mapping` | **Recommended:** `mapping`, so PascalX is directly comparable with the other methods. `native` uses PascalX's own window (the row's `pos_window_up`) and only scores rows that use positional windows alone. |
+| `--pascalx_mode` | `mapping` | **Recommended:** `mapping`, so PascalX is directly comparable with the other methods. `native` uses PascalX's own window (the row's `pos_window_up`) and only scores rows that use positional windows alone. PascalX's window is symmetric, so a window-only row with `pos_window_up` ≠ `pos_window_down` stops the run in `native` mode (it would get ±up). |
 | `--pascalx_maf` | 0.05 | **Recommended:** 0.05. If you lower it, go no further than 0.01 (see the MAF benchmark below). |
 | `--pascalx_varcutoff` | 0.99 | **Recommended:** 0.99. Between 0.95 and 1.0 it barely changes the results (ρ ≥ 0.997). |
 | `--pascalx_gpu` | false (`custom_nextflow.config`: **true**) | Optional. It needs a CUDA node; the setup is described in [resources_and_troubleshooting.md](resources_and_troubleshooting.md#pascalx). |
@@ -111,6 +111,12 @@ fastBAT and mBAT (`--run_fastbat`, `--run_mbat`) score exactly the genes of mBAT
 **Compared with GCTA's own `--mBAT-combo`**, the pipeline also scores genes with only 1 SNP and genes with more than 10,000 SNPs. GCTA 1.94.1 skips both in its window mode. Until 2026-11-14 the pipeline lost sets with more than 20,000 SNPs (GCTA 1.94.1 `--fastBAT` ignored them: 17 Hi-C+eQTL+TOM Cortex genes); since fastBAT is computed in `mbat_combo.py`, sets of any size are scored. The mBAT part is equivalent to GCTA ([validation.md](validation.md#mbat-against-gctas-native---mbat-combo)); P_fastBAT now uses an exact p value instead of GCTA's saddlepoint approximation ([validation.md](validation.md#fastbat-in-python-clean-room-replacement-of-gcta---fastbat)).
 
 SNPs that are monomorphic in the panel are dropped by mBAT before the LD step. Only if no SNP is left does the gene drop out.
+
+**`NSNPS` / `NPARAM` are not the same quantity in every method** (code review L4, documented 2026-11-16, values
+unchanged): MAGMA writes its SNP count and the number of PCs it kept; PascalX the SNPs it used and `NPARAM = 0`
+(no such value); mBAT-combo, fastBAT and mBAT write in both columns the usable SNPs **before** the fastBAT pruning
+(No.SNPs; the pruned count and No.Eigenvalues are only in `mbat_<id>.gene.assoc.mbat`); GENE_META turns 0 into 1.
+Compare methods on Z / p, not on these columns.
 
 ### PascalX scores cis SNPs only (code review C2, 2026-11-16)
 

@@ -32,7 +32,7 @@ Run `results_mbat_combo` of 2026-11-12:
 | Hyperthreading | `--cpus-per-task=N` on exbio-cpu gives N/2 physical cores | – |
 | Reference data | `/nfs/data/DyHealthNet/gwasgeneassociationtesting/` (1000G EUR, GENCODE v19, GTEx lookup) | `custom_nextflow.config` |
 | Work directory | `/nfs/scratch/DyHealthNet/gwasgeneassociationtesting/l.sima/work` | `custom_nextflow.config` |
-| Prebuilt environments | CALCULATE_TOM (PyWGCNA, pip only), HIC_MAPPING, the MultiQC generators | `custom_nextflow.config` |
+| Prebuilt environments | CALCULATE_TOM (PyWGCNA, pip only), HIC_MAPPING | `custom_nextflow.config` |
 | Live monitoring (optional) | Seqera Platform via `-with-tower`, added automatically when `TOWER_ACCESS_TOKEN` is set or `~/.nextflow/seqera_token` exists | `test_results/launch_pipeline.sbatch.sh` |
 
 Live monitoring (2026-11-14): `api.cloud.seqera.io` is reachable from `norm` and from `exbio-cpu` nodes (HTTP 200).

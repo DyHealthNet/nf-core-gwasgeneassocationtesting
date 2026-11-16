@@ -46,6 +46,8 @@ The following changes make the results differ from the original code. Each one i
 | PascalX `mapping` mode without the gene body (2026-11-16, C2, E1 (a)) | rows with eQTL / Hi-C / TOM: gene-body SNPs that the mapping does not contain are no longer added; trans SNPs stay out but are counted | PascalX `joint=True` default ([scoring_methods.md](scoring_methods.md#pascalx-scores-cis-snps-only-code-review-c2-2026-11-16)) |
 | fastBAT / mBAT / mBAT-combo drop palindromic SNPs with MAF > 0.4 (2026-11-16, M1/A-M2, E6 (a)) | 0.95–1.84 % of the GWAS SNPs (T2D, PGC1, PGC2) | strand and so the sign of z cannot be resolved ([scoring_methods.md](scoring_methods.md#palindromic-snps-in-fastbat-and-mbat)) |
 | GWAS rows with impossible values dropped (2026-11-16, H4/A-H1, E4 (a)) | 0 rows in the 5 example GWAS (scan in the step-2 section below); other files lose only rows that had no valid value | p outside [0, 1], infinite effects etc. reached the scores (beta = inf gave P = 0) |
+| Hi-C anchors 0-based half-open (2026-11-16, code review M3) | Hi-C rows: a SNP exactly on an anchor start no longer joins that anchor; 4,972 of 25,063,419 EUR panel SNPs (0.02 %) lie on a 5 kb bin border and were in both neighbouring bins | BEDPE/cool `[start, end)` vs 1-based BIM: `start < pos ≤ end` ([mapping_strategies.md](mapping_strategies.md#hi-c)) |
+| chrX genes in positional and Hi-C mappings (2026-11-16, M2) | positional / Hi-C rows: chrX genes (2,392 in GENCODE v19) are now mapped and scored by MAGMA and the baselines when the GWAS has chrX SNPs; PascalX / mBAT unchanged (autosomes only) | GTF `X` and BIM `23` never matched ([mapping_strategies.md](mapping_strategies.md#positional)) |
 | mBAT: SVD fallback via the Gram matrix (2026-11-13) | 16 genes in 26 SCZ tasks get a result instead of none | LAPACK `dgesdd` sometimes does not converge ("error code 1"); the new path gives GCTA's value exactly (ENSG00000253322: 57 eigenvalues, P_mBAT 0.068679) |
 
 The mBAT changes are described in detail in [pascalx_mbat_combo_internals.md](pascalx_mbat_combo_internals.md#step-3--mbat-quadratic-form--acat-combine-mbat_combopy).
@@ -85,6 +87,32 @@ The principle questions E1–E8 of the plan (`test_results/codex_review_2026-11/
 | E8 M5 samplesheet gaps | (a) | one of `pos_window_up/down` → stop; no mapping → stop; settings without their mapping → warning | not run (Groovy; `nextflow lint` passes) | none |
 
 **Not tested by execution:** the Groovy parts (ids, `checkSamplesheet()`, `bfileTrio()`, meta assembly) can only run inside Nextflow; they passed `nextflow lint`, and the id formulas were reproduced in Python. The next pipeline run is their test.
+
+## Code review 2026-11, step 3 (2026-11-16)
+
+Smaller robustness and report fixes of the plan (`test_results/codex_review_2026-11/MASSNAHMENPLAN.md`, step 3).
+Tests (scratchpad, 2026-11-16): `test_step3_mapping.py` 13/13 (Hi-C env), `test_step3_prune.py` 2/2 (mBAT env),
+`test_step3_report.py` 11/11 (report env), `test_step1_hic.py` 2/2; `nextflow lint` 28 files without error; the
+app smoke test (`report_app/tests/smoke_test.py`) ALL OK on `results_t2d/report_data` and the Codex synthetic bundle. The
+step-1/2 tests were rerun against the new code: `test_step2.py` 36/36, the four Codex mBAT harnesses and
+`synthetic_core.py` / `synthetic_extra.py` give the same output as before the step-3 changes (only timestamps and
+traceback line numbers differ).
+
+| Item | Change | Test (fixture → result) | Rerun needed |
+|---|---|---|---|
+| M3 Hi-C borders | `map_hic_to_genes_and_snps`: SNP in anchor when `start < pos ≤ end` | anchor `[100000, 100100)`: SNPs at 100000 / 100001 / 100100 / 100101 → only 100001 and 100100 | Hi-C rows (0.02 % of the panel SNPs on 5 kb borders) |
+| M2 chromosome X | `clean_chr()` (PLINK codes X 23, Y 24, XY 25, M/MT 26, case and `chr` ignored) used by positional mapping and NORMALIZE / eQTL; Hi-C `ensure_chr()` gives `chr23` for `X`, `chrX`, `23` | BIM `23` + GTF `chrX`: positional and Hi-C map the chrX gene (was none) | positional / Hi-C rows (chrX genes for MAGMA and baselines) |
+| H9 GTF as input | MERGE and TOM_MAPPING get the GTF as a `path` input (was `params.gtf_file` read from the task) | MERGE with `.gtf.gz`; `nextflow lint` | none (new ids rerun these anyway) |
+| M4 compressed / other formats | samplesheet schema: `hic_path` must end in `.bedpe`, `.bedpe.gz`, `.cool` or `.mcool` (all 6 sheets pass); chunk runner: `.cool` / `.mcool` passed whole to `hic_mapping.py`, `.bedpe.gz` read with gzip, all columns kept; `hic_file_format()` stops on other suffixes; Hi-C accepts `.gtf.gz` (also exon anchors); TXT gene list unpacked (was a tuple); TOM_MAPPING opens `.gtf.gz` | the same 2 contacts as `.bedpe`, `.bedpe.gz` with header, 7 columns without header, a leading extra column (indices +1), `.cool` → identical mapping; `.txt` → stop; TOM and MERGE with `.gtf.gz` | none |
+| A-M4 mBAT pruning memory | `fastbat_prune` in two passes over the 256-row blocks (edge counts, then drops), no edge list | 900 random sets (n 1–700, dense LD, exact duplicates, r² 0.5 / 0.9 / 0.99): keep masks identical to the old code. All pairs in LD: n = 3,000 / 6,000 → old 113 / 450 MB (×4), new 43 / 88 MB (×2); extrapolated n = 28,000: ~9.8 GB → ~0.4 GB. Time: equal without LD pairs (6,000 SNPs 0.31 s), +26 % when all are in LD (0.95 → 1.20 s) | none (same result) |
+| M17 PascalX native | a window-only row with `pos_window_up` ≠ `pos_window_down` stops the run in `--pascalx_mode native` | Groovy, `nextflow lint` only | none |
+| L4 NSNPS / NPARAM | documented ([scoring_methods.md](scoring_methods.md#which-genes-each-method-scores)), values unchanged | – | none |
+| M13 manifest CSV | `gwas_phenocode` only `[A-Za-z0-9._-]` (`a:b` and `a/b` gave the same folder name), `gwas_label` no `,` or `"`; manifest fields with `,` / `"` are CSV-quoted (`csvField()`) | the 6 sheets in `assets/` pass the new pattern; Groovy part `nextflow lint` only | none |
+| H8 equal mapping labels | `build_report_data.py`: mappings with the same label get the differing settings appended (`U0D0 EQTL Cortex (eqtl_pval 0.01)`), else their id | 0.05 vs 0.01 → two labels | report bundle |
+| M10 run without genes | `Bundle.run_scores` returns an empty frame (was KeyError) | – | none |
+| M11 rsID SNPs in the locus plot | BUILD_REPORT_DATA gets `--bim_file` and writes `snp_positions.parquet` for mapped SNPs whose id is not `CHR:POS:…`; `locus.snp_positions(lookup=)` places them | `rs1`, `rs2`, `1:100:A:G`, unknown `rs9` → 3 placed, `rs9` dropped; EUR ids are all `CHR:POS:…` → no file | report bundle (with `--report_snp_lists`) |
+| M21 chance band | Reference plot: the band is labelled "median gene pool" when the points have different gene pools; draws capped at the pool size; the tooltip p-values were already per point | legend label in both cases | none |
+| MultiQC | own MultiQC generators (`GENERATE_MAPPING_MULTIQC`, `GENERATE_GENE_SCORE_MULTIQC`, `bin/generate_*multiqc*.py`) removed; MULTIQC writes the nf-core default report (versions, parameters, methods) to `multiqc/multiqc_report.html`; MultiQC-only helpers left `bin/utils.py`. nf-core: MultiQC is no MUST, only a default template feature; lint lists `assets/multiqc_config.yml` as a file that *should* exist (pages saved in `docs/nf-core_docs/`, git-ignored) | `nextflow lint`; `test_step3_report.py` imports `bin/utils` | none (no scores change) |
 
 ## mBAT against the authors' code
 

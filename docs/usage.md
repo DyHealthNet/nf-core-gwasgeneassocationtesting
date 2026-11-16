@@ -11,7 +11,7 @@ The pipeline takes GWAS summary statistics and computes gene-level association s
 1. it normalizes the GWAS files;
 2. it assigns SNPs to genes with one or more mappings (positional, eQTL, Hi-C, TOM);
 3. it scores the genes with one or more methods (MAGMA, PascalX, mBAT-combo, baselines);
-4. it compares everything in MultiQC and in an interactive report.
+4. it compares everything in an interactive report (MultiQC only records software versions and parameters).
 
 The pipeline is meant to work with little effort. Every adjustable value has a sensible default, and only the points under **Required** have to be provided.
 
@@ -94,7 +94,7 @@ atrial_fibrillation_eqtl_tom,/data/afib.tbl,1030836,0,0,/data/Brain_Cortex.v8.si
 
 | Column | Required | Description |
 | --- | --- | --- |
-| `gwas_phenocode` | **yes** | Name of the row; identifies the analysis in all reports. |
+| `gwas_phenocode` | **yes** | Name of the row; identifies the analysis in all reports. Letters, digits, `.`, `_` and `-` only (it names output folders and CSV fields). |
 | `gwas_file` | **yes** | Path to the GWAS summary statistics, or a list of files for a meta-analysis (see below). |
 | `num_samples` | **yes** | GWAS sample size (N), passed to the gene-scoring methods. A list needs one value per file. |
 | `gwas_label` | no | Name of the GWAS in the report. Every row of one GWAS must use the same label. Defaults to the file name. |
@@ -115,7 +115,7 @@ GWAS and eQTL variants are matched to the panel (`--bim_file`) by chromosome, po
 
 Before the first task, `checkSamplesheet()` stops with `FATAL: the samplesheet is inconsistent` when:
 
-1. several rows with the same phenocode, sample sizes and mapping point to different GWAS files (reports and MultiQC key results by trait, tool and mapping);
+1. several rows with the same phenocode, sample sizes and mapping point to different GWAS files (the report keys results by trait, tool and mapping);
 2. one set of files carries several `gwas_label`s;
 3. one `gwas_label` is used for several sets of files;
 4. one id stands for two different settings (a hash collision, see [Analysis ids](#analysis-ids)).
@@ -178,7 +178,7 @@ Lists in square brackets need quotes in a CSV. Alternatively `/data/pgc1.txt.gz;
 
 ## Interactive report
 
-Besides the MultiQC reports, the pipeline writes `<outdir>/report_data/`, a compact
+The pipeline writes `<outdir>/report_data/`, a compact
 Parquet bundle that the Streamlit app in `report_app/` opens. The app compares runs
 across tissues, mappings, methods and GWAS (UpSet plots, overlap and correlation
 heatmaps, Z-score scatter, top-k agreement), shows gene-level Manhattan and QQ plots, and
@@ -269,7 +269,7 @@ It is a good idea to specify the pipeline version when running the pipeline on y
 
 First, go to the [nf-core/gwasgeneassociationtesting releases page](https://github.com/nf-core/gwasgeneassociationtesting/releases) and find the latest pipeline version - numeric only (eg. `1.3.1`). Then specify this when running the pipeline with `-r` (one hyphen) - eg. `-r 1.3.1`. Of course, you can switch to another version by changing the number after the `-r` flag.
 
-This version number will be logged in reports when you run the pipeline, so that you'll know what you used when you look back in the future. For example, at the bottom of the MultiQC reports.
+This version number will be logged in reports when you run the pipeline, so that you'll know what you used when you look back in the future. For example, in the software versions of the MultiQC report.
 
 To further assist in reproducibility, you can use share and reuse [parameter files](#running-the-pipeline) to repeat pipeline runs with the same settings without having to write out a command with every single parameter.
 
