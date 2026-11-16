@@ -115,7 +115,10 @@ def zstat_table(bundle, runs: pd.DataFrame, common_only: bool) -> pd.DataFrame:
 
 
 def spearman(wide: pd.DataFrame) -> pd.DataFrame:
-    return wide.rank().corr(min_periods=10)
+    """Pairwise Spearman, ranked within each pair's shared genes"""
+    if not wide.isna().to_numpy().any():
+        return wide.rank().corr(min_periods=10)
+    return wide.corr(method="spearman", min_periods=10)
 
 
 def topk_overlap(p_ref: pd.Series, p_other: pd.Series, ks):

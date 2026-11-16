@@ -39,7 +39,7 @@ def _reference():
 
 
 @st.cache_data(show_spinner="Finding genes worth a look…", max_entries=8)
-def _suggestions(_bundle, root, n_scores, sig, reference, code_version):
+def _suggestions(_bundle, revision, root, n_scores, sig, reference, code_version):
     return suggestions(_bundle, sig, reference)
 
 
@@ -60,7 +60,7 @@ def _open(pill_key, table):
 def suggestion_panel(gwas):
     """The suggestions for one GWAS: one row of gene pills per category"""
     ref = _reference()
-    table = _suggestions(bundle, str(bundle.root), len(bundle.scores), sig, ref[1] if ref else None,
+    table = _suggestions(bundle, bundle.revision, str(bundle.root), len(bundle.scores), sig, ref[1] if ref else None,
                          (Path(__file__).parent.parent / "gwasreport" / "suggest.py").stat().st_mtime)
     table = table[table["gwas"] == gwas]
     if table.empty:

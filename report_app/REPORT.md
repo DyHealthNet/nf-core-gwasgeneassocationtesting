@@ -9,8 +9,10 @@ Mappings, Gene scores, Compare, Gene lookup, Reference comparison, About. Data c
   (add `-- --data-zip <report_data.zip>` or `GWAS_REPORT_DATA=<report_data>`; reference gene lists with
   `-- --reference <file or folder>` or `GWAS_REPORT_REFERENCE`). **NFS needs the poll watcher**,
   otherwise edits are not noticed.
-- The loaded bundle is cached (`st.cache_resource`, key = data folder + `meta.json` mtime + `gwasreport/data.py`
-  mtime). Column formats and labels are made at load time, so a change to `data.py` must rebuild the bundle: that is
+- The loaded bundle is cached (`st.cache_resource`, key = data folder + mtime of `meta.json` and every `*.parquet` +
+  `gwasreport/data.py` mtime). The key must not start with `_`: Streamlit leaves `_`-arguments out of the hash (that
+  bug kept old data after a rebuild until 2026-11-16). View caches that take `_bundle` also take `bundle.revision`
+  (the same key, `::coding` added for the coding-only bundle). Column formats and labels are made at load time, so a change to `data.py` must rebuild the bundle: that is
   why its timestamp is part of the key. After a change to JS (`st.html`), **reload the browser page**, not only the
   server: the old script stays installed in the open page.
 - Test: `GWAS_REPORT_DATA=<report_data> python report_app/tests/smoke_test.py` (Streamlit `AppTest`, headless).

@@ -111,7 +111,7 @@ coding = bool(st.session_state.get("coding_only"))
 
 
 @st.cache_data(show_spinner="Counting reference genes…", max_entries=8)
-def coverage_table(_bundle, run_ids, sig, reference, coding, code_version):
+def coverage_table(_bundle, revision, run_ids, sig, reference, coding, code_version):
     return coverage(_bundle, run_ids, sig, set(reference))
 
 
@@ -133,7 +133,7 @@ ov_runs = all_runs[all_runs["gwas"].isin(ov_gwas) & all_runs["method_label"].isi
 if ov_runs.empty:
     st.info("Pick at least one GWAS and one method.")
 else:
-    cov = coverage_table(bundle, tuple(ov_runs["run_id"]), sig, frozenset(reference), coding, code_version)
+    cov = coverage_table(bundle, bundle.revision, tuple(ov_runs["run_id"]), sig, frozenset(reference), coding, code_version)
     cov = cov.merge(ov_runs[["run_id", "gwas", "method_label", "mapping_label"]], on="run_id")
     cov["coverage"] = 100 * cov["in_ref"] / len(reference)
     metrics = {MEAN_COV: cov.groupby("mapping_label")["coverage"].mean().to_dict(),
@@ -212,12 +212,12 @@ if len(runs) < 2:
 
 
 @st.cache_data(show_spinner="Comparing with the reference…", max_entries=8)
-def table(_bundle, run_ids, base, sig, reference, coding, code_version):
+def table(_bundle, revision, run_ids, base, sig, reference, coding, code_version):
     return summary(_bundle, _bundle.runs.set_index("run_id", drop=False).loc[list(run_ids)], base, sig,
                    set(reference))
 
 
-res = table(bundle, tuple(runs["run_id"]), base, sig, frozenset(reference),
+res = table(bundle, bundle.revision, tuple(runs["run_id"]), base, sig, frozenset(reference),
             bool(st.session_state.get("coding_only")), Path(reference_module.__file__).stat().st_mtime)
 res["mapping"] = res["run_id"].map(mapping_of)
 

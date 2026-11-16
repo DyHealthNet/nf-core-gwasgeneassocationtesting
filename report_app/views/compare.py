@@ -114,7 +114,7 @@ def cchart(container, fig, **kwargs):
 
 
 @st.cache_data(show_spinner="Computing set statistics…", max_entries=6)
-def set_stats(_bundle, run_ids, sig, common_only, coding):
+def set_stats(_bundle, revision, run_ids, sig, common_only, coding):
     """Gene sets, Z table and the two similarity matrices of these runs, keyed by run id"""
     sub = _bundle.runs.set_index("run_id", drop=False).loc[list(run_ids)].copy()
     sub["set_label"] = sub["run_id"]
@@ -124,7 +124,7 @@ def set_stats(_bundle, run_ids, sig, common_only, coding):
 
 
 _by_run = dict(zip(runs["run_id"], runs["set_label"]))
-sets, wide, jac, rho = set_stats(bundle, tuple(runs["run_id"]), sig, common_only,
+sets, wide, jac, rho = set_stats(bundle, bundle.revision, tuple(runs["run_id"]), sig, common_only,
                                  bool(st.session_state.get("coding_only")))
 sets = {_by_run[k]: v for k, v in sets.items()}
 wide = wide.rename(columns=_by_run)

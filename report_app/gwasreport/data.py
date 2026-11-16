@@ -65,6 +65,8 @@ class Bundle:
     mapping_stats: pd.DataFrame
     mapping_genes: pd.DataFrame
     mapping_overlap: pd.DataFrame
+    # Data identity for cache keys (folder + file mtimes, + "::coding" when restricted)
+    revision: str = ""
     _q_cache: dict = field(default_factory=dict, repr=False)
     _cov_cache: dict = field(default_factory=dict, repr=False)
     _snps_cache: dict = field(default_factory=dict, repr=False)
@@ -181,7 +183,8 @@ _NORMAL = NormalDist()
 
 
 def _chisq_from_p(p):
-    return _NORMAL.inv_cdf(1 - p / 2) ** 2
+    # Lower tail (z^2 is symmetric): 1 - p/2 rounds to 1 for p < ~1e-16
+    return _NORMAL.inv_cdf(p / 2) ** 2
 
 
 def lambda_gc(p: np.ndarray) -> float:
@@ -235,7 +238,7 @@ def _coding_only(root_str: str, sig: str, _bundle: Bundle) -> Bundle:
         runs[col] = stats[col].to_numpy()
     mapping_genes = _bundle.mapping_genes[_bundle.mapping_genes["gene"].isin(keep)].reset_index(drop=True)
     return replace(_bundle, runs=runs, scores=scores, mapping_genes=mapping_genes,
-                   _q_cache={}, _cov_cache={})
+                   revision=f"{sig}::coding", _q_cache={}, _cov_cache={})
 
 
 def union_length(loc: pd.DataFrame) -> int:
@@ -309,13 +312,14 @@ def _clean_stats(stats, runs):
 
 
 def _signature(root: Path):
-    meta = root / "meta.json"
-    # This file's mtime is in the key, so an edit rebuilds the bundle
-    return f"{root.resolve()}::{meta.stat().st_mtime_ns if meta.exists() else 0}::{Path(__file__).stat().st_mtime_ns}"
+    # Data files and this file's mtime are in the key, so a rebuild or an edit reloads the bundle
+    files = sorted([root / "meta.json", *root.glob("*.parquet")])
+    stamps = ",".join(f"{f.name}={f.stat().st_mtime_ns}" for f in files if f.exists())
+    return f"{root.resolve()}::{stamps}::{Path(__file__).stat().st_mtime_ns}"
 
 
 @st.cache_resource(show_spinner="Loading report data…", max_entries=3)
-def _load(root_str: str, _sig: str) -> Bundle:
+def _load(root_str: str, sig: str) -> Bundle:
     root = Path(root_str)
     meta = json.loads((root / "meta.json").read_text())
     if meta.get("schema_version") != SCHEMA_VERSION:
@@ -329,7 +333,7 @@ def _load(root_str: str, _sig: str) -> Bundle:
     return Bundle(
         root=root, meta=meta, runs=_prepare_runs(read("runs.parquet")), scores=scores,
         genes=read("genes.parquet"), mapping_stats=_clean_stats(read("mapping_stats.parquet"), read("runs.parquet")),
-        mapping_genes=mapping_genes, mapping_overlap=read("mapping_overlap.parquet"),
+        mapping_genes=mapping_genes, mapping_overlap=read("mapping_overlap.parquet"), revision=sig,
     )
 
 
