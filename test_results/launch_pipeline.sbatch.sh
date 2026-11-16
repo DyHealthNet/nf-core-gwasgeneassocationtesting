@@ -46,7 +46,7 @@ fi
 
 /nfs/home/students/l.sima/.conda/envs/magma/bin/nextflow run . \
     -profile conda,slurm \
-    --input assets/samplesheet_short.csv \
+    --input assets/samplesheet_test.csv \
     --outdir results \
     -resume $RESUME_SESSION \
     ${TOWER_ARGS[@]+"${TOWER_ARGS[@]}"} \

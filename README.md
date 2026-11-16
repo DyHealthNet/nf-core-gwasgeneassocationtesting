@@ -70,7 +70,7 @@ On the cluster, the typical development command is:
 ```bash
 nextflow run . \
     -profile conda,slurm \
-    --input assets/samplesheet_short.csv \
+    --input assets/samplesheet_test.csv \
     --outdir results \
     -resume \
     -c custom_nextflow.config
@@ -108,9 +108,8 @@ atrial_fibrillation,/data/afib.tbl,1030836,10000,10000,/data/Brain.signif_varian
 | `tom_threshold` | no | | Minimum topological overlap for a co-expressed pair (default 0.15) |
 | `tom_beta` | no | | WGCNA soft-thresholding power; chosen automatically when empty |
 
-Ready-made examples: [`assets/samplesheet_short.csv`](assets/samplesheet_short.csv) and
-[`assets/samplesheet_tom.csv`](assets/samplesheet_tom.csv) (a 3-row ablation of the
-co-expression step).
+Ready-made example: [`assets/samplesheet_test.csv`](assets/samplesheet_test.csv) (AFib, 4 rows: positional,
++ Hi-C, + eQTL, + eQTL + Hi-C + TOM; used by `-profile test`).
 
 ### SNP-to-gene mapping strategies
 
@@ -255,4 +254,4 @@ You can cite the `nf-core` publication as follows:
 >
 > _Nat Biotechnol._ 2020 Feb 13. doi: [10.1038/s41587-020-0439-x](https://dx.doi.org/10.1038/s41587-020-0439-x).
 
-nextflow run . -profile conda,slurm --input assets/samplesheet_short.csv --outdir results -resume -c '/nfs/home/students/l.sima/code/nf-core-gwasgeneassociationtesting/custom_nextflow.config'
+nextflow run . -profile conda,slurm --input assets/samplesheet_test.csv --outdir results -resume -c '/nfs/home/students/l.sima/code/nf-core-gwasgeneassociationtesting/custom_nextflow.config'
