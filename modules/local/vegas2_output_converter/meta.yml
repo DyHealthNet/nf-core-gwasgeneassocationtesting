@@ -1,0 +1,45 @@
+name: vegas2_output_converter
+description: |
+  Convert the VEGAS2 (vegas2v2) gene-based result into MAGMA .genes.out
+  (one row per gene, P unchanged, ZSTAT = -qnorm(P), N from meta.num_samples).
+keywords:
+  - gwas
+  - gene-based test
+  - conversion
+  - vegas2
+tools:
+  - vegas2_output_converter.py:
+      description: Pipeline script (bin/vegas2_output_converter.py, MIT)
+      homepage: https://github.com/nf-core/gwasgeneassociationtesting
+      licence:
+        - "MIT"
+input:
+  - - meta:
+        type: map
+        description: Groovy Map with id (vegas2_<hash>) and num_samples (N column)
+    - vegas_out:
+        type: file
+        description: VEGAS2 gene-based result
+        pattern: "*.vegas2.out"
+        ontologies: []
+output:
+  genes_out:
+    - - meta:
+          type: map
+          description: Groovy Map as in the input
+      - "*.genes.out":
+          type: file
+          description: MAGMA format GENE CHR START STOP NSNPS NPARAM N ZSTAT P
+          pattern: "*.genes.out"
+          ontologies: []
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+        ontologies:
+          - edam: http://edamontology.org/format_3750
+authors:
+  - "@nf-core/gwasgeneassociationtesting"
+maintainers:
+  - "@nf-core/gwasgeneassociationtesting"
