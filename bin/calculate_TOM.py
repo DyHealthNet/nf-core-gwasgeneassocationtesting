@@ -118,7 +118,8 @@ def main():
         WGCNA.adjacency(datExpr_df, power=beta, adjacencyType="unsigned"),
         columns=datExpr_df.columns, index=datExpr_df.columns,
     )
-    TOM_df = WGCNA.TOMsimilarity(adjacency.to_numpy(), TOMType="unsigned")
+    # copy=True: pandas >= 3 returns a read-only view, and TOMsimilarity() edits it in place
+    TOM_df = WGCNA.TOMsimilarity(adjacency.to_numpy(copy=True), TOMType="unsigned")
     # TOMsimilarity() labels 0..n-1, set the gene names
     TOM_df.columns = datExpr_df.columns
     TOM_df.index = datExpr_df.columns
