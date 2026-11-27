@@ -12,7 +12,7 @@ include { HIC_REGIONS                 } from '../modules/local/hic_regions/main'
 include { CALCULATE_TOM               } from '../modules/local/calculate_tom/main'
 include { TOM_MAPPING                 } from '../modules/local/tom_mapping/main'
 include { MERGE                       } from '../modules/local/merge/main'
-include { MAGMA                       } from '../modules/local/magma/main'
+include { RUN_MAGMA                   } from '../subworkflows/local/run_magma/main'
 include { MEAN_SNP_PVALUE             } from '../modules/local/mean_snp_pvalue/main'
 include { GENE_META                   } from '../modules/local/gene_meta/main'
 include { PREPARE_GENE_ANNOTATION     } from '../modules/local/prepare_gene_annotation/main'
@@ -430,10 +430,11 @@ workflow GWASGENEASSOCIATIONTESTING {
 
     ch_gene_scores = channel.empty()
 
+    // MAGMA: scores the merged .annot of every row (subworkflows/local/run_magma)
     if (params.run_magma) {
-        MAGMA(ch_scoring_input, bfile_trio)
-        ch_versions   = ch_versions.mix(MAGMA.out.versions.first())
-        ch_gene_scores = ch_gene_scores.mix(MAGMA.out.genes_out)
+        RUN_MAGMA(ch_scoring_input, ch_normalize_params, bim_file, bfile_trio)
+        ch_versions    = ch_versions.mix(RUN_MAGMA.out.versions)
+        ch_gene_scores = ch_gene_scores.mix(RUN_MAGMA.out.genes_out)
     }
 
     // Baselines: one task and one tool ("baseline-<method>") per method

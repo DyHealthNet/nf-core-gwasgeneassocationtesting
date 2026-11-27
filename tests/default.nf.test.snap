@@ -24,6 +24,10 @@
                     "magma": 1.1,
                     "parallel": 20260922
                 },
+                "MAGMA_GWAS_CONVERTER": {
+                    "python": "3.15.2",
+                    "pandas": "3.1.1"
+                },
                 "MEAN_SNP_PVALUE": {
                     "python": "3.15.2",
                     "pandas": "3.1.1",
@@ -84,6 +88,8 @@
                 "magma/magma_6cec39786cf9.genes.out",
                 "magma/magma_a1f5fe9d3e02.genes.out",
                 "magma/magma_analyses_manifest.csv",
+                "magma_gwas_converter",
+                "magma_gwas_converter/afib_genes100_452278bf7cd8.pval",
                 "mean_snp_pvalue",
                 "mean_snp_pvalue/baseline-meanchi2_6cec39786cf9.genes.out",
                 "mean_snp_pvalue/baseline-meanchi2_a1f5fe9d3e02.genes.out",
@@ -101,8 +107,8 @@
                 "multiqc/multiqc_data/multiqc_software_versions.txt",
                 "multiqc/multiqc_data/multiqc_sources.txt",
                 "multiqc/multiqc_report.html",
-                "normalized_gwas",
-                "normalized_gwas/afib_genes100_452278bf7cd8.tsv",
+                "normalize",
+                "normalize/afib_genes100_452278bf7cd8.tsv",
                 "pipeline_info",
                 "pipeline_info/nf_core_gwasgeneassociationtesting_software_mqc_versions.yml",
                 "pos",
@@ -128,11 +134,15 @@
                 "vegas2_gwas_converter/vegas2_a1f5fe9d3e02.snpandp",
                 "vegas2_mapping_converter",
                 "vegas2_mapping_converter/vegas2_a1f5fe9d3e02.glist",
+                "vegas2_mapping_converter/vegas2_a1f5fe9d3e02.snplist",
+                "vegas2_mapping_converter/vegas2_a1f5fe9d3e02_ref.bed",
+                "vegas2_mapping_converter/vegas2_a1f5fe9d3e02_ref.bim",
+                "vegas2_mapping_converter/vegas2_a1f5fe9d3e02_ref.fam",
                 "vegas2_output_converter",
                 "vegas2_output_converter/vegas2_a1f5fe9d3e02.genes.out"
             ],
             [
-                "eqtl_6e6529c087a0.pkl:md5,b419494d34eec91ff1fff0c45f99e293",
+                "eqtl_6e6529c087a0.pkl:md5,a19026fcbf48fed88639e03bd7730421",
                 "eqtl_mapping_manifest.csv:md5,7b8d8c2e607ae533f27f92e171ba450c",
                 "gene_annotation.tsv:md5,a6ebd73cfc5df068d1fd1c5a643ed65c",
                 "gene_exons.tsv:md5,b4814f381f6a514db8960496ef2e005b",
@@ -142,6 +152,7 @@
                 "magma_6cec39786cf9.genes.out:md5,ff5aa9dcdab8901559c9e22f06990923",
                 "magma_a1f5fe9d3e02.genes.out:md5,7ee2bc759ec546ee00581934c67fabc5",
                 "magma_analyses_manifest.csv:md5,ee00ef0e0a9cd43df00babb13b93ecd6",
+                "afib_genes100_452278bf7cd8.pval:md5,4d4251e30202cfa7375989e332ecbc04",
                 "baseline-meanchi2_6cec39786cf9.genes.out:md5,f9cbd4cf70390325a0870e9c5e80a693",
                 "baseline-meanchi2_a1f5fe9d3e02.genes.out:md5,5304c2e2921399f1aff233472f54eefb",
                 "merge_4aab07619af0.annot:md5,113a0ded9318f1a0461ea23d5aaef58a",
@@ -160,12 +171,16 @@
                 "tom_4d590827196d.sft.tsv:md5,7ccf7e557c89d5518f75cf318695d39d",
                 "tom_4d590827196d.signifgenepairs.txt:md5,dc1dba07ed9ff8a4c22d25d0297b6e55",
                 "tom_manifest.csv:md5,af1d424616ccd7bdcc33b0899ede4198",
-                "tommap_aace9dfafe11.pkl:md5,43424e4f1d9d78531e86bfe96a1c95d4",
+                "tommap_aace9dfafe11.pkl:md5,0919da75fd59865b3ec69a3240c81e5e",
                 "vegas2_a1f5fe9d3e02.snpandp:md5,28851f9b7205b2b43d661e92766f1a3c",
-                "vegas2_a1f5fe9d3e02.glist:md5,f8af722de07be20687362fc0ac07e485"
+                "vegas2_a1f5fe9d3e02.glist:md5,f8af722de07be20687362fc0ac07e485",
+                "vegas2_a1f5fe9d3e02.snplist:md5,b73161202bf4470bdc891c9d680c39ea",
+                "vegas2_a1f5fe9d3e02_ref.bed:md5,232e2b642be4068c03e85d504d46072b",
+                "vegas2_a1f5fe9d3e02_ref.bim:md5,8a92033dbf9a6f1d6d21a060624a1859",
+                "vegas2_a1f5fe9d3e02_ref.fam:md5,7dc68f97189d131278b1e3c39951dbf4"
             ]
         ],
-        "timestamp": "2026-11-27T14:21:23.070904437",
+        "timestamp": "2026-11-27T16:04:47.708074409",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "25.10.2"
