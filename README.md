@@ -207,7 +207,6 @@ Results are written to `--outdir`, one subdirectory per step:
 
 | Directory | Contents |
 | --- | --- |
-| `normalized_gwas/` | GWAS harmonised to `SNP` (`CHR:POS:REF:ALT`) + `P` |
 | `pos/`, `eqtl/`, `hic/` | Per-strategy SNP-to-gene pickles + a manifest of the parameters behind each id |
 | `tom/` | Co-expressed gene pairs (`<id>.signifgenepairs.txt`), the scale-free-topology fit table (`<id>.sft.tsv`, when beta is auto-selected), the propagated annotation pickle, and `tom_manifest.csv` |
 | `merge/` | The merged `<mapping_id>.annot` per unique mapping combination, plus `merged_mappings_manifest.csv` linking each mapping id back to its component strategies |

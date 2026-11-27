@@ -7,7 +7,7 @@
 //
 // VEGAS2 builds its own gene windows from the GTF, so it only scores window-only
 // rows (no eQTL / Hi-C / TOM mapping), with window = pos_window_up (symmetric).
-// Both the raw vegas2v2 output and the .genes.out are published to <outdir>/vegas2;
+// Every step publishes to <outdir>/<process name>;
 // the .genes.out is emitted but not yet mixed into the meta-analysis/report.
 //
 
