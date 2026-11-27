@@ -8,3 +8,9 @@ multiqc/multiqc_data/llms-full.txt
 multiqc/multiqc_plots/{svg,pdf,png}/*.{svg,pdf,png}
 multiqc/multiqc_report.html
 pipeline_info/*.{html,json,txt,yml}
+# VEGAS2 p-values are simulation-based (vegas2v2 sets no seed): path checked, content not
+vegas2/*.vegas2.out
+vegas2_output_converter/*.genes.out
+# Not reproducible byte-for-byte: creation timestamp / pickle serialisation
+report_data/meta.json
+pos/*.pkl

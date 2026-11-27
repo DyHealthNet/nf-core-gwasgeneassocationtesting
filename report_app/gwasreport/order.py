@@ -18,7 +18,7 @@ SORTS = {"extension": "Extensions", "sheet": "Samplesheet", "size": "Mapping siz
 # Extension columns, in the order a mapping's tissue is taken from (TOM always comes with eQTL)
 SOURCES = {"eqtl_tissue": "eQTL", "hic_file": "Hi-C", "tom_expr": "TOM"}
 TAG_OF = {"eqtl_tissue": "EQTL", "hic_file": "HIC", "tom_expr": "TOM"}  # their tag in mapping names
-METHOD_ORDER = ["MAGMA", "PascalX", "mBAT-combo", "mBAT", "fastBAT"]
+METHOD_ORDER = ["MAGMA", "PascalX", "mBAT-combo", "mBAT", "fastBAT", "VEGAS2"]
 GLOBAL = "global"
 CLUSTER = "cluster"
 INF = float("inf")

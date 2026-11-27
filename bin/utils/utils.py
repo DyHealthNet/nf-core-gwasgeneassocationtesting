@@ -11,6 +11,7 @@ TOOL_LABELS = {
     'mbat': 'mBAT-combo',
     'fastbat': 'fastBAT',
     'mbat-only': 'mBAT',
+    'vegas2': 'VEGAS2',
 }
 
 # Tool "baseline-<method>", same as METHODS in bin/mean_snp_pvalue.py

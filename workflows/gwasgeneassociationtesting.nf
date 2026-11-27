@@ -22,6 +22,7 @@ include { PASCALX                     } from '../modules/local/pascalx/main'
 include { PREPARE_MA                  } from '../modules/local/prepare_ma/main'
 include { MBAT_COMBO                  } from '../modules/local/mbat_combo/main'
 include { MBAT_TO_GENESOUT            } from '../modules/local/mbat_to_genesout/main'
+include { RUN_VEGAS2                  } from '../subworkflows/local/run_vegas2/main'
 include { BUILD_REPORT_DATA           } from '../modules/local/build_report_data/main'
 include { MULTIQC                     } from '../modules/nf-core/multiqc/main'
 include { paramsSummaryMap            } from 'plugin/nf-schema'
@@ -199,6 +200,13 @@ workflow GWASGENEASSOCIATIONTESTING {
             error "FATAL: Row '${pheno}': --pascalx_mode native scores a symmetric window, but pos_window_up is " +
                   "${pos_window_up} and pos_window_down ${pos_window_down}. Use --pascalx_mode mapping " +
                   "(scores the pipeline's strand-aware window) or equal windows."
+        }
+
+        // VEGAS2 scores window-only rows with one symmetric window (vegas2v2 ignores strand)
+        if (params.run_vegas2 && has_pos && eqtl_id == "SKIP_EQTL" && hic_id == "SKIP_HIC" &&
+            tommap_id == "SKIP_TOM" && pos_window_up != pos_window_down) {
+            error "FATAL: Row '${pheno}': --run_vegas2 scores a symmetric window, but pos_window_up is " +
+                  "${pos_window_up} and pos_window_down ${pos_window_down}. Use equal windows."
         }
 
         def mapping_sig = sigOf(pos: pos_id, eqtl: eqtl_id, hic: hic_id, tom: tommap_id)
@@ -399,17 +407,18 @@ workflow GWASGENEASSOCIATIONTESTING {
 
     // fastBAT and mBAT are parts of mBAT-combo, all three come from MBAT_COMBO
     def run_mbat_task = params.run_mbat_combo || params.run_fastbat || params.run_mbat
-    if (!params.run_magma && !params.baseline_methods && !params.run_pascalx && !run_mbat_task) {
+    if (!params.run_magma && !params.baseline_methods && !params.run_pascalx && !run_mbat_task && !params.run_vegas2) {
         error "FATAL: At least one gene-scoring method must be enabled. Set --run_magma, --baseline_methods, " +
-              "--run_pascalx, --run_mbat_combo, --run_mbat or --run_fastbat."
+              "--run_pascalx, --run_mbat_combo, --run_mbat, --run_fastbat or --run_vegas2."
     }
     if (params.run_pascalx && !(params.pascalx_mode in ['native', 'mapping'])) {
         error "FATAL: --pascalx_mode must be 'native' (PascalX's own positional window) or " +
               "'mapping' (score the pipeline's merged .annot); got '${params.pascalx_mode}'."
     }
 
-    // One PLINK panel for MAGMA, PascalX and mBAT, checked once
-    def needs_bfile = params.run_magma || run_mbat_task || (params.run_pascalx && !params.pascalx_refpanel_dir)
+    // One PLINK panel for MAGMA, PascalX, mBAT and VEGAS2, checked once
+    def needs_bfile = params.run_magma || run_mbat_task || params.run_vegas2 ||
+                      (params.run_pascalx && !params.pascalx_refpanel_dir)
     def bfile_trio  = needs_bfile ? bfileTrio(params.bfile_dir) : []
 
     ch_scoring_input = ch_magma_params
@@ -488,6 +497,13 @@ workflow GWASGENEASSOCIATIONTESTING {
         PASCALX(ch_pascalx_input, ch_pascalx_panel, ch_gene_annotation, ch_pascalx_runtime, pascalx_bim)
         ch_versions    = ch_versions.mix(PASCALX.out.versions.first())
         ch_gene_scores = ch_gene_scores.mix(PASCALX.out.genes_out)
+    }
+
+    // VEGAS2: input building + vegas2v2 + .genes.out conversion (subworkflows/local/run_vegas2).
+    // RUN_VEGAS2.out.genes_out is not mixed into ch_gene_scores yet.
+    if (params.run_vegas2) {
+        RUN_VEGAS2(ch_scoring_input, bfile_trio, gtf_file)
+        ch_versions = ch_versions.mix(RUN_VEGAS2.out.versions)
     }
 
     // PREPARE_MA per GWAS x sample size, then one MBAT_COMBO task per GWAS x mapping

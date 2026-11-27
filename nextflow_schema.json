@@ -341,6 +341,12 @@
                     "description": "Report mBAT (z-scores projected on the LD principal components, chi-square test) as a gene-scoring method of its own. It is the other part of mBAT-combo and comes from the same MBAT_COMBO task, so it costs no extra computation.",
                     "fa_icon": "fas fa-play"
                 },
+                "run_vegas2": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Run the VEGAS2 gene-based test (vegas2v2, simulation-based, LD from the PLINK panel in bfile_dir). Scores window-only samplesheet rows (no eQTL/Hi-C/TOM) with a symmetric window of pos_window_up bp; the raw vegas2v2 output is written to <outdir>/vegas2.",
+                    "fa_icon": "fas fa-play"
+                },
                 "baseline_methods": {
                     "type": "string",
                     "description": "SNP-p-value aggregation baselines to run, comma-separated; several may be given and each is reported as its own tool. Leave unset to run no baselines. Options: meanchi2 (MAGMA-lite mean chi-square), fisher (Fisher's combined test), minp (Sidak-corrected minimum p), meanp (naive mean of p-values).",
@@ -383,6 +389,14 @@
                     "default": false,
                     "description": "Run PascalX's per-gene linear algebra on the GPU via cupy. Requires a CUDA-capable node and cupy in the PascalX environment. The process declares one accelerator, which cloud/Kubernetes executors honour; on SLURM, request the GPU partition and --gres=gpu:1 in your cluster config.",
                     "fa_icon": "fas fa-microchip"
+                },
+                "vegas_max_snps": {
+                    "type": "integer",
+                    "default": 0,
+                    "minimum": 0,
+                    "description": "Pass only the first N GWAS SNPs to VEGAS2 (0 = all). For quick tests.",
+                    "fa_icon": "fas fa-filter",
+                    "hidden": true
                 },
                 "mbat_prop": {
                     "type": "number",

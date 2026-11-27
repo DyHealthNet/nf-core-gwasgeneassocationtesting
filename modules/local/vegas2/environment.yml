@@ -1,0 +1,13 @@
+---
+# VEGAS2 (vegas2v2) runtime: perl runs the script, plink extracts the SNPs per gene
+# and computes the LD matrix, R with mvtnorm + corpcor does the simulations.
+# Versions are those of the tested vegas2_env (tool_testing/vegas2/environment.yml).
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - conda-forge::perl=5.44.0
+  - conda-forge::r-base=4.5.3
+  - conda-forge::r-mvtnorm=1.4_2
+  - conda-forge::r-corpcor=1.6.10
+  - bioconda::plink=1.90b6.21
