@@ -1,7 +1,7 @@
 //
 // PascalX gene scoring (chi2sum):
-//   1. BUILD_PASCALX:                compile the vendored PascalX (assets/pascalx-79ecec6.tar.gz)
-//   2. BUILD_PASCALX_REFPANEL:       PLINK panel -> PascalX reference panel (LD); skipped
+//   1. PASCALX_COMPILE:              compile the vendored PascalX (assets/pascalx-79ecec6.tar.gz)
+//   2. PASCALX_REFPANEL_CONVERTER:   PLINK panel -> PascalX reference panel (LD); skipped
 //                                    when --pascalx_refpanel_dir points to a panel built before
 //   3. PASCALX:                      score the genes -> <id>.genes.out (MAGMA layout)
 // The GWAS (SNP P, SNP = reference panel id) comes from MAGMA_PASCALX_GWAS_CONVERTER,
@@ -14,9 +14,9 @@
 //            checked in the main workflow); .annot and .bim are staged but not read
 //
 
-include { BUILD_PASCALX                } from '../../../modules/local/build_pascalx/main'
-include { BUILD_PASCALX_REFPANEL       } from '../../../modules/local/build_pascalx_refpanel/main'
-include { PASCALX                      } from '../../../modules/local/pascalx/main'
+include { PASCALX_COMPILE            } from '../../../modules/local/pascalx_compile/main'
+include { PASCALX_REFPANEL_CONVERTER } from '../../../modules/local/pascalx_refpanel_converter/main'
+include { PASCALX                    } from '../../../modules/local/pascalx/main'
 
 workflow RUN_PASCALX {
 
@@ -32,17 +32,17 @@ workflow RUN_PASCALX {
     ch_versions = channel.empty()
 
     // Compiled PascalX, put on PYTHONPATH by the tasks below
-    BUILD_PASCALX(file("${projectDir}/assets/pascalx-79ecec6.tar.gz", checkIfExists: true))
-    ch_runtime = BUILD_PASCALX.out.runtime.first()
+    PASCALX_COMPILE(file("${projectDir}/assets/pascalx-79ecec6.tar.gz", checkIfExists: true))
+    ch_runtime = PASCALX_COMPILE.out.runtime.first()
 
     // Reference panel: reuse a given one, else build it from the PLINK panel
     if (params.pascalx_refpanel_dir) {
         ch_panel = channel.fromPath(params.pascalx_refpanel_dir, type: 'dir', checkIfExists: true).first()
     }
     else {
-        BUILD_PASCALX_REFPANEL(bfile_trio, ch_runtime)
-        ch_versions = ch_versions.mix(BUILD_PASCALX_REFPANEL.out.versions)
-        ch_panel    = BUILD_PASCALX_REFPANEL.out.refpanel.first()
+        PASCALX_REFPANEL_CONVERTER(bfile_trio, ch_runtime)
+        ch_versions = ch_versions.mix(PASCALX_REFPANEL_CONVERTER.out.versions)
+        ch_panel    = PASCALX_REFPANEL_CONVERTER.out.refpanel.first()
     }
 
     // Tool-specific selection and meta: id magma_* -> pascalx_*

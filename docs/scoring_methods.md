@@ -52,7 +52,7 @@ flowchart LR
 |---|---|---|
 | MAGMA | Licensed binary `bin/magma` on `PATH`; PLINK panel `--bfile_dir` | MAGMA cannot go into a container, so `container = null` is set for MAGMA and GENE_META. **MAGMA is also required for meta rows** (several GWAS in one row), even when `--run_magma false`, because GENE_META uses `magma --meta`. |
 | Baselines | – | `--baseline_methods 'meanchi2,fisher,minp'`. Each method runs as its own tool (`baseline-<method>`). |
-| PascalX | `--bfile_dir` | Nothing to install by hand. BUILD_PASCALX builds the bundled PascalX v0.0.5 (`assets/pascalx-79ecec6.tar.gz`) in the module's conda environment. It applies the patch for non-rsID SNP ids along the way, because without it PascalX imports 0 SNPs. The panel is converted once (BUILD_PASCALX_REFPANEL) or reused from `--pascalx_refpanel_dir`. `docs/pascalx_env_setup.sh` is only the old manual route. |
+| PascalX | `--bfile_dir` | Nothing to install by hand. PASCALX_COMPILE builds the bundled PascalX v0.0.5 (`assets/pascalx-79ecec6.tar.gz`) in the module's conda environment. It applies the patch for non-rsID SNP ids along the way, because without it PascalX imports 0 SNPs. The panel is converted once (PASCALX_REFPANEL_CONVERTER) or reused from `--pascalx_refpanel_dir`. `docs/pascalx_env_setup.sh` is only the old manual route. |
 | mBAT-combo, fastBAT, mBAT | Raw GWAS with effect allele, other allele, beta (or OR) and SE; Python (numpy, scipy, pandas; module conda environments); `--bfile_dir` | Columns are found by header name. `ma_*_col` are only fallbacks for headers that are not recognised, and they apply to every GWAS in the run. A missing allele frequency is taken from the panel. Since 2026-11-14 neither GCTA nor PLINK is needed. |
 
 ## Parameters and recommendations

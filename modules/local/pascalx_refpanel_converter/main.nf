@@ -1,5 +1,5 @@
 // PascalX reference panel from the PLINK panel, built once and reused by every PascalX run
-process BUILD_PASCALX_REFPANEL {
+process PASCALX_REFPANEL_CONVERTER {
     tag "pascalx_refpanel"
     label 'process_high'
     label 'process_long'
@@ -34,7 +34,7 @@ process BUILD_PASCALX_REFPANEL {
     done
 
     # tped.gz -> .db / .idx.gz
-    pascalx_build_refpanel.py \\
+    pascalx_refpanel_converter.py \\
         --prefix pascalx_refpanel/EUR \\
         --parallel ${task.cpus}
 

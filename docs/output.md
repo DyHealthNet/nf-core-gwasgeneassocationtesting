@@ -39,7 +39,7 @@ Every method writes the same columns as MAGMA's `.genes.out` (`GENE CHR START ST
 | `mbat_combo/` | `mbat_<id>.gene.assoc.mbat` (MBAT_COMBO: all three p-values P_fastBAT, P_mBAT, P_mBATcombo with Chisq_fastBAT, Chisq_mBAT, No.SNPs, No.Eigenvalues, TopSNP; whenever one of the three tools is on) `mbat_<id>.gene_status.tsv` (every gene that was not scored, with `Status` skipped / failed and the reason) and `mbat_<id>.genes.out` (MBAT_TO_GENESOUT, P = P_mBATcombo, only with `--run_mbat_combo`). The `.ma` of PREPARE_MA is not published |
 | `fastbat/` | `fastbat_<id>.genes.out` (P = P_fastBAT, with `--run_fastbat`) |
 | `mbat/` | `mbat-only_<id>.genes.out` (P = P_mBAT, with `--run_mbat`) |
-| `build_pascalx/`, `pascalx_refpanel/` | The PascalX build that was created and the converted reference panel. Pass the panel with `--pascalx_refpanel_dir` to reuse it |
+| `pascalx_compile/` | The compiled PascalX (`pascalx_runtime/`). The converted reference panel (PASCALX_REFPANEL_CONVERTER) stays in `work/`; pass its `pascalx_refpanel/` directory with `--pascalx_refpanel_dir` to reuse it |
 
 Meta rows (several GWAS) get their results from GENE_META (`magma --meta` over the per-GWAS results of the method), in the directory of the method, next to the single-GWAS results (baselines in `mean_snp_pvalue/`).
 

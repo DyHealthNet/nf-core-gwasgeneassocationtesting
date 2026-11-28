@@ -8,7 +8,7 @@ Planned work that is not done yet, with the decisions and facts already settled.
 
 **Status (2026-11-12):** not started. The `containers/` directory does not exist yet.
 
-- PascalX no longer needs a hand-built environment. BUILD_PASCALX builds it from `assets/pascalx-79ecec6.tar.gz` and applies the rsID patch.
+- PascalX no longer needs a hand-built environment. PASCALX_COMPILE builds it from `assets/pascalx-79ecec6.tar.gz` and applies the rsID patch.
 - The mBAT-combo chain (PREPARE_MA, MBAT_COMBO, MBAT_TO_GENESOUT) runs in its module conda environments (pinned python 3.12.16, numpy 2.5.4, scipy 1.18.1, pandas 3.1.1). Since 2026-11-14 it needs no GCTA and no PLINK, so a plain Python image (or a BioContainers multi-package `numpy`/`scipy`/`pandas` container) is enough; the modules have no `container` directive yet.
 
 ### Already decided
@@ -17,13 +17,13 @@ Planned work that is not done yet, with the decisions and facts already settled.
 - **What goes into the image:** only third-party libraries (PascalX v0.0.5 / commit 79ecec6 with the rsID patch, PLINK for the PascalX panel build, pandas, numpy and scipy). mBAT-combo no longer needs R (since 2026-11-13) or GCTA and PLINK (since 2026-11-14, fastBAT in `bin/mbat_combo.py`).
 - **What stays out of the image:** the pipeline code (`bin/`, modules, configs). Nextflow puts `bin/` on the `PATH` inside the container at run time, so editing a script needs no rebuild.
 - **MAGMA** stays a host binary (`container = null`).
-- **Wiring:** `withName: 'PASCALX|BUILD_PASCALX_REFPANEL'` and `withName: 'PREPARE_MA|MBAT_COMBO|MBAT_TO_GENESOUT'` with `container = '<sif_dir>/…'` in `custom_nextflow.config`, plus `apptainer.autoMounts = true` and, if needed, `-B /nfs/data/DyHealthNet`.
+- **Wiring:** `withName: 'PASCALX|PASCALX_REFPANEL_CONVERTER'` and `withName: 'PREPARE_MA|MBAT_COMBO|MBAT_TO_GENESOUT'` with `container = '<sif_dir>/…'` in `custom_nextflow.config`, plus `apptainer.autoMounts = true` and, if needed, `-B /nfs/data/DyHealthNet`.
 
 ### Verification once built
 
 - `apptainer exec pascalx.sif python -c "from PascalX import genescorer; genescorer.chi2sum()"`
 - `apptainer exec mbat-combo.sif python -c 'import numpy, scipy, pandas; numpy.bitwise_count'` (numpy ≥ 2 is needed)
-- A small end-to-end run (chr22) of BUILD_PASCALX_REFPANEL → PASCALX and MBAT_COMBO, both producing a non-empty `.genes.out`.
+- A small end-to-end run (chr22) of PASCALX_REFPANEL_CONVERTER → PASCALX and MBAT_COMBO, both producing a non-empty `.genes.out`.
 - Edit a `bin/` script and run again without rebuilding, to show that the change takes effect.
 
 ### Still to be decided
@@ -32,7 +32,7 @@ Planned work that is not done yet, with the decisions and facts already settled.
 - **Licences** (checked 2026-11-13; not legal advice). Clarify these before a public or nf-core release:
   - ✅ **mBAT.combo R code** (resolved 2026-11-13). `bin/mbat_combo_fork.R` contained `ACATO`, `mbat_SVD` and `allele_flip_gwas_beta` copied verbatim from Share-AL-work/mBAT.combo, whose repo has **no licence**. They are replaced by `bin/mbat_combo.py`, written from the mathematics of the mBAT-combo paper (Li et al., Am J Hum Genet 2023) and the ACAT formula, not translated from the authors' functions; the R file is removed from `bin/`. Validation genome-wide on five PGC2 tasks: [validation.md](validation.md#python-mbat-driver-clean-room-replacement-of-the-r-code). The other options (asking the authors for a licence, GCTA 1.95.4 `--mBAT-set-list`) are no longer needed.
   - **MAGMA:** `bin/magma` is tracked in git (since the first commit). MAGMA is free for academic use, but whether its licence allows redistribution has not been checked. Before going public, remove it from the repo **and from the history**, and let users install MAGMA themselves.
-  - **PascalX:** the bundled `assets/pascalx-79ecec6.tar.gz` contains a `LICENSE`: **AGPLv3**. The earlier note "no explicit LICENSE" was wrong. Shipping it is allowed if the licence stays with it and our modification (the rsID patch applied by BUILD_PASCALX) is marked and published. The MIT pipeline only calls PascalX as a separate program.
+  - **PascalX:** the bundled `assets/pascalx-79ecec6.tar.gz` contains a `LICENSE`: **AGPLv3**. The earlier note "no explicit LICENSE" was wrong. Shipping it is allowed if the licence stays with it and our modification (the rsID patch applied by PASCALX_COMPILE) is marked and published. The MIT pipeline only calls PascalX as a separate program.
   - ✅ **GCTA** (resolved 2026-11-14): the source is GPLv3 (parts LGPL), the binaries are MIT. The pipeline no longer uses GCTA at all: fastBAT is computed in `bin/mbat_combo.py`, written from the fastBAT paper and black-box tests of the binaries, without reading or translating GCTA's fastBAT code ([pascalx_mbat_combo_internals.md](pascalx_mbat_combo_internals.md#how-fastbat-was-reimplemented-licence-black-box-tests)). GCTA binaries are used only in the validation under `results_manual_test/`. Do not commit the 1.95.4 zip (100 MB, in the repo root, untracked).
 
 ## Faster BUILD_REPORT_DATA

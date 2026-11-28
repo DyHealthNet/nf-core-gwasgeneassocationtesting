@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Legacy manual setup. The pipeline now builds PascalX as a Nextflow process;
-# see modules/local/build_pascalx/README.md. This script does not install CuPy.
+# see modules/local/pascalx_compile/README.md. This script does not install CuPy.
 # =============================================================================
 # Reproduce the prebuilt PascalX conda environment used by the PASCALX and
-# BUILD_PASCALX_REFPANEL processes.
+# PASCALX_REFPANEL_CONVERTER processes.
 #
 # Why a prebuilt env instead of a module environment.yml:
 #   PascalX is not published on PyPI/conda in an installable form. It ships a C++
 #   core that must be compiled with `make`, then installed with setup.py. So the
 #   pipeline points those two processes at this prebuilt env via
-#   custom_nextflow.config (`process.withName: 'PASCALX|BUILD_PASCALX_REFPANEL'`).
+#   custom_nextflow.config (`process.withName: 'PASCALX|PASCALX_REFPANEL_CONVERTER'`).
 #
 # Run once on the cluster. Adjust ENV_NAME / CLONE_DIR as needed and update the
 # conda path in custom_nextflow.config to match.
@@ -28,7 +28,7 @@ cd "$CLONE_DIR"
 make all            # builds build/lib/lib{ruben,davies,wchissum}.so  (needs g++, make, libquadmath)
 
 # 2. Create the conda env with all PascalX + pipeline deps -----------------------
-#    (numpy/scipy/pandas for our wrapper scripts; plink for BUILD_PASCALX_REFPANEL)
+#    (numpy/scipy/pandas for our wrapper scripts; plink for PASCALX_REFPANEL_CONVERTER)
 mamba create -y -n "$ENV_NAME" -c conda-forge -c bioconda \
     python=3.12 plink cffi numpy scipy pandas \
     matplotlib-base seaborn sortedcontainers tqdm progressbar2 fastnumbers cxx-compiler

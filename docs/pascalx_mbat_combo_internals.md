@@ -38,7 +38,7 @@ Neither PascalX nor mBAT-combo are chained off MAGMA — they branch off the raw
 
 PascalX computes gene p-values by treating the set of SNP p-values inside a gene's window (or explicit SNP set) as a chi-squared mixture and using LD from a reference panel to account for correlations. The statistical model is a weighted sum of chi-squared variables; the weights come from the eigendecomposition of the LD matrix.
 
-### Reference panel build (BUILD_PASCALX_REFPANEL)
+### Reference panel build (PASCALX_REFPANEL_CONVERTER)
 
 PascalX needs its own binary reference panel format — it cannot read PLINK `.bed` files directly.
 
@@ -46,7 +46,7 @@ PascalX needs its own binary reference panel format — it cannot read PLINK `.b
 
 **What happens:**
 1. PLINK recodes each autosome (chr 1–22) into transposed 1/2-coded genotypes: `EUR.chrN.tped`, then gzipped to `EUR.chrN.tped.gz`.
-2. `pascalx_build_refpanel.py` calls `PascalX.refpanel.set_refpanel()` which reads each `.tped.gz` and writes `EUR.chrN.db` + `EUR.chrN.idx.gz` — PascalX's native binary format.
+2. `pascalx_refpanel_converter.py` calls `PascalX.refpanel.set_refpanel()` which reads each `.tped.gz` and writes `EUR.chrN.db` + `EUR.chrN.idx.gz` — PascalX's native binary format.
 
 **Output:** a `pascalx_refpanel/` directory with 22 chromosome `.db`/`.idx.gz` pairs. This is cached as a pipeline output (`params.pascalx_refpanel_dir`) so the expensive conversion only happens once.
 
