@@ -212,7 +212,7 @@ Results are written to `--outdir`, one subdirectory per step:
 | `merge/` | The merged `<mapping_id>.annot` per unique mapping combination, plus `merged_mappings_manifest.csv` linking each mapping id back to its component strategies |
 | `magma/`, `pascalx/`, `mbat_combo/`, `fastbat/`, `mbat/`, `mean_snp_pvalue/` | Gene scores as `<tool>_<hash>.genes.out`, all in the MAGMA column layout (`GENE CHR START STOP NSNPS NPARAM N ZSTAT P`) |
 | `summaries/` | Per-result top-gene tables and headline statistics |
-| `gene_annotation/`, `pascalx_refpanel/` | Derived reference data built once and reused (gene annotation from the GTF; PascalX panel when not supplied) |
+| `pascalx_mbat_combo_report_mapping_converter/`, `report_gene_info/`, `pascalx_refpanel/` | Derived reference data built once and reused (gene annotation from the GTF; PascalX panel when not supplied) |
 | `report_data/` | Parquet bundle for the Streamlit report (`report_app/`) |
 | `multiqc/` | nf-core default MultiQC report (software versions, parameters, methods) |
 | `pipeline_info/` | Execution reports, software versions |

@@ -11,7 +11,7 @@ The directories listed below will be created in the results directory after the 
 
 The pipeline is built using [Nextflow](https://www.nextflow.io/). Its results are written to the following directories (`<id>` is the first 12 hex digits of an MD5 over every setting of the step, see [usage.md](usage.md#analysis-ids)):
 
-- [Normalization, mappings and annotation](#normalization-mappings-and-annotation): `gene_annotation/`, `pos/`, `eqtl/`, `hic/`, `tom/`, `merge/`
+- [Normalization, mappings and annotation](#normalization-mappings-and-annotation): `pascalx_mbat_combo_report_mapping_converter/`, `report_gene_info/`, `pos/`, `eqtl/`, `hic/`, `tom/`, `merge/`
 - [Gene scores](#gene-scores): `magma/`, `mean_snp_pvalue/` (baselines), `pascalx/`, `mbat_combo/`, `fastbat/`, `mbat/`, plus the PascalX build and panel
 - [Interactive report data](#interactive-report-data): a Parquet bundle for the Streamlit report in `report_app/`
 - [MultiQC](#multiqc): the nf-core default report (software versions, parameters, methods)
@@ -21,7 +21,8 @@ The pipeline is built using [Nextflow](https://www.nextflow.io/). Its results ar
 
 | Directory | Contents |
 |---|---|
-| `gene_annotation/` | `gene_annotation.tsv` (gene, chr, start, end, strand, symbol; autosomes), `gene_exons.tsv`, `gene_types.tsv` |
+| `pascalx_mbat_combo_report_mapping_converter/` | `gene_annotation.tsv` (gene, chr, start, end, strand, symbol; autosomes) for PascalX, mBAT-combo and the report |
+| `report_gene_info/` | `gene_types.tsv`, `gene_exons.tsv` (report only) |
 | `pos/`, `eqtl/`, `hic/` | `<strategy>_<id>.pkl`: SNP-to-gene assignment per mapping, plus a `*_manifest.csv` with its parameters. `hic/` also contains `hic_<id>.regions.tsv` (linked regions for the report; only with `--report_snp_lists`) |
 | `tom/` | `tom_<id>.signifgenepairs.txt` (co-expressed pairs with TOM ≥ threshold), `tom_<id>.sft.tsv` (scale-free fit per power, for choosing `tom_beta`), `tommap_<id>.pkl`, `tom_manifest.csv` |
 | `merge/` | `merge_<id>.annot`: the union of all mappings of a row in MAGMA `.annot` format; this is the input of every gene-scoring method. `merged_mappings_manifest.csv` lists the parameters |

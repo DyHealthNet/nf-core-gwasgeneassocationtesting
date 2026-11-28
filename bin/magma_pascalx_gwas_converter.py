@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Convert raw GWAS summary statistics into the --pval input of MAGMA.
+"""Convert raw GWAS summary statistics into the GWAS input of MAGMA (--pval) and PascalX.
 
-Writes <phenocode>.pval (columns SNP, P) to the current directory; SNP is the
-reference panel's own id for the variant, so it matches the --bfile panel.
+Writes <name>.pval (name = first column of --input-files; columns SNP, P) to the
+current directory; SNP is the reference panel's own id for the variant, so it matches
+the --bfile panel.
 """
 import argparse
 import os
@@ -150,7 +151,7 @@ def convert_to_magma_pval(file_path,
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Convert GWAS summary statistics into MAGMA --pval files")
+    parser = argparse.ArgumentParser(description="Convert GWAS summary statistics into MAGMA / PascalX GWAS files")
     parser.add_argument("--input-files", required=True, help="TSV with two columns: <phenocode> <gwas_file>")
     parser.add_argument("--max-workers", type=int, default=4, help="Maximum number of parallel workers")
     for field, what in [("chr", "chromosome"), ("pos", "position"), ("ref", "reference allele"),
@@ -181,7 +182,7 @@ def main():
         force=True
     )
     
-    logger.info("Starting MAGMA GWAS conversion...")
+    logger.info("Starting MAGMA/PascalX GWAS conversion...")
     logger.info(f"Reading input files from: {args.input_files}")
     
     input_files_dt = pd.read_csv(args.input_files, header=None, names=["phenocode", "file_path"], sep="\t")

@@ -12,13 +12,13 @@ include { HIC_REGIONS                 } from '../modules/local/hic_regions/main'
 include { CALCULATE_TOM               } from '../modules/local/calculate_tom/main'
 include { TOM_MAPPING                 } from '../modules/local/tom_mapping/main'
 include { MERGE                       } from '../modules/local/merge/main'
+include { MAGMA_PASCALX_GWAS_CONVERTER } from '../modules/local/magma_pascalx_gwas_converter/main'
 include { RUN_MAGMA                   } from '../subworkflows/local/run_magma/main'
 include { MEAN_SNP_PVALUE             } from '../modules/local/mean_snp_pvalue/main'
 include { GENE_META                   } from '../modules/local/gene_meta/main'
-include { PREPARE_GENE_ANNOTATION     } from '../modules/local/prepare_gene_annotation/main'
-include { BUILD_PASCALX_REFPANEL      } from '../modules/local/build_pascalx_refpanel/main'
-include { BUILD_PASCALX               } from '../modules/local/build_pascalx/main'
-include { PASCALX                     } from '../modules/local/pascalx/main'
+include { PASCALX_MBAT_COMBO_REPORT_MAPPING_CONVERTER } from '../modules/local/pascalx_mbat_combo_report_mapping_converter/main'
+include { REPORT_GENE_INFO            } from '../modules/local/report_gene_info/main'
+include { RUN_PASCALX                 } from '../subworkflows/local/run_pascalx/main'
 include { PREPARE_MA                  } from '../modules/local/prepare_ma/main'
 include { MBAT_COMBO                  } from '../modules/local/mbat_combo/main'
 include { MBAT_TO_GENESOUT            } from '../modules/local/mbat_to_genesout/main'
@@ -432,9 +432,20 @@ workflow GWASGENEASSOCIATIONTESTING {
 
     ch_gene_scores = channel.empty()
 
+    // GWAS input of MAGMA and PascalX (SNP P), converted once per GWAS and shared by both
+    ch_tool_gwas = channel.empty()
+    if (params.run_magma || params.run_pascalx) {
+        MAGMA_PASCALX_GWAS_CONVERTER(
+            ch_normalize_params.map { meta, gwas -> [ meta + [ id: "gwas_${meta.phenocode}" ], gwas ] },
+            bim_file
+        )
+        ch_versions  = ch_versions.mix(MAGMA_PASCALX_GWAS_CONVERTER.out.versions.first())
+        ch_tool_gwas = MAGMA_PASCALX_GWAS_CONVERTER.out.pval   // [ meta (phenocode = gwas_key), <gwas_key>.pval ]
+    }
+
     // MAGMA: scores the merged .annot of every row (subworkflows/local/run_magma)
     if (params.run_magma) {
-        RUN_MAGMA(ch_scoring_input, ch_normalize_params, bim_file, bfile_trio)
+        RUN_MAGMA(ch_scoring_input, ch_tool_gwas, bfile_trio)
         ch_versions    = ch_versions.mix(RUN_MAGMA.out.versions)
         ch_gene_scores = ch_gene_scores.mix(RUN_MAGMA.out.genes_out)
     }
@@ -459,47 +470,19 @@ workflow GWASGENEASSOCIATIONTESTING {
         .flatMap { row -> [ row.gwas_keys, row.gwas_files ].transpose() }
         .unique()
 
+    // Gene annotation (gene_id chr start end strand symbol) for PascalX, mBAT-combo and the report
     if (params.run_pascalx || run_mbat_task || !params.skip_streamlit_report) {
-        PREPARE_GENE_ANNOTATION(gtf_file)
-        ch_versions        = ch_versions.mix(PREPARE_GENE_ANNOTATION.out.versions)
+        PASCALX_MBAT_COMBO_REPORT_MAPPING_CONVERTER(gtf_file)
+        ch_versions        = ch_versions.mix(PASCALX_MBAT_COMBO_REPORT_MAPPING_CONVERTER.out.versions)
         // Value channel, so it reaches every scoring task
-        ch_gene_annotation = PREPARE_GENE_ANNOTATION.out.annotation.first()
+        ch_gene_annotation = PASCALX_MBAT_COMBO_REPORT_MAPPING_CONVERTER.out.annotation.first()
     }
 
+    // PascalX: build + reference panel + scoring, mode-specific rows (subworkflows/local/run_pascalx)
     if (params.run_pascalx) {
-        BUILD_PASCALX(file("${projectDir}/assets/pascalx-79ecec6.tar.gz", checkIfExists: true))
-        ch_pascalx_runtime = BUILD_PASCALX.out.runtime.first()
-        if (params.pascalx_refpanel_dir) {
-            ch_pascalx_panel = channel.fromPath(params.pascalx_refpanel_dir, type: 'dir', checkIfExists: true).first()
-        }
-        else {
-            BUILD_PASCALX_REFPANEL(bfile_trio, ch_pascalx_runtime)
-            ch_versions      = ch_versions.mix(BUILD_PASCALX_REFPANEL.out.versions)
-            ch_pascalx_panel = BUILD_PASCALX_REFPANEL.out.refpanel.first()
-        }
-
-        if (params.pascalx_mode == 'mapping') {
-            // Score the merged .annot, like MAGMA
-            ch_pascalx_input = ch_scoring_input.map { meta, pval, annot ->
-                [ meta + [ id: meta.id.replace('magma_', 'pascalx_') ], pval, annot ]
-            }
-        } else {
-            // Window-only rows with PascalX's own window (size from pos_window_up)
-            ch_pascalx_input = ch_scoring_input
-                .filter { meta, _pval, _annot ->
-                    meta.eqtl_id == "SKIP_EQTL" && meta.hic_id == "SKIP_HIC"
-                }
-                .map { meta, pval, annot ->
-                    def w = meta.pos_up ?: '0'
-                    [ meta + [ id: meta.id.replace('magma_', 'pascalx_'), window: w ], pval, annot ]
-                }
-        }
-
-        // SNP chromosomes for the trans-SNP count; the panel's .bim when there is one
-        def pascalx_bim = bfile_trio ? bfile_trio.find { f -> f.name.endsWith('.bim') } : bim_file
-        PASCALX(ch_pascalx_input, ch_pascalx_panel, ch_gene_annotation, ch_pascalx_runtime, pascalx_bim, score_genes)
-        ch_versions    = ch_versions.mix(PASCALX.out.versions.first())
-        ch_gene_scores = ch_gene_scores.mix(PASCALX.out.genes_out)
+        RUN_PASCALX(ch_scoring_input, ch_tool_gwas, bfile_trio, bim_file, ch_gene_annotation, score_genes)
+        ch_versions    = ch_versions.mix(RUN_PASCALX.out.versions)
+        ch_gene_scores = ch_gene_scores.mix(RUN_PASCALX.out.genes_out)
     }
 
     // VEGAS2: input building + vegas2v2 + .genes.out conversion (subworkflows/local/run_vegas2).
@@ -573,6 +556,10 @@ workflow GWASGENEASSOCIATIONTESTING {
 
     // Data bundle for the Streamlit report (report_app/)
     if (!params.skip_streamlit_report) {
+        // Gene types and merged exons, only the report needs them
+        REPORT_GENE_INFO(gtf_file)
+        ch_versions = ch_versions.mix(REPORT_GENE_INFO.out.versions)
+
         def report_tissue_map = params.report_tissue_map
             ? file(params.report_tissue_map, checkIfExists: true)
             : file("${projectDir}/assets/report_tissue_map.yml", checkIfExists: true)
@@ -600,8 +587,8 @@ workflow GWASGENEASSOCIATIONTESTING {
             ch_magma_manifest,
             ch_merge_manifest,
             ch_gene_annotation,
-            PREPARE_GENE_ANNOTATION.out.gene_types,
-            PREPARE_GENE_ANNOTATION.out.gene_exons,
+            REPORT_GENE_INFO.out.gene_types,
+            REPORT_GENE_INFO.out.gene_exons,
             NORMALIZE.out.norm_output.map { _meta, f -> f }.collect(sort: true),
             ch_source_pkls,
             ch_hic_regions,

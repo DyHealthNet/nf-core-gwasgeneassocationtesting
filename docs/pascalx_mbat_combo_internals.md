@@ -22,7 +22,7 @@ The requirements, the parameters, the recommendations and which genes each metho
    ```
    This file is what the `mapping mode` of both PascalX and mBAT-combo consume.
 
-3. **PREPARE_GENE_ANNOTATION** converts the GENCODE GTF into a flat TSV:
+3. **PASCALX_MBAT_COMBO_REPORT_MAPPING_CONVERTER** converts the GENCODE GTF into a flat TSV:
    ```
    gene_id  chr  start  end  strand  symbol
    ```

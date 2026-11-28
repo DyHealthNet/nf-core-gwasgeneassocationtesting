@@ -29,7 +29,7 @@
                     "magma": 1.1,
                     "parallel": 20260922
                 },
-                "MAGMA_GWAS_CONVERTER": {
+                "MAGMA_PASCALX_GWAS_CONVERTER": {
                     "python": "3.15.2",
                     "pandas": "3.1.1"
                 },
@@ -50,11 +50,15 @@
                     "python": "3.12.16",
                     "PascalX": "0.0.5"
                 },
+                "PASCALX_MBAT_COMBO_REPORT_MAPPING_CONVERTER": {
+                    "python": "3.15.2",
+                    "pandas": "3.1.1"
+                },
                 "POSITIONAL_MAPPING": {
                     "python": "3.15.2",
                     "pandas": "3.1.1"
                 },
-                "PREPARE_GENE_ANNOTATION": {
+                "REPORT_GENE_INFO": {
                     "python": "3.15.2",
                     "pandas": "3.1.1"
                 },
@@ -117,10 +121,6 @@
                 "eqtl",
                 "eqtl/eqtl_6e6529c087a0.pkl",
                 "eqtl/eqtl_mapping_manifest.csv",
-                "gene_annotation",
-                "gene_annotation/gene_annotation.tsv",
-                "gene_annotation/gene_exons.tsv",
-                "gene_annotation/gene_types.tsv",
                 "hic",
                 "hic/hic_68bb4bb9e7ee.pkl",
                 "hic/hic_mapping_manifest.csv",
@@ -128,8 +128,8 @@
                 "magma/magma_6cec39786cf9.genes.out",
                 "magma/magma_a1f5fe9d3e02.genes.out",
                 "magma/magma_analyses_manifest.csv",
-                "magma_gwas_converter",
-                "magma_gwas_converter/afib_genes100_452278bf7cd8.pval",
+                "magma_pascalx_gwas_converter",
+                "magma_pascalx_gwas_converter/afib_genes100_452278bf7cd8.pval",
                 "mean_snp_pvalue",
                 "mean_snp_pvalue/baseline-meanchi2_6cec39786cf9.genes.out",
                 "mean_snp_pvalue/baseline-meanchi2_a1f5fe9d3e02.genes.out",
@@ -154,6 +154,8 @@
                 "pascalx/pascalx_6cec39786cf9.trans_snps.tsv",
                 "pascalx/pascalx_a1f5fe9d3e02.genes.out",
                 "pascalx/pascalx_a1f5fe9d3e02.trans_snps.tsv",
+                "pascalx_mbat_combo_report_mapping_converter",
+                "pascalx_mbat_combo_report_mapping_converter/gene_annotation.tsv",
                 "pipeline_info",
                 "pipeline_info/nf_core_gwasgeneassociationtesting_software_mqc_versions.yml",
                 "pos",
@@ -168,6 +170,9 @@
                 "report_data/mapping_stats.parquet",
                 "report_data/meta.json",
                 "report_data/runs.parquet",
+                "report_gene_info",
+                "report_gene_info/gene_exons.tsv",
+                "report_gene_info/gene_types.tsv",
                 "tom",
                 "tom/tom_4d590827196d.sft.tsv",
                 "tom/tom_4d590827196d.signifgenepairs.txt",
@@ -188,15 +193,15 @@
             ],
             [
                 "__init__.py:md5,3eb9a07c6c6d74f946078fb69ddfd56f",
-                "__init__.cpython-312.pyc:md5,aa110669052fbac212b2b5c9bd09055e",
-                "genescorer.cpython-312.pyc:md5,7300bcc1d23e2262bed688c88896437e",
-                "genome.cpython-312.pyc:md5,fc24ccaf6ceb2d73fdc7c65bd956a1f8",
-                "hpstats.cpython-312.pyc:md5,5f84242a7f2fcc603f866a72d0fa1fcb",
-                "mapper.cpython-312.pyc:md5,fb4eb9dce3dc8544a5cf6d8e04e10463",
-                "refpanel.cpython-312.pyc:md5,2ca957d61a9e8f41dae34f2f270181ba",
-                "snpdb.cpython-312.pyc:md5,f5d4e32e3e12cb5ad4da08fadd3647a8",
-                "tools.cpython-312.pyc:md5,fb6a63ccd989927cddd1b00471b05061",
-                "wchissum.cpython-312.pyc:md5,e446296d1fbe6590227b0d36332bfd81",
+                "__init__.cpython-312.pyc:md5,9e2eeb52bc74875e97900996db4e8445",
+                "genescorer.cpython-312.pyc:md5,fa33774e1f5b78c08ad895a4f1ad5aac",
+                "genome.cpython-312.pyc:md5,f86e27ebfed9d5a313a87b3a5bd91eed",
+                "hpstats.cpython-312.pyc:md5,70fd404edc8adf9e2708351b0ac29698",
+                "mapper.cpython-312.pyc:md5,2f85eb48e916b4147829e378a6d65721",
+                "refpanel.cpython-312.pyc:md5,34d55b6a21357d0f6822ee8bfbdf038a",
+                "snpdb.cpython-312.pyc:md5,5a1b17f10b198390745966b00cd1fb4e",
+                "tools.cpython-312.pyc:md5,d3441a041cc7943809eb2344090ea97b",
+                "wchissum.cpython-312.pyc:md5,6fd89de793677a99e454594a485f0e32",
                 "genescorer.py:md5,e87eab3a0897cec3cd3cfc5fd65b947a",
                 "genexpr.py:md5,0965666acf268348e8287394432092b7",
                 "genome.py:md5,e9bb5282054d6ec738cfa50cbf3f464d",
@@ -214,9 +219,6 @@
                 "libruben.so:md5,75b14a6c2fc32be006413a8b384fc001",
                 "libwchissum.so:md5,28a9eeabb964ec35b1d122fd1dc80a9d",
                 "eqtl_mapping_manifest.csv:md5,7b8d8c2e607ae533f27f92e171ba450c",
-                "gene_annotation.tsv:md5,a6ebd73cfc5df068d1fd1c5a643ed65c",
-                "gene_exons.tsv:md5,b4814f381f6a514db8960496ef2e005b",
-                "gene_types.tsv:md5,a7d63d1e6a91d4ac40b968127872a49d",
                 "hic_68bb4bb9e7ee.pkl:md5,5c0df71d3f7ff4b897de782ce13847f2",
                 "hic_mapping_manifest.csv:md5,88b27bd0a865f680f8090fe3b5aab2f9",
                 "magma_6cec39786cf9.genes.out:md5,425ca2416f02f5a1f200d10203459215",
@@ -234,6 +236,7 @@
                 "pascalx_6cec39786cf9.trans_snps.tsv:md5,be50833bc97fdb5ad77583540e185d30",
                 "pascalx_a1f5fe9d3e02.genes.out:md5,0213269e074ac4ee569bc8468dff6d63",
                 "pascalx_a1f5fe9d3e02.trans_snps.tsv:md5,7cbf5a144a38a6a10bca9f889cb3523b",
+                "gene_annotation.tsv:md5,a6ebd73cfc5df068d1fd1c5a643ed65c",
                 "positional_mapping_manifest.csv:md5,662436b7389ec9437a10a0c0c22cfe63",
                 "exons.parquet:md5,a88e6e07e3bfcf84618cb6d8cbbed320",
                 "gene_scores.parquet:md5,35feca9564ecca6d357c79e38ace70d5",
@@ -242,6 +245,8 @@
                 "mapping_overlap.parquet:md5,5602714a5197e1f019dd35ef1912ca92",
                 "mapping_stats.parquet:md5,cbd55aeb173b0f2baf99c8a95164bc0a",
                 "runs.parquet:md5,0aa6b158ca6fd49ddfbb05a945275aaf",
+                "gene_exons.tsv:md5,b4814f381f6a514db8960496ef2e005b",
+                "gene_types.tsv:md5,a7d63d1e6a91d4ac40b968127872a49d",
                 "tom_4d590827196d.sft.tsv:md5,7ccf7e557c89d5518f75cf318695d39d",
                 "tom_4d590827196d.signifgenepairs.txt:md5,dc1dba07ed9ff8a4c22d25d0297b6e55",
                 "tom_manifest.csv:md5,af1d424616ccd7bdcc33b0899ede4198",
@@ -253,7 +258,7 @@
                 "vegas2_a1f5fe9d3e02_ref.fam:md5,7dc68f97189d131278b1e3c39951dbf4"
             ]
         ],
-        "timestamp": "2026-11-27T20:16:00.516543253",
+        "timestamp": "2026-11-28T18:07:51.767055572",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "25.10.2"

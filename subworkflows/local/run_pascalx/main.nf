@@ -1,0 +1,83 @@
+//
+// PascalX gene scoring (chi2sum):
+//   1. BUILD_PASCALX:                compile the vendored PascalX (assets/pascalx-79ecec6.tar.gz)
+//   2. BUILD_PASCALX_REFPANEL:       PLINK panel -> PascalX reference panel (LD); skipped
+//                                    when --pascalx_refpanel_dir points to a panel built before
+//   3. PASCALX:                      score the genes -> <id>.genes.out (MAGMA layout)
+// The GWAS (SNP P, SNP = reference panel id) comes from MAGMA_PASCALX_GWAS_CONVERTER,
+// which runs once per GWAS in the main workflow (shared with RUN_MAGMA).
+//
+// --pascalx_mode
+//   mapping: every row; the gene SNP sets are the merged .annot (like MAGMA), trans SNPs
+//            are left out (listed in <id>.trans_snps.tsv)
+//   native:  window-only rows; PascalX's own window gene +- pos_window_up (symmetric,
+//            checked in the main workflow); .annot and .bim are staged but not read
+//
+
+include { BUILD_PASCALX                } from '../../../modules/local/build_pascalx/main'
+include { BUILD_PASCALX_REFPANEL       } from '../../../modules/local/build_pascalx_refpanel/main'
+include { PASCALX                      } from '../../../modules/local/pascalx/main'
+
+workflow RUN_PASCALX {
+
+    take:
+    ch_scoring_input   // channel: [ meta, gwas (normalised), annot ]  - shared by all scoring tools
+    ch_pval            // channel: [ [ id, phenocode: gwas_key ], <gwas_key>.pval ]  - one per GWAS
+    bfile_trio         // list:    reference panel [ .bed, .bim, .fam ]; [] with --pascalx_refpanel_dir
+    bim_file           // path:    --bim_file, SNP chromosomes for the trans-SNP count when there is no bfile_trio
+    gene_annotation    // channel: gene_annotation.tsv (value channel, PASCALX_MBAT_COMBO_REPORT_MAPPING_CONVERTER)
+    score_genes        // path:    optional gene list (--score_genes); [] = all genes
+
+    main:
+    ch_versions = channel.empty()
+
+    // Compiled PascalX, put on PYTHONPATH by the tasks below
+    BUILD_PASCALX(file("${projectDir}/assets/pascalx-79ecec6.tar.gz", checkIfExists: true))
+    ch_runtime = BUILD_PASCALX.out.runtime.first()
+
+    // Reference panel: reuse a given one, else build it from the PLINK panel
+    if (params.pascalx_refpanel_dir) {
+        ch_panel = channel.fromPath(params.pascalx_refpanel_dir, type: 'dir', checkIfExists: true).first()
+    }
+    else {
+        BUILD_PASCALX_REFPANEL(bfile_trio, ch_runtime)
+        ch_versions = ch_versions.mix(BUILD_PASCALX_REFPANEL.out.versions)
+        ch_panel    = BUILD_PASCALX_REFPANEL.out.refpanel.first()
+    }
+
+    // Tool-specific selection and meta: id magma_* -> pascalx_*
+    if (params.pascalx_mode == 'mapping') {
+        // Score the merged .annot of every row, like MAGMA
+        ch_rows = ch_scoring_input
+            .map { meta, _gwas, annot ->
+                [ meta + [ id: meta.id.replace('magma_', 'pascalx_') ], annot ]
+            }
+    }
+    else {
+        // Window-only rows (TOM needs eQTL, so it is excluded too) with PascalX's own window
+        ch_rows = ch_scoring_input
+            .filter { meta, _gwas, _annot ->
+                meta.eqtl_id == "SKIP_EQTL" && meta.hic_id == "SKIP_HIC"
+            }
+            .map { meta, _gwas, annot ->
+                [ meta + [ id: meta.id.replace('magma_', 'pascalx_'), window: meta.pos_up ?: '0' ], annot ]
+            }
+    }
+
+    // [ meta, pval, annot ]: every row gets the converted GWAS of its gwas_key
+    ch_pascalx_input = ch_rows
+        .map { meta, annot -> [ meta.gwas_key, meta, annot ] }
+        .combine( ch_pval.map { meta, pval -> [ meta.phenocode, pval ] }, by: 0 )
+        .map { _key, meta, annot, pval -> [ meta, pval, annot ] }
+
+    // SNP chromosomes for the trans-SNP count; the panel's .bim when there is one
+    def pascalx_bim = bfile_trio ? bfile_trio.find { f -> f.name.endsWith('.bim') } : bim_file
+
+    PASCALX(ch_pascalx_input, ch_panel, gene_annotation, ch_runtime, pascalx_bim, score_genes)
+    ch_versions = ch_versions.mix(PASCALX.out.versions.first())
+
+    emit:
+    genes_out  = PASCALX.out.genes_out    // channel: [ meta, <id>.genes.out ]
+    trans_snps = PASCALX.out.trans_snps   // channel: [ meta, <id>.trans_snps.tsv ] (mapping mode)
+    versions   = ch_versions              // channel: versions.yml
+}

@@ -39,7 +39,7 @@ input:
       ontologies: []
   - annotation:
       type: file
-      description: Gene annotation TSV (gene chr start end strand symbol) from PREPARE_GENE_ANNOTATION; only its genes are scored, with its positions
+      description: Gene annotation TSV (gene chr start end strand symbol) from PASCALX_MBAT_COMBO_REPORT_MAPPING_CONVERTER; only its genes are scored, with its positions
       pattern: "*.tsv"
       ontologies: []
 output:

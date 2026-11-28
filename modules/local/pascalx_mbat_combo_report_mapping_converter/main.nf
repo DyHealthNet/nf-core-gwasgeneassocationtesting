@@ -1,5 +1,6 @@
-// Gene annotation (gene_id, chr, start, end, strand, symbol) from the GTF, for PascalX, mBAT and the report
-process PREPARE_GENE_ANNOTATION {
+// Gene annotation (gene_id, chr, start, end, strand, symbol; autosomes) from the GTF,
+// for PascalX, mBAT-combo and the report. The report's gene types / exons: REPORT_GENE_INFO
+process PASCALX_MBAT_COMBO_REPORT_MAPPING_CONVERTER {
     tag "gene_annotation"
     label 'process_low'
 
@@ -11,17 +12,13 @@ process PREPARE_GENE_ANNOTATION {
 
     output:
     path "gene_annotation.tsv", emit: annotation
-    path "gene_types.tsv",      emit: gene_types
-    path "gene_exons.tsv",      emit: gene_exons
     path "versions.yml",        emit: versions
 
     script:
     """
-    gene_annotation_from_gtf.py \\
+    pascalx_mbat_combo_report_mapping_converter.py \\
         --gtf "${gtf}" \\
-        --output gene_annotation.tsv \\
-        --types-output gene_types.tsv \\
-        --exons-output gene_exons.tsv
+        --output gene_annotation.tsv
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":
