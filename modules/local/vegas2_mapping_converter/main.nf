@@ -17,6 +17,7 @@ process VEGAS2_MAPPING_CONVERTER {
     tuple val(meta), path(gwas_file)
     path bfile          // reference panel: .bed, .bim and .fam
     path gtf
+    path score_genes    // optional gene list (--score_genes); [] = all genes
 
     output:
     tuple val(meta), path("${meta.id}.glist"),             emit: glist
@@ -29,6 +30,7 @@ process VEGAS2_MAPPING_CONVERTER {
     def bfile_prefix = bfile.find { f -> f.name.endsWith('.bed') }.getBaseName()
     def window       = meta.window ?: 0
     def max_snps     = params.vegas_max_snps ?: 0
+    def genes_arg    = score_genes ? "--genes ${score_genes}" : ""
     // plink 1.9 stores every variant ID at the length of the longest one. The 1000G
     // EUR panel (25 M variants, IDs up to 677 characters) needs ~17 GB just for that,
     // so plink gets 90% of the task memory (process_medium: 36 GB).
@@ -40,7 +42,8 @@ process VEGAS2_MAPPING_CONVERTER {
         --gtf ${gtf} \\
         --prefix ${prefix} \\
         --window ${window} \\
-        --max-snps ${max_snps}
+        --max-snps ${max_snps} \\
+        ${genes_arg}
 
     plink \\
         --bfile ${bfile_prefix} \\

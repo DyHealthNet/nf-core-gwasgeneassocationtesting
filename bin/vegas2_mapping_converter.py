@@ -37,7 +37,7 @@ Only chromosomes 1-22 are kept (vegas2v2 scores autosomes only).
 
 Usage:
   vegas2_mapping_converter.py --gwas trait.tsv --bim EUR.bim --gtf gencode.gtf \
-      --prefix trait [--window 0] [--max-snps 0]
+      --prefix trait [--window 0] [--max-snps 0] [--genes genes.txt]
 
 Python 3 standard library only.
 """
@@ -114,10 +114,24 @@ def match_to_panel(ids, bim, snplist_out):
 # STEP 3  GTF -> VEGAS2 gene list
 #   FROM  GENCODE GTF ("gene" lines), SNP positions of step 2
 #   TO    <prefix>.glist  (-glist: "chr start stop gene_id", single spaces)
-# A gene is kept if it lies on chr 1-22 and has >= 1 matched SNP within
-# [start - window, end + window]; chr without "chr", gene_id without version.
+# A gene is kept if it lies on chr 1-22, has >= 1 matched SNP within
+# [start - window, end + window] and, with --genes, is in the gene list;
+# chr without "chr", gene_id without version.
 # =============================================================================
-def write_glist(gtf, positions, window, out):
+def read_gene_list(path):
+    """Ensembl gene IDs (first column, '#' lines and blanks skipped), without version"""
+    genes = set()
+    with open(path) as f:
+        for line in f:
+            line = line.strip()
+            if line and not line.startswith("#"):
+                genes.add(strip_version(line.split()[0]))
+    if not genes:
+        die(f"no gene IDs in {path}")
+    return genes
+
+
+def write_glist(gtf, positions, window, out, keep=None):
     n = 0
     with open(gtf) as fin, open(out, "w") as fout:
         for line in fin:
@@ -137,7 +151,10 @@ def write_glist(gtf, positions, window, out):
             m = GENE_ID.search(x[8])
             if not m:
                 continue
-            fout.write(f"{chrom} {start} {end} {strip_version(m.group(1))}\n")
+            gene = strip_version(m.group(1))
+            if keep is not None and gene not in keep:
+                continue
+            fout.write(f"{chrom} {start} {end} {gene}\n")
             n += 1
     return n
 
@@ -151,6 +168,8 @@ def parse_args():
     p.add_argument("--prefix", required=True, help="prefix of the output files")
     p.add_argument("--window", type=int, default=0,
                    help="gene window in bp; must equal vegas2v2 -upper/-lower (default 0)")
+    p.add_argument("--genes", default=None,
+                   help="optional gene list (Ensembl IDs, one per line); only these genes go into the -glist")
     p.add_argument("--max-snps", type=int, default=0,
                    help="read only the first N GWAS rows, for quick tests (default 0 = all)")
     a = p.parse_args()
@@ -172,7 +191,8 @@ def main():
         die("no GWAS SNP found in the reference panel (SNP IDs must match the .bim IDs)")
     print(f"SNPs:  {n_matched} of {len(ids)} GWAS SNPs on chr 1-22 found in the panel -> {snplist}")
 
-    n_genes = write_glist(a.gtf, positions, a.window, glist)                    # 3
+    keep = read_gene_list(a.genes) if a.genes else None
+    n_genes = write_glist(a.gtf, positions, a.window, glist, keep)              # 3
     if n_genes == 0:
         die("no gene has a GWAS SNP within the window")
     print(f"Genes: {n_genes} genes with >= 1 SNP within +-{a.window} bp -> {glist}")

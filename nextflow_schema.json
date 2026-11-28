@@ -114,6 +114,14 @@
                     "description": "Path to GENCODE GTF gene annotation file.",
                     "fa_icon": "fas fa-file"
                 },
+                "score_genes": {
+                    "type": "string",
+                    "format": "file-path",
+                    "exists": true,
+                    "description": "Optional gene list: only these genes are scored.",
+                    "help_text": "Text file with one Ensembl gene ID per line (version suffix ignored, '#' lines skipped). The mappings still use the full GTF, so eQTL, Hi-C and TOM links of the listed genes are complete; only the merged .annot, PascalX and the VEGAS2 gene list are restricted to these genes.",
+                    "fa_icon": "fas fa-filter"
+                },
                 "bfile_dir": {
                     "type": "string",
                     "format": "directory-path",

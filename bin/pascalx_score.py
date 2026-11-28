@@ -46,8 +46,25 @@ def parse_args():
     parser.add_argument("--bim", default=None,
                         help="Reference .bim (SNP chromosomes); with --mapping-annot, SNPs on another "
                              "chromosome than their gene are dropped and counted.")
+    parser.add_argument("--genes", default=None,
+                        help="Optional gene list (Ensembl IDs, one per line, version suffix ignored); "
+                             "only these genes are scored.")
     args = parser.parse_args()
     return args
+
+
+def filter_annotation(annotation, genes_file, out_file):
+    """Write the rows of the gene annotation whose gene is in genes_file to out_file"""
+    with open(genes_file) as f:
+        keep = {line.split()[0].split(".", 1)[0] for line in f
+                if line.strip() and not line.startswith("#")}
+    ann = pd.read_csv(annotation, sep="\t", header=None, dtype=str)
+    ann = ann[ann[0].str.split(".", n=1).str[0].isin(keep)]
+    if ann.empty:
+        raise SystemExit(f"ERROR: none of the genes in {genes_file} is in {annotation}")
+    ann.to_csv(out_file, sep="\t", header=False, index=False)
+    print(f"Gene filter {genes_file}: {len(ann)} of {len(keep)} listed genes in the annotation")
+    return out_file
 
 
 def load_gene_positions(annotation):
@@ -122,6 +139,9 @@ def main():
 
     scorer = genescorer.chi2sum(window=args.window, varcutoff=args.varcutoff, MAF=args.maf, gpu=args.gpu)
     scorer.load_refpanel(args.refpanel_prefix, parallel=args.parallel)
+    if args.genes:
+        # PascalX scores the genes of load_genome, so the filter goes into the annotation
+        args.annotation = filter_annotation(args.annotation, args.genes, f"{args.out}.annotation.tsv")
     scorer.load_genome(args.annotation, cid=0, ccol=1, cstx=2, cetx=3, cs=4, csymb=0, header=False)
     scorer.load_GWAS(args.gwas, rscol=0, pcol=1, header=True, delimiter="\t")
 

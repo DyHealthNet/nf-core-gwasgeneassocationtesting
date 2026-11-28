@@ -28,6 +28,14 @@ def parse_args():
     )
 
     parser.add_argument(
+        "--genes",
+        type=Path,
+        default=None,
+        help="Optional gene list (Ensembl IDs, one per line, version suffix ignored); "
+             "only these genes are written to the annotation."
+    )
+
+    parser.add_argument(
         "-o",
         "--output",
         type=Path,
@@ -36,6 +44,19 @@ def parse_args():
     )
 
     return parser.parse_args()
+
+
+def read_gene_list(path):
+    """Ensembl gene IDs (first column, '#' lines and blanks skipped), without version"""
+    genes = set()
+    with open(path) as f:
+        for line in f:
+            line = line.strip()
+            if line and not line.startswith("#"):
+                genes.add(line.split()[0].split(".", 1)[0])
+    if not genes:
+        raise SystemExit(f"ERROR: no gene IDs in {path}")
+    return genes
 
 
 def main():
@@ -75,6 +96,19 @@ def main():
         ).values,
         index=gencode_genes["gene_id"].astype(str)
     )
+
+    # Optional gene filter: keep only the listed genes
+    if args.genes is not None:
+        keep = read_gene_list(args.genes)
+        unknown = keep - set(gene_positions.index)
+        if len(unknown) == len(keep):
+            raise SystemExit(f"ERROR: none of the {len(keep)} genes in {args.genes} is in the GTF "
+                             f"(Ensembl gene IDs expected)")
+        if unknown:
+            print(f"WARNING: {len(unknown)} of {len(keep)} listed genes are not in the GTF")
+        n_before = len(gene_to_snps)
+        gene_to_snps = {g: s for g, s in gene_to_snps.items() if g in keep}
+        print(f"Gene filter {args.genes}: {len(gene_to_snps)} of {n_before} mapped genes kept")
 
     # Write output
     with open(args.output, "w") as out:

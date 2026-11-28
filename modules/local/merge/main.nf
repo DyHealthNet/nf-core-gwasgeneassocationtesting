@@ -8,12 +8,14 @@ process MERGE {
     input:
     tuple val(meta), path(pos_pkl), path(eqtl_pkl), path(hic_pkl), path(tom_pkl)
     path gtf_file
+    path score_genes   // optional gene list (--score_genes); [] = all genes
 
     output:
     tuple val(meta), path("${meta.mapping_id}.annot"), emit: final_mapping_output
     path "versions.yml",                               emit: versions
 
     script:
+    def genes_arg = score_genes ? "--genes ${score_genes}" : ""
     """
     REAL_FILES=""
     for f in ${pos_pkl} ${eqtl_pkl} ${hic_pkl} ${tom_pkl} "EMPTY_MARKER"; do
@@ -25,6 +27,7 @@ process MERGE {
     merge.py \\
         -i \$REAL_FILES \\
         -g ${gtf_file} \\
+        ${genes_arg} \\
         -o ${meta.mapping_id}.annot
 
     cat <<-END_VERSIONS > versions.yml

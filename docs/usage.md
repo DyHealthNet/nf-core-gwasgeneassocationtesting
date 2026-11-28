@@ -42,6 +42,8 @@ Further pages:
 | A gene-scoring method | `--run_magma` (on by default) | At least one method must be on. |
 | MAGMA binary | `bin/magma` on `PATH` | MAGMA is licensed and not in a container. It is also needed for meta rows when `--run_magma false`. |
 
+Optional: `--score_genes <file>` scores only the listed genes (one Ensembl gene ID per line, version suffix ignored). The mappings still use the full GTF, so eQTL, Hi-C and TOM links of these genes are complete; the filter is applied when the mappings are merged (MAGMA, baselines, mBAT-combo) and to the gene lists of PascalX and VEGAS2. The test profile uses it to score only the 100 genes its GWAS was sampled from.
+
 On the exbio cluster, `custom_nextflow.config` sets the reference paths. It also sets the column indexes for GTEx and the prebuilt environments.
 
 **GWAS columns** are found by header name (e.g. `CHR`/`hg19chr`, `BP`/`POS`/`POS_GRCh37`, `A1`/`A2`/`EA`/`NEA`, `P`/`Pval`/`Pvalue`; lists in `bin/snp_matching.py` and `bin/prepare_ma.py`). `--chr_col`, `--pos_col`, `--ref_col`, `--alt_col`, `--norm_pval_col` and `--ma_*_col` are **1-based** and only a fallback for headers that are not recognised; they apply to every GWAS of the run. The run stops with a message naming the parameter when a column is neither recognised nor set, when two columns fit the same field (e.g. `POS` and `BP`; then the index picks one), or when one column would serve two fields. Since 2026-11-16 the defaults (all unset) work; before, an unset index crashed NORMALIZE (code review C5).

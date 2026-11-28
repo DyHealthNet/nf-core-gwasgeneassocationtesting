@@ -22,6 +22,7 @@ workflow RUN_VEGAS2 {
     ch_scoring_input   // channel: [ meta, gwas (normalised), annot ]  - shared by all scoring tools
     bfile_trio         // list:    reference panel [ .bed, .bim, .fam ]
     gtf_file           // path:    gene annotation GTF
+    score_genes        // path:    optional gene list (--score_genes); [] = all genes
 
     main:
     ch_versions = channel.empty()
@@ -36,7 +37,7 @@ workflow RUN_VEGAS2 {
         }
 
     // Gene list + reduced reference panel
-    VEGAS2_MAPPING_CONVERTER(ch_vegas2_input, bfile_trio, gtf_file)
+    VEGAS2_MAPPING_CONVERTER(ch_vegas2_input, bfile_trio, gtf_file, score_genes)
     ch_versions = ch_versions.mix(VEGAS2_MAPPING_CONVERTER.out.versions.first())
 
     // GWAS -> -snpandp (all GWAS SNPs; vegas2v2 ignores those not in the panel)

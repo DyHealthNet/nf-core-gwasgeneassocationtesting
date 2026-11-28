@@ -324,6 +324,8 @@ workflow GWASGENEASSOCIATIONTESTING {
 
     def bim_file = file(params.bim_file, checkIfExists: true)
     def gtf_file = file(params.gtf_file, checkIfExists: true)
+    // Optional gene list: only these genes are scored (MERGE, PascalX, VEGAS2); [] = all
+    def score_genes = params.score_genes ? file(params.score_genes, checkIfExists: true) : []
 
     NORMALIZE(ch_normalize_params, bim_file)
     ch_versions = ch_versions.mix(NORMALIZE.out.versions.first())
@@ -398,7 +400,7 @@ workflow GWASGENEASSOCIATIONTESTING {
         .combine( ch_tom_res.map { m, f -> [ m.id, f ] }, by: 0 )
         .map { _id, m, p, e, h, t -> [ m, p, e, h, t ] }
 
-    MERGE(ch_merge_input, gtf_file)
+    MERGE(ch_merge_input, gtf_file, score_genes)
     ch_versions = ch_versions.mix(MERGE.out.versions.first())
 
     // =========================================================================
@@ -495,7 +497,7 @@ workflow GWASGENEASSOCIATIONTESTING {
 
         // SNP chromosomes for the trans-SNP count; the panel's .bim when there is one
         def pascalx_bim = bfile_trio ? bfile_trio.find { f -> f.name.endsWith('.bim') } : bim_file
-        PASCALX(ch_pascalx_input, ch_pascalx_panel, ch_gene_annotation, ch_pascalx_runtime, pascalx_bim)
+        PASCALX(ch_pascalx_input, ch_pascalx_panel, ch_gene_annotation, ch_pascalx_runtime, pascalx_bim, score_genes)
         ch_versions    = ch_versions.mix(PASCALX.out.versions.first())
         ch_gene_scores = ch_gene_scores.mix(PASCALX.out.genes_out)
     }
@@ -503,7 +505,7 @@ workflow GWASGENEASSOCIATIONTESTING {
     // VEGAS2: input building + vegas2v2 + .genes.out conversion (subworkflows/local/run_vegas2).
     // RUN_VEGAS2.out.genes_out is not mixed into ch_gene_scores yet.
     if (params.run_vegas2) {
-        RUN_VEGAS2(ch_scoring_input, bfile_trio, gtf_file)
+        RUN_VEGAS2(ch_scoring_input, bfile_trio, gtf_file, score_genes)
         ch_versions = ch_versions.mix(RUN_VEGAS2.out.versions)
     }
 

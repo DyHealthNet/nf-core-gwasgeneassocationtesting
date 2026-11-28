@@ -12,6 +12,7 @@ process PASCALX {
     path annotation
     path pascalx_runtime
     path bim       // SNP chromosomes, to count trans SNPs in mapping mode
+    path score_genes   // optional gene list (--score_genes); [] = all genes
 
     output:
     tuple val(meta), path("${meta.id}.genes.out"), emit: genes_out
@@ -24,6 +25,7 @@ process PASCALX {
         "--window ${meta.window ?: 0}"
     // GPU request is set in conf/modules.config
     def gpu_arg = params.pascalx_gpu ? "--gpu" : ""
+    def genes_arg = score_genes ? "--genes ${score_genes}" : ""
     def gpu_check = params.pascalx_gpu ? '''
     if [ -n "${CONDA_PREFIX:-}" ] && [ -d "$CONDA_PREFIX/targets/x86_64-linux" ]; then
         export CUDA_PATH="$CONDA_PREFIX/targets/x86_64-linux"
@@ -44,7 +46,7 @@ process PASCALX {
         --maf ${params.pascalx_maf} \\
         --varcutoff ${params.pascalx_varcutoff} \\
         --parallel ${task.cpus} \\
-        ${mode_arg} ${gpu_arg}
+        ${mode_arg} ${gpu_arg} ${genes_arg}
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":
