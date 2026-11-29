@@ -53,7 +53,7 @@ The pipeline stops early with a `FATAL` message when:
   **absolute** TSS distance (GTEx `tss_distance` is negative upstream; until 2026-11-16 upstream eQTLs always passed).
   If no pair survives the filters, EQTL_MAPPING stops with a clear error.
   - For GTEx `signif_variant_gene_pairs`, a p-value filter of 0.05 removes nothing, because the file only contains significant pairs. This was checked in the nMAGMA reproduction.
-- **Matching:** GWAS and eQTL variants are matched to the panel by chromosome, position and allele pair, independent of allele order and strand. The NORMALIZE and EQTL_MAPPING logs report how many variants matched as-is, after an allele swap, after a strand flip, or not at all.
+- **Matching:** GWAS and eQTL variants are matched to the panel by chromosome, position and allele pair, independent of allele order and strand. The GWAS converter and EQTL_MAPPING logs report how many variants matched as-is, after an allele swap, after a strand flip, or not at all.
 
 ## Hi-C
 

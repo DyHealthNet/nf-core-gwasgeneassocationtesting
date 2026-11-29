@@ -8,7 +8,7 @@
 
 The pipeline takes GWAS summary statistics and computes gene-level association scores:
 
-1. it normalizes the GWAS files;
+1. it converts the GWAS files into the input format of each scoring tool;
 2. it assigns SNPs to genes with one or more mappings (positional, eQTL, Hi-C, TOM);
 3. it scores the genes with one or more methods (MAGMA, PascalX, mBAT-combo, baselines);
 4. it compares everything in an interactive report (MultiQC only records software versions and parameters).
@@ -38,7 +38,7 @@ Further pages:
 | Output directory | `--outdir` | |
 | Reference panel (BIM) | `--bim_file` | SNP ids and alleles of the reference. Every GWAS and eQTL variant is matched against it. |
 | Gene annotation (GTF) | `--gtf_file` | GENCODE v19 (hg19). The pipeline builds `gene_annotation.tsv` from it (autosomes only). |
-| PLINK panel | `--bfile_dir` | Exactly **one** `<prefix>.bed/.bim/.fam` trio for the LD of MAGMA, PascalX and mBAT. Other `.bed/.bim/.fam` files in the folder stop the run (before 2026-11-16 each tool took "the first" file on its own). Its SNP ids must be unique: PREPARE_MA / MBAT_COMBO stop on an id that names two variants. |
+| PLINK panel | `--bfile_dir` | Exactly **one** `<prefix>.bed/.bim/.fam` trio for the LD of MAGMA, PascalX and mBAT. Other `.bed/.bim/.fam` files in the folder stop the run (before 2026-11-16 each tool took "the first" file on its own). Its SNP ids must be unique: MBAT_COMBO_GWAS_CONVERTER / MBAT_COMBO stop on an id that names two variants. |
 | A gene-scoring method | `--run_magma` (on by default) | At least one method must be on. |
 | MAGMA binary | `bin/magma` on `PATH` | MAGMA is licensed and not in a container. It is also needed for meta rows when `--run_magma false`. |
 
@@ -46,11 +46,11 @@ Optional: `--score_genes <file>` scores only the listed genes (one Ensembl gene 
 
 On the exbio cluster, `custom_nextflow.config` sets the reference paths. It also sets the column indexes for GTEx and the prebuilt environments.
 
-**GWAS columns** are found by header name (e.g. `CHR`/`hg19chr`, `BP`/`POS`/`POS_GRCh37`, `A1`/`A2`/`EA`/`NEA`, `P`/`Pval`/`Pvalue`; lists in `bin/snp_matching.py` and `bin/prepare_ma.py`). `--chr_col`, `--pos_col`, `--ref_col`, `--alt_col`, `--norm_pval_col` and `--ma_*_col` are **1-based** and only a fallback for headers that are not recognised; they apply to every GWAS of the run. The run stops with a message naming the parameter when a column is neither recognised nor set, when two columns fit the same field (e.g. `POS` and `BP`; then the index picks one), or when one column would serve two fields. Since 2026-11-16 the defaults (all unset) work; before, an unset index crashed NORMALIZE (code review C5).
+**GWAS columns** are found by header name (e.g. `CHR`/`hg19chr`, `BP`/`POS`/`POS_GRCh37`, `A1`/`A2`/`EA`/`NEA`, `P`/`Pval`/`Pvalue`; lists in `bin/snp_matching.py` and `bin/mbat_combo_gwas_converter.py`). `--chr_col`, `--pos_col`, `--ref_col`, `--alt_col`, `--norm_pval_col` and `--ma_*_col` are **1-based** and only a fallback for headers that are not recognised; they apply to every GWAS of the run. The run stops with a message naming the parameter when a column is neither recognised nor set, when two columns fit the same field (e.g. `POS` and `BP`; then the index picks one), or when one column would serve two fields. Since 2026-11-16 the defaults (all unset) work; before, an unset index crashed the GWAS conversion (code review C5).
 
 **eQTL columns** (`--gene_id_col`, `--var_id_col`, `--eqtl_pval_col`, `--tss_dist_col`) are **0-based**. Unlike the GWAS columns, a set index wins over the header. Unset ones are found by name (`gene_id`, `variant_id`, `tss_distance`); GTEx lists several p values (`pval_nominal`, `pval_beta`), so with `eqtl_pval_thresh` set, `--eqtl_pval_col` must be given (the cluster config uses 11 = `pval_beta`).
 
-**Invalid GWAS rows** (2026-11-16, code review H4 / A-H1): NORMALIZE and PREPARE_MA drop rows with impossible values (p not in [0, 1], non-numeric or non-whole positions, infinite effects, SE ≤ 0, OR ≤ 0, frequency outside [0, 1]) and log the count per reason. More than `--gwas_max_invalid_fraction` (default 0.01) invalid rows stop the task: then the file is broken or a column was misread. Missing values (`NA`, empty) are dropped and reported but do not count. p = 0 is kept (an underflow, not an error).
+**Invalid GWAS rows** (2026-11-16, code review H4 / A-H1): The GWAS converters (MAGMA_PASCALX_BASELINE_GWAS_CONVERTER, VEGAS2_GWAS_CONVERTER, MBAT_COMBO_GWAS_CONVERTER) drop rows with impossible values (p not in [0, 1], non-numeric or non-whole positions, infinite effects, SE ≤ 0, OR ≤ 0, frequency outside [0, 1]) and log the count per reason. More than `--gwas_max_invalid_fraction` (default 0.01) invalid rows stop the task: then the file is broken or a column was misread. Missing values (`NA`, empty) are dropped and reported but do not count. p = 0 is kept (an underflow, not an error).
 
 ### Required for single steps
 

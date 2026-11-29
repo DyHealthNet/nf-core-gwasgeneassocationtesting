@@ -11,8 +11,8 @@ The directories listed below will be created in the results directory after the 
 
 The pipeline is built using [Nextflow](https://www.nextflow.io/). Its results are written to the following directories (`<id>` is the first 12 hex digits of an MD5 over every setting of the step, see [usage.md](usage.md#analysis-ids)):
 
-- [Normalization, mappings and annotation](#normalization-mappings-and-annotation): `pascalx_mbat_combo_report_mapping_converter/`, `report_gene_info/`, `pos/`, `eqtl/`, `hic/`, `tom/`, `merge/`
-- [Gene scores](#gene-scores): `magma/`, `mean_snp_pvalue/` (baselines), `pascalx/`, `mbat_combo/`, `fastbat/`, `mbat/`, plus the PascalX build and panel
+- [GWAS conversion, mappings and annotation](#normalization-mappings-and-annotation): `pascalx_mbat_combo_report_mapping_converter/`, `report_gene_info/`, `pos/`, `eqtl/`, `hic/`, `tom/`, `merge/`
+- [Gene scores](#gene-scores): `magma/`, `mean_snp_pvalue/` (baselines), `pascalx/`, `mbat_combo/`, `fastbat/`, `mbat/` (original output) with `mbat_combo_output_converter/` (`.genes.out`), plus the PascalX build and panel
 - [Interactive report data](#interactive-report-data): a Parquet bundle for the Streamlit report in `report_app/`
 - [MultiQC](#multiqc): the nf-core default report (software versions, parameters, methods)
 - [Pipeline information](#pipeline-information): run time, resources and parameters of the run
@@ -21,6 +21,8 @@ The pipeline is built using [Nextflow](https://www.nextflow.io/). Its results ar
 
 | Directory | Contents |
 |---|---|
+| `magma_pascalx_baseline_gwas_converter/` | `<gwas_key>.pval` (SNP, P; SNP = reference panel id), one per GWAS: input of MAGMA, PascalX, the baselines and the report's SNP p-values |
+| `vegas2_gwas_converter/` | `<gwas_key>.snpandp` (SNP P, no header), one per GWAS: input of VEGAS2 |
 | `pascalx_mbat_combo_report_mapping_converter/` | `gene_annotation.tsv` (gene, chr, start, end, strand, symbol; autosomes) for PascalX, mBAT-combo and the report |
 | `report_gene_info/` | `gene_types.tsv`, `gene_exons.tsv` (report only) |
 | `pos/`, `eqtl/`, `hic/` | `<strategy>_<id>.pkl`: SNP-to-gene assignment per mapping, plus a `*_manifest.csv` with its parameters. `hic/` also contains `hic_<id>.regions.tsv` (linked regions for the report; only with `--report_snp_lists`) |
@@ -36,9 +38,9 @@ Every method writes the same columns as MAGMA's `.genes.out` (`GENE CHR START ST
 | `magma/` | `magma_<id>.genes.out` and `magma_analyses_manifest.csv`. One row per analysis, with trait, GWAS, N, mapping id and mapping parameters; this is the key to all ids |
 | `mean_snp_pvalue/` | `baseline-<method>_<id>.genes.out` for each method of `--baseline_methods` (`meanchi2`, `fisher`, `minp`, `meanp`; same `<id>` as the MAGMA analysis). No LD correction, for comparison only ([scoring_methods.md](scoring_methods.md)) |
 | `pascalx/` | `pascalx_<id>.genes.out` (same `<id>` as the MAGMA analysis); `pascalx_<id>.trans_snps.tsv` (`GENE`, `NSNPS_MAPPED`, `NSNPS_TRANS`) for genes whose mapped SNPs include SNPs on another chromosome, which PascalX leaves out ([scoring_methods.md](scoring_methods.md#pascalx-scores-cis-snps-only-code-review-c2-2026-11-16)) |
-| `mbat_combo/` | `mbat_<id>.gene.assoc.mbat` (MBAT_COMBO: all three p-values P_fastBAT, P_mBAT, P_mBATcombo with Chisq_fastBAT, Chisq_mBAT, No.SNPs, No.Eigenvalues, TopSNP; whenever one of the three tools is on) `mbat_<id>.gene_status.tsv` (every gene that was not scored, with `Status` skipped / failed and the reason) and `mbat_<id>.genes.out` (MBAT_TO_GENESOUT, P = P_mBATcombo, only with `--run_mbat_combo`). The `.ma` of PREPARE_MA is not published |
-| `fastbat/` | `fastbat_<id>.genes.out` (P = P_fastBAT, with `--run_fastbat`) |
-| `mbat/` | `mbat-only_<id>.genes.out` (P = P_mBAT, with `--run_mbat`) |
+| `mbat_combo_gwas_converter/` | `ma_<id>.ma` (GCTA COJO input of MBAT_COMBO, one per GWAS × sample size) |
+| `mbat_combo/`, `fastbat/`, `mbat/` | Original MBAT_COMBO output, in the folder of each reported tool (`--run_mbat_combo`, `--run_fastbat`, `--run_mbat`) and named after it (`mbat_combo_<id>.*`, `fastbat_<id>.*`, `mbat_<id>.*`). One MBAT_COMBO task computes all three tools, so these copies are the same file: `.gene.assoc.mbat` (all three p-values P_fastBAT, P_mBAT, P_mBATcombo with Chisq_fastBAT, Chisq_mBAT, No.SNPs, No.Eigenvalues, TopSNP) and `.gene_status.tsv` (every gene that was not scored, with `Status` skipped / failed and the reason) |
+| `mbat_combo_output_converter/` | `mbat_combo_<id>.genes.out` (P = P_mBATcombo), `fastbat_<id>.genes.out` (P = P_fastBAT), `mbat_<id>.genes.out` (P = P_mBAT): the MAGMA layout, one file per reported tool |
 | `pascalx_compile/` | The compiled PascalX (`pascalx_runtime/`). The converted reference panel (PASCALX_REFPANEL_CONVERTER) stays in `work/`; pass its `pascalx_refpanel/` directory with `--pascalx_refpanel_dir` to reuse it |
 
 Meta rows (several GWAS) get their results from GENE_META (`magma --meta` over the per-GWAS results of the method), in the directory of the method, next to the single-GWAS results (baselines in `mean_snp_pvalue/`).

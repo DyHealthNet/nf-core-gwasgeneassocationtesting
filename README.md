@@ -210,7 +210,8 @@ Results are written to `--outdir`, one subdirectory per step:
 | `pos/`, `eqtl/`, `hic/` | Per-strategy SNP-to-gene pickles + a manifest of the parameters behind each id |
 | `tom/` | Co-expressed gene pairs (`<id>.signifgenepairs.txt`), the scale-free-topology fit table (`<id>.sft.tsv`, when beta is auto-selected), the propagated annotation pickle, and `tom_manifest.csv` |
 | `merge/` | The merged `<mapping_id>.annot` per unique mapping combination, plus `merged_mappings_manifest.csv` linking each mapping id back to its component strategies |
-| `magma/`, `pascalx/`, `mbat_combo/`, `fastbat/`, `mbat/`, `mean_snp_pvalue/` | Gene scores as `<tool>_<hash>.genes.out`, all in the MAGMA column layout (`GENE CHR START STOP NSNPS NPARAM N ZSTAT P`) |
+| `magma/`, `pascalx/`, `mean_snp_pvalue/`, `mbat_combo_output_converter/`, `vegas2_output_converter/` | Gene scores as `<tool>_<hash>.genes.out`, all in the MAGMA column layout (`GENE CHR START STOP NSNPS NPARAM N ZSTAT P`) |
+| `mbat_combo/`, `fastbat/`, `mbat/`, `vegas2/` | Original output of mBAT-combo / fastBAT / mBAT (`.gene.assoc.mbat`, `.gene_status.tsv`) and VEGAS2 |
 | `summaries/` | Per-result top-gene tables and headline statistics |
 | `pascalx_mbat_combo_report_mapping_converter/`, `report_gene_info/`, `pascalx_compile/` | Derived reference data (gene annotation, gene types and exons from the GTF; the compiled PascalX). The converted PascalX panel stays in `work/` and can be reused with `--pascalx_refpanel_dir` |
 | `report_data/` | Parquet bundle for the Streamlit report (`report_app/`) |

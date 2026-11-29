@@ -1,6 +1,6 @@
-// One p-value column of the MBAT_COMBO table -> MAGMA .genes.out: P_mBATcombo (mbat_),
-// P_fastBAT (fastbat_) or P_mBAT (mbat-only_), chosen by ext.args; nothing is recomputed
-process MBAT_TO_GENESOUT {
+// One p-value column of the MBAT_COMBO table -> MAGMA .genes.out: P_mBATcombo (mbat_combo_),
+// P_fastBAT (fastbat_) or P_mBAT (mbat_), chosen by ext.args; nothing is recomputed
+process MBAT_COMBO_OUTPUT_CONVERTER {
     tag "${meta.id}"
     label 'process_single'
 
@@ -18,7 +18,7 @@ process MBAT_TO_GENESOUT {
     def args   = task.ext.args ?: ''
     def prefix = task.ext.prefix ?: "${meta.id}"
     """
-    mbat_to_genesout.py \\
+    mbat_combo_output_converter.py \\
         --input "${assoc}" \\
         --annotation "${annotation}" \\
         --out "${prefix}" \\

@@ -8,7 +8,7 @@
 //
 // VEGAS2 builds its own gene windows from the GTF, so it only scores window-only
 // rows (no eQTL / Hi-C / TOM mapping), with window = pos_window_up (symmetric).
-// It reads neither the normalised GWAS nor the merged .annot.
+// It reads the raw GWAS (own converter), not the merged .annot.
 // Every step publishes to <outdir>/<process name>;
 // the .genes.out is emitted but not yet mixed into the meta-analysis/report.
 //

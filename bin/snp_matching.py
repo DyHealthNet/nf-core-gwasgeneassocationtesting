@@ -9,7 +9,9 @@ allele columns only match where that source happens to list the alleles in the
 same order as the .bim, so variants are matched on chromosome, position and the
 *set* of their two alleles instead.
 
-Used by normalize_GWAS.py, prepare_ma.py and eQTL-mapping.py
+Used by the GWAS converters (magma_pascalx_baseline_gwas_converter.py,
+vegas2_gwas_converter.py, mbat_combo_gwas_converter.py), eQTL-mapping.py,
+positional_mapping.py and hic_utils.py
 """
 import logging
 
@@ -22,7 +24,7 @@ COMPLEMENT = str.maketrans("ACGT", "TGCA")
 KEYS = ["chr", "pos", "lo", "hi"]
 
 # Lower-case GWAS header names per field, in order of preference. Shared by
-# normalize_GWAS.py and prepare_ma.py so both read the same columns of a file
+# all GWAS converters so they read the same columns of a file
 CHR_ALIASES = ["hg19chr", "chr", "chrom", "chromosome"]
 POS_ALIASES = ["bp", "pos", "position", "pos_grch37", "base_pair_location"]
 REF_ALIASES = ["a2", "ref", "reference", "allele2", "other_allele", "nea", "non_effect_allele"]
@@ -117,7 +119,7 @@ PLINK_CHROM = {"X": "23", "Y": "24", "XY": "25", "M": "26", "MT": "26"}
 
 def clean_chr(chrom):
     """'chr1' / '1' -> '1'; 'X' / 'chrX' -> '23', 'Y' -> '24', 'XY' -> '25', 'M' / 'MT' -> '26'
-    (PLINK codes, as in the reference .bim). Every mapping and the normalisation use this, so
+    (PLINK codes, as in the reference .bim). Every mapping and every GWAS converter uses this, so
     GTF, Hi-C, eQTL and panel chromosomes compare equal"""
     c = chrom.astype(str).str.strip().str.replace("^chr", "", regex=True, case=False).str.upper()
     return c.replace(PLINK_CHROM)

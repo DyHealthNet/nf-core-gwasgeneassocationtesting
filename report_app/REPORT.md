@@ -226,7 +226,7 @@ rank genes identically.
   builder from the per-source pickles and `merged_mappings_manifest.csv`; `hic_regions.parquet` (hic_id, gene,
   chr, start, end) comes from the `HIC_REGIONS` process, and `mapping_stats.hic_id` links a mapping to it (the
   track plot no longer draws it). Both only with `--report_snp_lists`. Older bundles draw a single "Mapped SNPs" lane.
-- SNP p-values: the normalised GWAS is `<gwas_key>.tsv`, so the manifest has a `gwas_key` column. Before it,
+- SNP p-values: the converted GWAS is `<gwas_key>.pval` (MAGMA_PASCALX_BASELINE_GWAS_CONVERTER; until 2026-11 the normalised `<gwas_key>.tsv`), so the manifest has a `gwas_key` column. Before it,
   the builder looked for `<trait_id>.tsv` and found nothing. Meta-analysis rows have no key and no SNP p-values.
 
 ## Gene lookup: kept over page switches

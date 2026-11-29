@@ -14,9 +14,9 @@ Legend used in this file:
 
 | Method | Switch (default) | Statistic | GWAS input | LD from |
 |---|---|---|---|---|
-| MAGMA | `--run_magma` (**on**) | PC regression, SNP-wise mean | normalized (SNP + P) | PLINK panel (`bfile_dir`) |
-| Baselines | `--baseline_methods` (**off**) | sum of χ², Fisher, Šidák min-p, mean p (tail-stable formulas since 2026-11-16, see [validation.md](validation.md#code-review-2026-11-step-1-2026-11-16)) | normalized | none (SNPs treated as independent) |
-| PascalX | `--run_pascalx` (**off**) | weighted χ² sum, weights from LD eigenvalues | normalized | PascalX panel built from `bfile_dir` |
+| MAGMA | `--run_magma` (**on**) | PC regression, SNP-wise mean | SNP + P (MAGMA_PASCALX_BASELINE_GWAS_CONVERTER) | PLINK panel (`bfile_dir`) |
+| Baselines | `--baseline_methods` (**off**) | sum of χ², Fisher, Šidák min-p, mean p (tail-stable formulas since 2026-11-16, see [validation.md](validation.md#code-review-2026-11-step-1-2026-11-16)) | SNP + P (same converter) | none (SNPs treated as independent) |
+| PascalX | `--run_pascalx` (**off**) | weighted χ² sum, weights from LD eigenvalues | SNP + P (same converter) | PascalX panel built from `bfile_dir` |
 | mBAT-combo | `--run_mbat_combo` (**off**) | ACAT(P_fastBAT, P_mBAT) | raw GWAS with beta/SE | PLINK panel (`bfile_dir`) |
 | fastBAT | `--run_fastbat` (**off**) | sum of the SNP χ², null distribution from the LD eigenvalues (LD pruned at r² > 0.9), exact p value | as mBAT-combo | as mBAT-combo |
 | mBAT | `--run_mbat` (**off**) | z-scores projected on the top LD principal components (90 % of the variance), χ² with k df | as mBAT-combo | as mBAT-combo |
@@ -28,8 +28,8 @@ At least one method must be on, otherwise the pipeline stops (`FATAL: At least o
 **fastBAT and mBAT as methods of their own** (added 2026-11-13):
 
 - **Where they come from:** mBAT-combo is the ACAT combination of two gene tests. The MBAT_COMBO task always computes both of them. `--run_fastbat` and `--run_mbat` report each part as a method of its own. Any combination of the three switches is allowed.
-- **Cost:** one MBAT_COMBO task per GWAS × mapping computes all three from one LD matrix per set. MBAT_TO_GENESOUT only writes the chosen column as `.genes.out` (`mbat_to_genesout.py --p-column P_mBATcombo`, `P_fastBAT` or `P_mBAT`), so a reported part costs no extra LD work. Since 2026-11-14 fastBAT is computed in `bin/mbat_combo.py` too; GCTA is no longer used.
-- **Ids and cache:** the MBAT_COMBO id stays `mbat_<hash>` whichever parts are reported, so `-resume` reuses existing tasks. The tools are `fastbat_<hash>` (label fastBAT) and `mbat-only_<hash>` (label mBAT).
+- **Cost:** one MBAT_COMBO task per GWAS × mapping computes all three from one LD matrix per set. MBAT_COMBO_OUTPUT_CONVERTER only writes the chosen column as `.genes.out` (`mbat_combo_output_converter.py --p-column P_mBATcombo`, `P_fastBAT` or `P_mBAT`), so a reported part costs no extra LD work. Since 2026-11-14 fastBAT is computed in `bin/mbat_combo.py` too; GCTA is no longer used.
+- **Ids and cache:** the MBAT_COMBO id stays `mbat_combo_<hash>` whichever parts are reported, so `-resume` reuses existing tasks. The tools are `mbat_combo_<hash>` (label mBAT-combo), `fastbat_<hash>` (label fastBAT) and `mbat_<hash>` (label mBAT), each with the original MBAT_COMBO output in its own folder (`mbat_combo/`, `fastbat/`, `mbat/`) and its `.genes.out` in `mbat_combo_output_converter/`. The tool is the part of an id before the last `_` (the 12-character hash has none). Until 2026-11 mBAT-combo was `mbat_` and mBAT `mbat-only_`.
 - **What they show:**
   - fastBAT is strong when many SNPs carry effects in the same direction. It is the same kind of statistic as MAGMA's SNP-wise mean, PascalX's sum and the `meanchi2` baseline (which has no LD correction).
   - mBAT also detects "masking", i.e. effects of opposite sign at SNPs in LD that cancel in a sum. A gene found by mBAT but not by fastBAT is a masking candidate.
@@ -38,8 +38,8 @@ At least one method must be on, otherwise the pipeline stops (`FATAL: At least o
 
 ```mermaid
 flowchart LR
-    RAW(["Raw GWAS"]) --> NRM["NORMALIZE"] --> NORM[/"SNP · P"/]
-    RAW --> MA["prepare_ma.py<br/>(beta · SE · freq)"]
+    RAW(["Raw GWAS"]) --> NRM["MAGMA_PASCALX_BASELINE_GWAS_CONVERTER"] --> NORM[/"SNP · P"/]
+    RAW --> MA["mbat_combo_gwas_converter.py<br/>(beta · SE · freq)"]
     MAP["Mappings → MERGE"] --> ANNOT[/".annot<br/>gene → SNP set"/]
     NORM & ANNOT --> MAGMA & BASE["Baselines"] & PX["PascalX"]
     MA & ANNOT --> MB["mbat_combo.py<br/>fastBAT · mBAT · ACAT"]
@@ -115,7 +115,7 @@ SNPs that are monomorphic in the panel are dropped by mBAT before the LD step. O
 **`NSNPS` / `NPARAM` are not the same quantity in every method** (code review L4, documented 2026-11-16, values
 unchanged): MAGMA writes its SNP count and the number of PCs it kept; PascalX the SNPs it used and `NPARAM = 0`
 (no such value); mBAT-combo, fastBAT and mBAT write in both columns the usable SNPs **before** the fastBAT pruning
-(No.SNPs; the pruned count and No.Eigenvalues are only in `mbat_<id>.gene.assoc.mbat`); GENE_META turns 0 into 1.
+(No.SNPs; the pruned count and No.Eigenvalues are only in `mbat_combo_<id>.gene.assoc.mbat`); GENE_META turns 0 into 1.
 Compare methods on Z / p, not on these columns.
 
 ### PascalX scores cis SNPs only (code review C2, 2026-11-16)
@@ -151,7 +151,7 @@ The panel has 3,570,634 palindromic SNPs, 164,378 of them with MAF > 0.4. **Reru
 
 `mbat_combo.py` scores each gene in its own worker; an unexpected error in one gene (e.g. a failed eigendecomposition) must not stop a long task, but a systematic error must not hide either (Codex A-M3). **Since 2026-11-16 (decision E5 (b)):**
 
-- every gene that is not scored is listed in `mbat_combo/<id>.gene_status.tsv` (`Gene, Status, No.SNPs, Reason`): `skipped` (no SNP in GWAS ∩ panel, not in `gene_annotation.tsv`, no usable SNP) or `failed` (the error message);
+- every gene that is not scored is listed in `mbat_combo/`, `fastbat/` or `mbat/` as `<id>.gene_status.tsv` (`Gene, Status, No.SNPs, Reason`): `skipped` (no SNP in GWAS ∩ panel, not in `gene_annotation.tsv`, no usable SNP) or `failed` (the error message);
 - the task stops (exit 1) when more than `--mbat_max_failed_fraction` (0.01) of the scorable genes fail;
 - a p value that cannot be computed (non-finite inversion result, A-M1) is an error of that gene, not p = 0 or 1. Statistics outside double range get their exact limit instead (P(Q > x) = 1 when even P(χ²₁ < x) < 1e-17, 0 when P(χ²ₙ > x) underflows); before, x = 1e-155 gave p = 0 instead of 1. The validated accuracy (Codex numerical harness, 2026-11-16 rerun) is unchanged.
 

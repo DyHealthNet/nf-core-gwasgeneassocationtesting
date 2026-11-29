@@ -21,10 +21,10 @@ tools:
 input:
   - - meta:
         type: map
-        description: Groovy Map with id (mbat_<hash>) and the scoring-unit fields of the samplesheet row
+        description: Groovy Map with id (mbat_combo_<hash>) and the scoring-unit fields of the samplesheet row
     - ma:
         type: file
-        description: GWAS in GCTA COJO format from PREPARE_MA
+        description: GWAS in GCTA COJO format from MBAT_COMBO_GWAS_CONVERTER
         pattern: "*.ma"
         ontologies: []
     - mapping_annot:

@@ -4,7 +4,7 @@
 
     GENE  CHR  START  STOP  NSNPS  NPARAM  N  ZSTAT  P     (tab-separated)
 
-Same conventions as the pipeline's other converters (mbat_to_genesout.py):
+Same conventions as the pipeline's other converters (mbat_combo_output_converter.py):
   NPARAM = NSNPS, N = GWAS sample size, ZSTAT = -qnorm(P) with P clamped to
   [1e-300, 1 - 1e-15] and rounded to 5 decimals, P copied unchanged.
 The VEGAS2 columns nSims, Test, Best-SNP and SNP-pvalue are dropped.

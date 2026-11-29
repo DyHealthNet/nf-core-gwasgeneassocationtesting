@@ -18,9 +18,7 @@ include { GENE_META                   } from '../modules/local/gene_meta/main'
 include { PASCALX_MBAT_COMBO_REPORT_MAPPING_CONVERTER } from '../modules/local/pascalx_mbat_combo_report_mapping_converter/main'
 include { REPORT_GENE_INFO            } from '../modules/local/report_gene_info/main'
 include { RUN_PASCALX                 } from '../subworkflows/local/run_pascalx/main'
-include { PREPARE_MA                  } from '../modules/local/prepare_ma/main'
-include { MBAT_COMBO                  } from '../modules/local/mbat_combo/main'
-include { MBAT_TO_GENESOUT            } from '../modules/local/mbat_to_genesout/main'
+include { RUN_MBAT_COMBO              } from '../subworkflows/local/run_mbat_combo/main'
 include { RUN_VEGAS2                  } from '../subworkflows/local/run_vegas2/main'
 include { BUILD_REPORT_DATA           } from '../modules/local/build_report_data/main'
 include { MULTIQC                     } from '../modules/nf-core/multiqc/main'
@@ -419,7 +417,7 @@ workflow GWASGENEASSOCIATIONTESTING {
                       (params.run_pascalx && !params.pascalx_refpanel_dir)
     def bfile_trio  = needs_bfile ? bfileTrio(params.bfile_dir) : []
 
-    // [ meta, annot ]: the merged mapping of every row (MAGMA, PascalX, baselines)
+    // [ meta, annot ]: the merged mapping of every row (MAGMA, PascalX, baselines, mBAT-combo)
     ch_mapping_input = ch_magma_params
         .map { m -> [ m.mapping_id, m ] }
         .combine( MERGE.out.final_mapping_output.map { m, f -> [ m.mapping_id, f ] }, by: 0 )
@@ -465,11 +463,6 @@ workflow GWASGENEASSOCIATIONTESTING {
         ch_gene_scores = ch_gene_scores.mix(MEAN_SNP_PVALUE.out.genes_out)
     }
 
-    // Raw GWAS per key, mBAT-combo needs the effect sizes
-    ch_trait_raw = ch_raw_input
-        .flatMap { row -> [ row.gwas_keys, row.gwas_files ].transpose() }
-        .unique()
-
     // Gene annotation (gene_id chr start end strand symbol) for PascalX, mBAT-combo and the report
     if (params.run_pascalx || run_mbat_task || !params.skip_streamlit_report) {
         PASCALX_MBAT_COMBO_REPORT_MAPPING_CONVERTER(gtf_file)
@@ -492,44 +485,18 @@ workflow GWASGENEASSOCIATIONTESTING {
         ch_versions = ch_versions.mix(RUN_VEGAS2.out.versions)
     }
 
-    // PREPARE_MA per GWAS x sample size, then one MBAT_COMBO task per GWAS x mapping
-    // gives all three p-values; MBAT_TO_GENESOUT writes each reported one as .genes.out
-    // The MBAT_COMBO id stays mbat_<hash> whichever is reported, so -resume reuses it
+    // mBAT-combo, fastBAT, mBAT: .ma conversion + one MBAT_COMBO task per GWAS x mapping +
+    // one .genes.out per reported tool (subworkflows/local/run_mbat_combo)
     if (run_mbat_task) {
-        def ch_mbat_bfiles = bfile_trio
-        def ch_mbat_bim    = bfile_trio.find { f -> f.name.endsWith('.bim') }
-
-        ch_ma_input = ch_magma_params
-            .map { m -> [ m.gwas_key, [ id: maId(m), num_samples: m.num_samples ] ] }
-            .unique()
-            .combine( ch_trait_raw, by: 0 )
-            .map { _key, mm, raw -> [ mm, raw ] }
-        PREPARE_MA(ch_ma_input, ch_mbat_bim)
-        ch_versions = ch_versions.mix(PREPARE_MA.out.versions.first())
-
-        ch_mbat_input = ch_magma_params
-            .map { m -> [ maId(m), m ] }
-            .combine( PREPARE_MA.out.ma.map { mm, ma -> [ mm.id, ma ] }, by: 0 )
-            .map { _id, m, ma -> [ m.mapping_id, m, ma ] }
-            .combine( MERGE.out.final_mapping_output.map { mm, f -> [ mm.mapping_id, f ] }, by: 0 )
-            .map { _id, m, ma, annot -> [ m + [ id: m.id.replace('magma_', 'mbat_') ], ma, annot ] }
-
-        MBAT_COMBO(ch_mbat_input, ch_mbat_bfiles, ch_gene_annotation)
-        ch_versions = ch_versions.mix(MBAT_COMBO.out.versions.first())
-
-        // [ tool prefix, p-value column of the .gene.assoc.mbat ]
-        def mbat_tools = []
-        if (params.run_mbat_combo) { mbat_tools << [ 'mbat',      'P_mBATcombo' ] }
-        if (params.run_fastbat)    { mbat_tools << [ 'fastbat',   'P_fastBAT' ] }
-        if (params.run_mbat)       { mbat_tools << [ 'mbat-only', 'P_mBAT' ] }
-        ch_genesout_input = MBAT_COMBO.out.assoc
-            .combine( channel.fromList(mbat_tools) )
-            .map { m, assoc, tool, pcol ->
-                [ m + [ id: m.id.replace('mbat_', "${tool}_"), p_column: pcol ], assoc ]
-            }
-        MBAT_TO_GENESOUT(ch_genesout_input, ch_gene_annotation)
-        ch_versions    = ch_versions.mix(MBAT_TO_GENESOUT.out.versions.first())
-        ch_gene_scores = ch_gene_scores.mix(MBAT_TO_GENESOUT.out.genes_out)
+        // ma_id: the .ma of the row's GWAS x sample size, shared by all mappings of it
+        RUN_MBAT_COMBO(
+            ch_mapping_input.map { m, annot -> [ m + [ ma_id: maId(m) ], annot ] },
+            ch_gwas_files,
+            bfile_trio,
+            ch_gene_annotation
+        )
+        ch_versions    = ch_versions.mix(RUN_MBAT_COMBO.out.versions)
+        ch_gene_scores = ch_gene_scores.mix(RUN_MBAT_COMBO.out.genes_out)
     }
 
     // Meta-analysis per method over the per-GWAS results, in row order
@@ -689,8 +656,9 @@ def gwasKey(f) {
 // One .ma per GWAS file and sample size, shared by all mappings of that GWAS
 def maSig(m) { return sigOf(gwas: m.gwas_key, n: m.num_samples) }
 def maId(m) { return sigId('ma', maSig(m)) }
-def idTool(id) { return id.toString().substring(0, id.toString().indexOf('_')) }
-def idHash(id) { return id.toString().substring(id.toString().indexOf('_') + 1) }
+// <tool>_<hash>: split at the last '_', the hash (12 hex characters) has none, the tool may (mbat_combo)
+def idTool(id) { return id.toString().substring(0, id.toString().lastIndexOf('_')) }
+def idHash(id) { return id.toString().substring(id.toString().lastIndexOf('_') + 1) }
 
 // The one complete .bed/.bim/.fam trio in dir; several panels or a lone file stop the run,
 // since each tool would otherwise pick "the first" file on its own

@@ -174,7 +174,7 @@ def load_manifest(path, samplesheet, tissue_map):
         if col not in man:
             man[col] = np.nan
     man["hic_anchor"] = man["hic_anchor"].where(man["hic_file"].isna() | man["hic_anchor"].notna(), "promoter")
-    man["analysis_hash"] = man["id"].str.split("_", n=1).str[1]
+    man["analysis_hash"] = man["id"].str.rsplit("_", n=1).str[1]
     if "gwas_key" not in man:
         man["gwas_key"] = man["trait_id"]
 

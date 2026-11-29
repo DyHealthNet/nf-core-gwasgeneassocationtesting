@@ -1,4 +1,4 @@
-name: mbat_to_genesout
+name: mbat_combo_output_converter
 description: |
   Write one p-value column of the MBAT_COMBO table (P_mBATcombo, P_fastBAT or
   P_mBAT, set by --p-column in ext.args) as MAGMA .genes.out, with gene positions
@@ -9,8 +9,8 @@ keywords:
   - conversion
   - magma
 tools:
-  - mbat_to_genesout.py:
-      description: Pipeline script (bin/mbat_to_genesout.py, MIT)
+  - mbat_combo_output_converter.py:
+      description: Pipeline script (bin/mbat_combo_output_converter.py, MIT)
       homepage: https://github.com/nf-core/gwasgeneassociationtesting
       licence:
         - "MIT"
@@ -19,7 +19,7 @@ input:
   - - meta:
         type: map
         description: |
-          Groovy Map with id (mbat_, fastbat_ or mbat-only_<hash>), p_column (column of
+          Groovy Map with id (mbat_combo_, fastbat_ or mbat_<hash>), p_column (column of
           the table to report) and num_samples (N column); both reach the script via ext.args
     - assoc:
         type: file

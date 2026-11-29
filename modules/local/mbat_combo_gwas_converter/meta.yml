@@ -1,4 +1,4 @@
-name: prepare_ma
+name: mbat_combo_gwas_converter
 description: |
   Convert a raw GWAS summary statistics file into GCTA COJO .ma format
   (SNP A1 A2 freq b se p N) with the SNP ids of the PLINK reference panel, as input
@@ -11,8 +11,8 @@ keywords:
   - effect size
   - harmonisation
 tools:
-  - prepare_ma.py:
-      description: Pipeline script (bin/prepare_ma.py, MIT)
+  - mbat_combo_gwas_converter.py:
+      description: Pipeline script (bin/mbat_combo_gwas_converter.py, MIT)
       homepage: https://github.com/nf-core/gwasgeneassociationtesting
       licence:
         - "MIT"

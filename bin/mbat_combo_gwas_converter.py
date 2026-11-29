@@ -3,9 +3,9 @@
 # Copyright (c) The nf-core/gwasgeneassociationtesting team
 """Convert a raw GWAS summary statistics file into GCTA COJO ``.ma`` format.
 
-Reads the raw GWAS (normalize drops the effect sizes) and writes
+Reads the raw GWAS (the SNP P converters drop the effect sizes) and writes
 SNP A1 A2 freq b se p N, with A1 = effect allele. Columns by header name like
-normalize, --*-col only as fallback. OR -> b = ln(OR); ids and strand flips via
+the other GWAS converters, --*-col only as fallback. OR -> b = ln(OR); ids and strand flips via
 match_to_reference. Missing freq is NA; mbat_combo.py takes it from the panel
 """
 import argparse
@@ -20,7 +20,7 @@ from snp_matching import (ALT_ALIASES, CHR_ALIASES, COMPLEMENT, POS_ALIASES, PVA
                           REF_ALIASES, RowFilter, clean_chr, find_column, load_reference,
                           match_to_reference, parse_numbers, position_invalid, pvalue_invalid)
 
-logger = logging.getLogger("prepare_ma")
+logger = logging.getLogger("mbat_combo_gwas_converter")
 
 MISSING = {"", ".", "NA", "N/A", "nan", "NaN", "NULL", "null", "None"}
 CHUNK_ROWS = 2_000_000

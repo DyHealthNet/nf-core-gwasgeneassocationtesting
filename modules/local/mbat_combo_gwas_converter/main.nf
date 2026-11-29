@@ -1,6 +1,6 @@
 // Raw GWAS -> GCTA COJO .ma (SNP A1 A2 freq b se p N) with the panel's SNP ids, for
 // MBAT_COMBO. One task per GWAS and sample size; every mapping of that GWAS reuses it
-process PREPARE_MA {
+process MBAT_COMBO_GWAS_CONVERTER {
     tag "${meta.id}"
     label 'process_low'
 
@@ -18,7 +18,7 @@ process PREPARE_MA {
     def args   = task.ext.args ?: ''
     def prefix = task.ext.prefix ?: "${meta.id}"
     """
-    prepare_ma.py \\
+    mbat_combo_gwas_converter.py \\
         --input "${gwas_file}" \\
         --bim "${bim}" \\
         --output "${prefix}.ma" \\

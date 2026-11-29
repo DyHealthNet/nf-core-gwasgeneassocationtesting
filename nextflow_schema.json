@@ -132,7 +132,7 @@
                     "type": "integer",
                     "default": 1,
                     "minimum": 1,
-                    "description": "Number of parallel workers for GWAS normalisation.",
+                    "description": "Number of parallel workers of the MAGMA / PascalX / baseline GWAS converter.",
                     "fa_icon": "fas fa-cogs",
                     "hidden": true
                 },
@@ -178,7 +178,7 @@
                     "default": 0.01,
                     "minimum": 0,
                     "maximum": 1,
-                    "description": "NORMALIZE and PREPARE_MA drop GWAS rows with impossible values (p outside [0, 1], non-numeric or non-integer positions, infinite effects, SE <= 0, ...) and log the count per reason; the run stops when more than this share of a file's rows is invalid. Missing values (NA) are dropped but do not count.",
+                    "description": "The GWAS converters (MAGMA_PASCALX_BASELINE_GWAS_CONVERTER, VEGAS2_GWAS_CONVERTER, MBAT_COMBO_GWAS_CONVERTER) drop GWAS rows with impossible values (p outside [0, 1], non-numeric or non-integer positions, infinite effects, SE <= 0, ...) and log the count per reason; the run stops when more than this share of a file's rows is invalid. Missing values (NA) are dropped but do not count.",
                     "fa_icon": "fas fa-filter",
                     "hidden": true
                 },

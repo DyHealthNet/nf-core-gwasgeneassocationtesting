@@ -8,9 +8,9 @@ TOOL_LABELS = {
     'magma': 'MAGMA',
     'baseline': 'Mean-SNP-p baseline',
     'pascalx': 'PascalX',
-    'mbat': 'mBAT-combo',
+    'mbat_combo': 'mBAT-combo',
     'fastbat': 'fastBAT',
-    'mbat-only': 'mBAT',
+    'mbat': 'mBAT',
     'vegas2': 'VEGAS2',
 }
 
@@ -35,10 +35,11 @@ def tool_label(tool: str) -> str:
 def split_tool_id(name: str):
     """Split a gene-score result id ``<tool>_<hash>`` into (tool, hash).
 
-    Returns (None, name) if the name has no underscore
+    Split at the last underscore: the hash (12 hex characters) has none, the tool may
+    (``mbat_combo``). Returns (None, name) if the name has no underscore
     """
     if '_' in name:
-        tool, hash_part = name.split('_', 1)
+        tool, hash_part = name.rsplit('_', 1)
         return tool, hash_part
     return None, name
 

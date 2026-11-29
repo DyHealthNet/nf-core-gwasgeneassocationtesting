@@ -31,7 +31,7 @@ def parse_args():
     parser = argparse.ArgumentParser(description="Score genes with PascalX.")
     parser.add_argument("--refpanel-prefix", required=True, help="PascalX reference panel prefix.")
     parser.add_argument("--annotation", required=True, help="Gene annotation TSV (gene_id chr start end strand symbol).")
-    parser.add_argument("--gwas", required=True, help="Normalised GWAS TSV with SNP and P columns (with header).")
+    parser.add_argument("--gwas", required=True, help="GWAS TSV with SNP and P columns (with header), from MAGMA_PASCALX_BASELINE_GWAS_CONVERTER.")
     parser.add_argument("--out", required=True, help="Output prefix (writes {out}.genes.out).")
     parser.add_argument("--num-samples", type=int, default=0, help="GWAS sample size (written to the N column).")
     parser.add_argument("--maf", type=float, default=0.05, help="Minor allele frequency cutoff.")
