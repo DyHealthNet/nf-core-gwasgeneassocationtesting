@@ -1,8 +1,9 @@
-// Convert a raw GWAS into the GWAS input of MAGMA (--pval) and PascalX (load_GWAS):
+// Convert a raw GWAS into the GWAS input of MAGMA (--pval), PascalX (load_GWAS), the
+// baselines (MEAN_SNP_PVALUE) and the report's SNP p-values (BUILD_REPORT_DATA):
 // "SNP P" with header, SNP = the reference panel's own id for the variant (matched by
 // chromosome, position and allele pair). Runs once per GWAS (gwas_key) in the main
-// workflow; the output is shared by RUN_MAGMA and RUN_PASCALX and all their rows.
-process MAGMA_PASCALX_GWAS_CONVERTER {
+// workflow; the output is shared by all these consumers and all their rows.
+process MAGMA_PASCALX_BASELINE_GWAS_CONVERTER {
     tag "${meta.id}"
     label 'process_medium'
 
@@ -26,7 +27,7 @@ process MAGMA_PASCALX_GWAS_CONVERTER {
         .join(' ')
     """
     printf "${meta.phenocode}\\t${gwas_file}\\n" > input.tsv
-    magma_pascalx_gwas_converter.py \\
+    magma_pascalx_baseline_gwas_converter.py \\
         --input-files input.tsv \\
         --max-workers ${params.normalize_max_workers} \\
         ${col_args} \\

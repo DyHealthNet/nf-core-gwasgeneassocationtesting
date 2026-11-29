@@ -4,7 +4,7 @@
 //   2. PASCALX_REFPANEL_CONVERTER:   PLINK panel -> PascalX reference panel (LD); skipped
 //                                    when --pascalx_refpanel_dir points to a panel built before
 //   3. PASCALX:                      score the genes -> <id>.genes.out (MAGMA layout)
-// The GWAS (SNP P, SNP = reference panel id) comes from MAGMA_PASCALX_GWAS_CONVERTER,
+// The GWAS (SNP P, SNP = reference panel id) comes from MAGMA_PASCALX_BASELINE_GWAS_CONVERTER,
 // which runs once per GWAS in the main workflow (shared with RUN_MAGMA).
 //
 // --pascalx_mode

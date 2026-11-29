@@ -1,7 +1,7 @@
 //
 // MAGMA gene scoring (SNP-wise mean model) on the pipeline's merged mapping.
 //   MAGMA: --bfile panel, --pval, --gene-annot merged .annot -> <id>.genes.out
-// The --pval (SNP P, SNP = reference panel id) comes from MAGMA_PASCALX_GWAS_CONVERTER,
+// The --pval (SNP P, SNP = reference panel id) comes from MAGMA_PASCALX_BASELINE_GWAS_CONVERTER,
 // which runs once per GWAS in the main workflow (shared with RUN_PASCALX).
 //
 // MAGMA scores every row (all mapping strategies), so no row filter as in RUN_VEGAS2.

@@ -59,7 +59,7 @@ def parse_args():
     p.add_argument("--snp-lists", action="store_true",
                    help="Also write gene_snps.parquet (every gene-SNP pair; large)")
     p.add_argument("--gwas-dir", type=Path,
-                   help="Directory with the normalised <trait_id>.tsv files (SNP, P). With --snp-lists, "
+                   help="Directory with the converted <gwas_key>.pval files (SNP, P; MAGMA_PASCALX_BASELINE_GWAS_CONVERTER). With --snp-lists, "
                         "writes snp_pvalues.parquet: the p-value of every mapped SNP, per trait")
     p.add_argument("--bim", type=Path,
                    help="PLINK .bim of the SNP ids. With --snp-lists, writes snp_positions.parquet for mapped SNPs "
@@ -512,9 +512,9 @@ def write_snp_pvalues(mapped, gwas_dir, gwas_keys, out_path):
                         ("snp", pa.string()), ("p", pa.float64())])
     writer, n = None, 0
     for key in sorted(set(gwas_keys)):
-        path = gwas_dir / f"{key}.tsv"
+        path = gwas_dir / f"{key}.pval"
         if not path.exists():
-            print(f"[snp-pvalues] {key}: no normalised GWAS file, skipped", file=sys.stderr)
+            print(f"[snp-pvalues] {key}: no converted GWAS file, skipped", file=sys.stderr)
             continue
         gwas = pd.read_csv(path, sep="\t", dtype={"SNP": str})
         gwas = gwas[np.isin(pd.util.hash_array(gwas["SNP"].to_numpy(dtype=object)), mapped)].drop_duplicates("SNP")

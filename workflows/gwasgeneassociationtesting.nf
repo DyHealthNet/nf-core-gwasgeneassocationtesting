@@ -4,7 +4,6 @@
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 */
 
-include { NORMALIZE                   } from '../modules/local/normalize/main'
 include { POSITIONAL_MAPPING          } from '../modules/local/positional_mapping/main'
 include { EQTL_MAPPING                } from '../modules/local/eqtl_mapping/main'
 include { HIC_MAPPING                 } from '../modules/local/hic_mapping/main'
@@ -12,7 +11,7 @@ include { HIC_REGIONS                 } from '../modules/local/hic_regions/main'
 include { CALCULATE_TOM               } from '../modules/local/calculate_tom/main'
 include { TOM_MAPPING                 } from '../modules/local/tom_mapping/main'
 include { MERGE                       } from '../modules/local/merge/main'
-include { MAGMA_PASCALX_GWAS_CONVERTER } from '../modules/local/magma_pascalx_gwas_converter/main'
+include { MAGMA_PASCALX_BASELINE_GWAS_CONVERTER } from '../modules/local/magma_pascalx_baseline_gwas_converter/main'
 include { RUN_MAGMA                   } from '../subworkflows/local/run_magma/main'
 include { MEAN_SNP_PVALUE             } from '../modules/local/mean_snp_pvalue/main'
 include { GENE_META                   } from '../modules/local/gene_meta/main'
@@ -255,10 +254,10 @@ workflow GWASGENEASSOCIATIONTESTING {
         linked
     }
 
-    // One normalisation per GWAS file
-    ch_normalize_params          = ch_raw_input
+    // One entry per GWAS file: the input of the GWAS converters
+    ch_gwas_files                = ch_raw_input
         .flatMap { row -> [ row.gwas_keys, row.gwas_files ].transpose() }
-        .map { key, f -> tuple([ id: "normalize_${key}", phenocode: key ], f) }
+        .map { key, f -> tuple([ id: "gwas_${key}", phenocode: key ], f) }
         .unique()
     ch_positional_mapping_params = ch_raw_input.map { row -> row.meta_pos }.unique()
     ch_eqtl_mapping_params       = ch_raw_input.map { row -> tuple(row.meta_eqtl, row.eqtl_file) }.unique()
@@ -326,9 +325,6 @@ workflow GWASGENEASSOCIATIONTESTING {
     def gtf_file = file(params.gtf_file, checkIfExists: true)
     // Optional gene list: only these genes are scored (MERGE, PascalX, VEGAS2); [] = all
     def score_genes = params.score_genes ? file(params.score_genes, checkIfExists: true) : []
-
-    NORMALIZE(ch_normalize_params, bim_file)
-    ch_versions = ch_versions.mix(NORMALIZE.out.versions.first())
 
     ch_positional_mapping_params.branch { meta ->
         skip: meta.id.startsWith("SKIP")
@@ -423,32 +419,24 @@ workflow GWASGENEASSOCIATIONTESTING {
                       (params.run_pascalx && !params.pascalx_refpanel_dir)
     def bfile_trio  = needs_bfile ? bfileTrio(params.bfile_dir) : []
 
-    // [ meta, annot ]: the merged mapping of every row, for the tools that convert the
-    // raw GWAS themselves (MAGMA, PascalX)
+    // [ meta, annot ]: the merged mapping of every row (MAGMA, PascalX, baselines)
     ch_mapping_input = ch_magma_params
         .map { m -> [ m.mapping_id, m ] }
         .combine( MERGE.out.final_mapping_output.map { m, f -> [ m.mapping_id, f ] }, by: 0 )
         .map { _id, m, annot -> [ m, annot ] }
 
-    // [ meta, normalised GWAS, annot ]: for the baselines (NORMALIZE output)
-    ch_scoring_input = ch_magma_params
-        .map { m -> [ m.gwas_key, m ] }
-        .combine( NORMALIZE.out.norm_output.map { m, f -> [ m.phenocode, f ] }, by: 0 )
-        .map { _id, m, gwas -> [ m.mapping_id, m, gwas ] }
-        .combine( MERGE.out.final_mapping_output.map { m, f -> [ m.mapping_id, f ] }, by: 0 )
-        .map { _id, m, gwas, annot -> [ m, gwas, annot ] }
-
     ch_gene_scores = channel.empty()
 
-    // GWAS input of MAGMA and PascalX (SNP P), converted once per GWAS and shared by both
+    // GWAS input (SNP P) of MAGMA, PascalX, the baselines and the report's SNP p-values,
+    // converted once per GWAS and shared by all of them
     ch_tool_gwas = channel.empty()
-    if (params.run_magma || params.run_pascalx) {
-        MAGMA_PASCALX_GWAS_CONVERTER(
-            ch_normalize_params.map { meta, gwas -> [ meta + [ id: "gwas_${meta.phenocode}" ], gwas ] },
+    if (params.run_magma || params.run_pascalx || params.baseline_methods || !params.skip_streamlit_report) {
+        MAGMA_PASCALX_BASELINE_GWAS_CONVERTER(
+            ch_gwas_files,
             bim_file
         )
-        ch_versions  = ch_versions.mix(MAGMA_PASCALX_GWAS_CONVERTER.out.versions.first())
-        ch_tool_gwas = MAGMA_PASCALX_GWAS_CONVERTER.out.pval   // [ meta (phenocode = gwas_key), <gwas_key>.pval ]
+        ch_versions  = ch_versions.mix(MAGMA_PASCALX_BASELINE_GWAS_CONVERTER.out.versions.first())
+        ch_tool_gwas = MAGMA_PASCALX_BASELINE_GWAS_CONVERTER.out.pval   // [ meta (phenocode = gwas_key), <gwas_key>.pval ]
     }
 
     // MAGMA: scores the merged .annot of every row (subworkflows/local/run_magma)
@@ -463,7 +451,11 @@ workflow GWASGENEASSOCIATIONTESTING {
         def baseline_methods = parseBaselineMethods(params.baseline_methods)
         log.info "Baseline gene-scoring methods: ${baseline_methods.join(', ')}"
 
-        ch_baseline_input = ch_scoring_input
+        // [ meta, pval, annot ]: every row with the converted GWAS of its gwas_key
+        ch_baseline_input = ch_mapping_input
+            .map { meta, annot -> [ meta.gwas_key, meta, annot ] }
+            .combine( ch_tool_gwas.map { meta, pval -> [ meta.phenocode, pval ] }, by: 0 )
+            .map { _key, meta, annot, pval -> [ meta, pval, annot ] }
             .combine( channel.fromList(baseline_methods) )
             .map { meta, pval, annot, method ->
                 [ meta + [ id: meta.id.replace('magma_', "baseline-${method}_"), method: method ], pval, annot ]
@@ -496,7 +488,7 @@ workflow GWASGENEASSOCIATIONTESTING {
     // VEGAS2: input building + vegas2v2 + .genes.out conversion (subworkflows/local/run_vegas2).
     // RUN_VEGAS2.out.genes_out is not mixed into ch_gene_scores yet.
     if (params.run_vegas2) {
-        RUN_VEGAS2(ch_magma_params, ch_normalize_params, bim_file, bfile_trio, gtf_file, score_genes)
+        RUN_VEGAS2(ch_magma_params, ch_gwas_files, bim_file, bfile_trio, gtf_file, score_genes)
         ch_versions = ch_versions.mix(RUN_VEGAS2.out.versions)
     }
 
@@ -597,7 +589,7 @@ workflow GWASGENEASSOCIATIONTESTING {
             ch_gene_annotation,
             REPORT_GENE_INFO.out.gene_types,
             REPORT_GENE_INFO.out.gene_exons,
-            NORMALIZE.out.norm_output.map { _meta, f -> f }.collect(sort: true),
+            ch_tool_gwas.map { _meta, f -> f }.collect(sort: true),
             ch_source_pkls,
             ch_hic_regions,
             report_tissue_map,

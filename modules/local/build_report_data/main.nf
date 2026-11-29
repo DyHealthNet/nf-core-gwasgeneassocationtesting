@@ -13,7 +13,7 @@ process BUILD_REPORT_DATA {
     path(gene_annotation)
     path(gene_types)
     path(gene_exons)
-    path(norm_gwas, stageAs: 'gwas/*')
+    path(gwas_pval, stageAs: 'gwas/*')   // <gwas_key>.pval of MAGMA_PASCALX_BASELINE_GWAS_CONVERTER
     path(source_pkls, stageAs: 'sources/*')
     path(hic_regions, stageAs: 'hic_regions/*')
     path(tissue_map)
