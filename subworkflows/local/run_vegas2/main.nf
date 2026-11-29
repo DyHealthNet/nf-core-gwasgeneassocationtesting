@@ -1,25 +1,29 @@
 //
 // VEGAS2 gene scoring: build the vegas2v2 inputs, then run vegas2v2.
-//   1. VEGAS2_MAPPING_CONVERTER: GTF -> -glist, reference panel -> reduced -custom panel
-//   2. VEGAS2_GWAS_CONVERTER:    normalised GWAS -> -snpandp (all GWAS SNPs, runs alongside 1)
+//   1. VEGAS2_GWAS_CONVERTER:    raw GWAS -> -snpandp (SNP P, SNP = reference panel id), one per GWAS
+//   2. VEGAS2_MAPPING_CONVERTER: GTF -> -glist, reference panel -> reduced -custom panel
+//                                (SNP list from the -snpandp of 1)
 //   3. VEGAS2:                   vegas2v2
 //   4. VEGAS2_OUTPUT_CONVERTER:  <id>.vegas2.out -> <id>.genes.out (MAGMA layout)
 //
 // VEGAS2 builds its own gene windows from the GTF, so it only scores window-only
 // rows (no eQTL / Hi-C / TOM mapping), with window = pos_window_up (symmetric).
+// It reads neither the normalised GWAS nor the merged .annot.
 // Every step publishes to <outdir>/<process name>;
 // the .genes.out is emitted but not yet mixed into the meta-analysis/report.
 //
 
-include { VEGAS2_MAPPING_CONVERTER } from '../../../modules/local/vegas2_mapping_converter/main'
 include { VEGAS2_GWAS_CONVERTER    } from '../../../modules/local/vegas2_gwas_converter/main'
+include { VEGAS2_MAPPING_CONVERTER } from '../../../modules/local/vegas2_mapping_converter/main'
 include { VEGAS2                   } from '../../../modules/local/vegas2/main'
 include { VEGAS2_OUTPUT_CONVERTER  } from '../../../modules/local/vegas2_output_converter/main'
 
 workflow RUN_VEGAS2 {
 
     take:
-    ch_scoring_input   // channel: [ meta, gwas (normalised), annot ]  - shared by all scoring tools
+    ch_rows            // channel: meta  - one per samplesheet row (all mapping strategies)
+    ch_gwas_raw        // channel: [ [ id, phenocode: gwas_key ], raw GWAS ]  - one per GWAS
+    bim_file           // path:    reference .bim used to match the GWAS SNP ids
     bfile_trio         // list:    reference panel [ .bed, .bim, .fam ]
     gtf_file           // path:    gene annotation GTF
     score_genes        // path:    optional gene list (--score_genes); [] = all genes
@@ -27,25 +31,30 @@ workflow RUN_VEGAS2 {
     main:
     ch_versions = channel.empty()
 
-    // Tool-specific selection and meta: window-only rows, id magma_* -> vegas2_*
-    ch_vegas2_input = ch_scoring_input
-        .filter { meta, _pval, _annot ->
+    // Raw GWAS -> -snpandp, one task per GWAS
+    ch_converter_input = ch_gwas_raw
+        .map { meta, gwas -> [ meta + [ id: "vegas2_gwas_${meta.phenocode}" ], gwas ] }
+    VEGAS2_GWAS_CONVERTER(ch_converter_input, bim_file)
+    ch_versions = ch_versions.mix(VEGAS2_GWAS_CONVERTER.out.versions.first())
+
+    // Tool-specific selection and meta: window-only rows, id magma_* -> vegas2_*,
+    // each with the -snpandp of its GWAS (by gwas_key)
+    ch_vegas2_input = ch_rows
+        .filter { meta ->
             meta.eqtl_id == "SKIP_EQTL" && meta.hic_id == "SKIP_HIC" && meta.tom_id == "SKIP_TOM"
         }
-        .map { meta, pval, _annot ->
-            [ meta + [ id: meta.id.replace('magma_', 'vegas2_'), window: meta.pos_up ?: '0' ], pval ]
+        .map { meta ->
+            [ meta.gwas_key, meta + [ id: meta.id.replace('magma_', 'vegas2_'), window: meta.pos_up ?: '0' ] ]
         }
+        .combine( VEGAS2_GWAS_CONVERTER.out.snpandp.map { meta, snpandp -> [ meta.phenocode, snpandp ] }, by: 0 )
+        .map { _key, meta, snpandp -> [ meta, snpandp ] }
 
     // Gene list + reduced reference panel
     VEGAS2_MAPPING_CONVERTER(ch_vegas2_input, bfile_trio, gtf_file, score_genes)
     ch_versions = ch_versions.mix(VEGAS2_MAPPING_CONVERTER.out.versions.first())
 
-    // GWAS -> -snpandp (all GWAS SNPs; vegas2v2 ignores those not in the panel)
-    VEGAS2_GWAS_CONVERTER(ch_vegas2_input)
-    ch_versions = ch_versions.mix(VEGAS2_GWAS_CONVERTER.out.versions.first())
-
     // [ meta, snpandp, glist, [ ref .bed, .bim, .fam ] ]
-    ch_vegas2_run = VEGAS2_GWAS_CONVERTER.out.snpandp
+    ch_vegas2_run = ch_vegas2_input
         .join(VEGAS2_MAPPING_CONVERTER.out.glist)
         .join(VEGAS2_MAPPING_CONVERTER.out.ref_panel)
 

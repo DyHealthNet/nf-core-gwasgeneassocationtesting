@@ -21,7 +21,7 @@ include { PASCALX                    } from '../../../modules/local/pascalx/main
 workflow RUN_PASCALX {
 
     take:
-    ch_scoring_input   // channel: [ meta, gwas (normalised), annot ]  - shared by all scoring tools
+    ch_mapping_input   // channel: [ meta, annot ]  - one per samplesheet row, merged .annot
     ch_pval            // channel: [ [ id, phenocode: gwas_key ], <gwas_key>.pval ]  - one per GWAS
     bfile_trio         // list:    reference panel [ .bed, .bim, .fam ]; [] with --pascalx_refpanel_dir
     bim_file           // path:    --bim_file, SNP chromosomes for the trans-SNP count when there is no bfile_trio
@@ -48,18 +48,18 @@ workflow RUN_PASCALX {
     // Tool-specific selection and meta: id magma_* -> pascalx_*
     if (params.pascalx_mode == 'mapping') {
         // Score the merged .annot of every row, like MAGMA
-        ch_rows = ch_scoring_input
-            .map { meta, _gwas, annot ->
+        ch_rows = ch_mapping_input
+            .map { meta, annot ->
                 [ meta + [ id: meta.id.replace('magma_', 'pascalx_') ], annot ]
             }
     }
     else {
         // Window-only rows (TOM needs eQTL, so it is excluded too) with PascalX's own window
-        ch_rows = ch_scoring_input
-            .filter { meta, _gwas, _annot ->
+        ch_rows = ch_mapping_input
+            .filter { meta, _annot ->
                 meta.eqtl_id == "SKIP_EQTL" && meta.hic_id == "SKIP_HIC"
             }
-            .map { meta, _gwas, annot ->
+            .map { meta, annot ->
                 [ meta + [ id: meta.id.replace('magma_', 'pascalx_'), window: meta.pos_up ?: '0' ], annot ]
             }
     }

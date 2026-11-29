@@ -13,7 +13,7 @@ include { MAGMA } from '../../../modules/local/magma/main'
 workflow RUN_MAGMA {
 
     take:
-    ch_scoring_input   // channel: [ meta, gwas (normalised), annot ]  - shared by all scoring tools
+    ch_mapping_input   // channel: [ meta, annot ]  - one per samplesheet row, merged .annot
     ch_pval            // channel: [ [ id, phenocode: gwas_key ], <gwas_key>.pval ]  - one per GWAS
     bfile_trio         // list:    reference panel [ .bed, .bim, .fam ]
 
@@ -21,8 +21,8 @@ workflow RUN_MAGMA {
     ch_versions = channel.empty()
 
     // [ meta, pval, annot ]: every row gets the --pval of its GWAS (by gwas_key)
-    ch_magma_input = ch_scoring_input
-        .map { meta, _gwas, annot -> [ meta.gwas_key, meta, annot ] }
+    ch_magma_input = ch_mapping_input
+        .map { meta, annot -> [ meta.gwas_key, meta, annot ] }
         .combine( ch_pval.map { meta, pval -> [ meta.phenocode, pval ] }, by: 0 )
         .map { _key, meta, annot, pval -> [ meta, pval, annot ] }
 

@@ -423,6 +423,14 @@ workflow GWASGENEASSOCIATIONTESTING {
                       (params.run_pascalx && !params.pascalx_refpanel_dir)
     def bfile_trio  = needs_bfile ? bfileTrio(params.bfile_dir) : []
 
+    // [ meta, annot ]: the merged mapping of every row, for the tools that convert the
+    // raw GWAS themselves (MAGMA, PascalX)
+    ch_mapping_input = ch_magma_params
+        .map { m -> [ m.mapping_id, m ] }
+        .combine( MERGE.out.final_mapping_output.map { m, f -> [ m.mapping_id, f ] }, by: 0 )
+        .map { _id, m, annot -> [ m, annot ] }
+
+    // [ meta, normalised GWAS, annot ]: for the baselines (NORMALIZE output)
     ch_scoring_input = ch_magma_params
         .map { m -> [ m.gwas_key, m ] }
         .combine( NORMALIZE.out.norm_output.map { m, f -> [ m.phenocode, f ] }, by: 0 )
@@ -445,7 +453,7 @@ workflow GWASGENEASSOCIATIONTESTING {
 
     // MAGMA: scores the merged .annot of every row (subworkflows/local/run_magma)
     if (params.run_magma) {
-        RUN_MAGMA(ch_scoring_input, ch_tool_gwas, bfile_trio)
+        RUN_MAGMA(ch_mapping_input, ch_tool_gwas, bfile_trio)
         ch_versions    = ch_versions.mix(RUN_MAGMA.out.versions)
         ch_gene_scores = ch_gene_scores.mix(RUN_MAGMA.out.genes_out)
     }
@@ -480,7 +488,7 @@ workflow GWASGENEASSOCIATIONTESTING {
 
     // PascalX: build + reference panel + scoring, mode-specific rows (subworkflows/local/run_pascalx)
     if (params.run_pascalx) {
-        RUN_PASCALX(ch_scoring_input, ch_tool_gwas, bfile_trio, bim_file, ch_gene_annotation, score_genes)
+        RUN_PASCALX(ch_mapping_input, ch_tool_gwas, bfile_trio, bim_file, ch_gene_annotation, score_genes)
         ch_versions    = ch_versions.mix(RUN_PASCALX.out.versions)
         ch_gene_scores = ch_gene_scores.mix(RUN_PASCALX.out.genes_out)
     }
@@ -488,7 +496,7 @@ workflow GWASGENEASSOCIATIONTESTING {
     // VEGAS2: input building + vegas2v2 + .genes.out conversion (subworkflows/local/run_vegas2).
     // RUN_VEGAS2.out.genes_out is not mixed into ch_gene_scores yet.
     if (params.run_vegas2) {
-        RUN_VEGAS2(ch_scoring_input, bfile_trio, gtf_file, score_genes)
+        RUN_VEGAS2(ch_magma_params, ch_normalize_params, bim_file, bfile_trio, gtf_file, score_genes)
         ch_versions = ch_versions.mix(RUN_VEGAS2.out.versions)
     }
 

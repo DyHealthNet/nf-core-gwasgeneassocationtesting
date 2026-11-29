@@ -9,8 +9,8 @@ All outputs are written to the current directory (the Nextflow task directory):
   <prefix>.glist     -glist: "chr start stop gene_id", space-separated, one line per
                      gene; gene_id is the Ensembl ID without version
 
-The GWAS -> -snpandp conversion is done separately by vegas2_gwas_converter.py
-(all GWAS SNPs, without this panel matching; vegas2v2 ignores the unmatched ones).
+The GWAS SNPs come from the -snpandp of vegas2_gwas_converter.py (VEGAS2_GWAS_CONVERTER),
+which converts the raw GWAS and already gives every SNP the panel's id.
 
 Why the panel is reduced: in -custom mode vegas2v2 runs `plink --bfile <panel> ...`
 once per gene on the panel it is given. With the full 1000G EUR panel (~25 M
@@ -21,29 +21,27 @@ Why the gene list is reduced: genes without any GWAS SNP within +-window bp are 
 out, so vegas2v2 does not spend a plink call on genes it cannot score.
 
 Steps (each one is labelled FROM -> TO in the code):
-  1  normalised GWAS (+ --max-snps)        -> GWAS SNP IDs (in memory)
+  1  -snpandp of VEGAS2_GWAS_CONVERTER     -> GWAS SNP IDs (in memory)
   2  GWAS SNP IDs + panel .bim             -> <prefix>.snplist
   3  GTF + positions of the matched SNPs   -> <prefix>.glist
 
 Input formats:
-  --gwas  output of NORMALIZE: tab-separated with header, columns SNP and P; SNP IDs
-          are already the panel's IDs (chr:pos:A1:A2), so they are matched by ID
+  --snpandp  output of VEGAS2_GWAS_CONVERTER: "SNP P", space-separated, no header; SNP
+             IDs are already the panel's IDs, so they are matched by ID
   --bim   plink .bim of the reference panel (chr, ID, cM, pos, A1, A2)
   --gtf   GENCODE GTF (GRCh37 for the 1000G EUR panel); only "gene" lines are used
 
 Only chromosomes 1-22 are kept (vegas2v2 scores autosomes only).
 --window must equal the -upper/-lower values passed to vegas2v2.
---max-snps must equal the value passed to vegas2_gwas_converter.py.
 
 Usage:
-  vegas2_mapping_converter.py --gwas trait.tsv --bim EUR.bim --gtf gencode.gtf \
-      --prefix trait [--window 0] [--max-snps 0] [--genes genes.txt]
+  vegas2_mapping_converter.py --snpandp trait.snpandp --bim EUR.bim --gtf gencode.gtf \
+      --prefix trait [--window 0] [--genes genes.txt]
 
 Python 3 standard library only.
 """
 import argparse
 import bisect
-import itertools
 import re
 import sys
 
@@ -62,27 +60,18 @@ def strip_version(gene):
 
 
 # =============================================================================
-# STEP 1  Normalised GWAS -> GWAS SNP IDs
-#   FROM  <trait>.tsv   (NORMALIZE output: "SNP<TAB>P" with header)
+# STEP 1  -snpandp -> GWAS SNP IDs
+#   FROM  <trait>.snpandp   (VEGAS2_GWAS_CONVERTER output: "SNP P", no header)
 #   TO    in memory: set of SNP IDs with a non-empty P
-# With --max-snps N > 0 only the first N data rows are read (for quick tests).
-# Same row selection as vegas2_gwas_converter.py.
+# --max-snps (quick tests) is applied by vegas2_gwas_converter.py, so every line is read.
 # =============================================================================
-def read_gwas_ids(gwas, max_snps):
+def read_snpandp_ids(snpandp):
     ids = set()
-    with open(gwas) as f:
-        header = f.readline().rstrip("\n").split("\t")
-        col = {name: i for i, name in enumerate(header)}
-        for need in ("SNP", "P"):
-            if need not in col:
-                die(f"GWAS column {need} missing in {gwas} (header: {header})")
-        i_snp, i_p = col["SNP"], col["P"]
-        rows = itertools.islice(f, max_snps) if max_snps > 0 else f
-        for line in rows:
-            x = line.rstrip("\n").split("\t")
-            if len(x) <= max(i_snp, i_p) or not x[i_p]:
-                continue
-            ids.add(x[i_snp])
+    with open(snpandp) as f:
+        for line in f:
+            x = line.split()
+            if len(x) >= 2 and x[1]:
+                ids.add(x[0])
     return ids
 
 
@@ -162,7 +151,7 @@ def write_glist(gtf, positions, window, out, keep=None):
 # ---- main --------------------------------------------------------------------
 def parse_args():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--gwas", required=True, help="normalised GWAS (NORMALIZE output, columns SNP and P)")
+    p.add_argument("--snpandp", required=True, help="-snpandp of VEGAS2_GWAS_CONVERTER (SNP P, no header)")
     p.add_argument("--bim", required=True, help="reference panel .bim")
     p.add_argument("--gtf", required=True, help="gene annotation GTF (GENCODE)")
     p.add_argument("--prefix", required=True, help="prefix of the output files")
@@ -170,8 +159,6 @@ def parse_args():
                    help="gene window in bp; must equal vegas2v2 -upper/-lower (default 0)")
     p.add_argument("--genes", default=None,
                    help="optional gene list (Ensembl IDs, one per line); only these genes go into the -glist")
-    p.add_argument("--max-snps", type=int, default=0,
-                   help="read only the first N GWAS rows, for quick tests (default 0 = all)")
     a = p.parse_args()
     if a.window < 0:
         die("--window must be >= 0")
@@ -181,9 +168,9 @@ def parse_args():
 def main():
     a = parse_args()
 
-    ids = read_gwas_ids(a.gwas, a.max_snps)                                     # 1
+    ids = read_snpandp_ids(a.snpandp)                                           # 1
     if not ids:
-        die(f"no SNPs read from {a.gwas}")
+        die(f"no SNPs read from {a.snpandp}")
 
     snplist, glist = f"{a.prefix}.snplist", f"{a.prefix}.glist"
     positions, n_matched = match_to_panel(ids, a.bim, snplist)                  # 2
