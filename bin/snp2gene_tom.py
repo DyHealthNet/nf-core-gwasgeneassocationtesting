@@ -22,7 +22,7 @@ def parse_args():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("-t", "--tom-pairs", type=Path, required=True,
-                        help="Significant gene pairs from calculate_TOM.py "
+                        help="Significant gene pairs from snp2gene_tom_network.py "
                              "(columns gene1_name, gene2_name, tom_val).")
     parser.add_argument("-e", "--eqtl-pkl", type=Path, required=True,
                         help="eQTL mapping pickle ({gene_id: set(variant_id)}) whose SNPs are "

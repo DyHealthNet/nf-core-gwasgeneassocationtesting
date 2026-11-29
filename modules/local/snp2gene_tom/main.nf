@@ -1,5 +1,5 @@
 // nMAGMA step 2: both genes of a TOM pair get the union of their eQTL SNPs
-process TOM_MAPPING {
+process SNP2GENE_TOM {
     tag "${meta.id}"
     label 'process_medium'
 
@@ -11,12 +11,12 @@ process TOM_MAPPING {
     path gtf_file
 
     output:
-    tuple val(meta), path("${meta.id}.pkl"), emit: tom_mapping_output
+    tuple val(meta), path("${meta.id}.pkl"), emit: pkl
     path "versions.yml",                     emit: versions
 
     script:
     """
-    tom_mapping.py \\
+    snp2gene_tom.py \\
         --tom-pairs "${tom_pairs}" \\
         --eqtl-pkl "${eqtl_pkl}" \\
         --gencode "${gtf_file}" \\

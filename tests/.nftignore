@@ -12,11 +12,11 @@ pipeline_info/*.{html,json,txt,yml}
 vegas2/*.vegas2.out
 vegas2_output_converter/*.genes.out
 # Not reproducible byte-for-byte: creation timestamp / pickled sets (order follows the
-# per-process string hash seed); the content is checked through merge/*.annot
+# per-process string hash seed); the content is checked through snp2gene_merge/*.annot
 report_data/meta.json
-pos/*.pkl
-eqtl/*.pkl
-tom/*.pkl
+snp2gene_positional/*.pkl
+snp2gene_eqtl/*.pkl
+snp2gene_tom/*.pkl
 # Not reproducible byte-for-byte: Python writes compile metadata into every .pyc, so each
 # PascalX build differs; the .py sources and compiled .so libraries are still checked
 pascalx_compile/**/__pycache__/*.pyc

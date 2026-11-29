@@ -40,7 +40,7 @@ At least one method must be on, otherwise the pipeline stops (`FATAL: At least o
 flowchart LR
     RAW(["Raw GWAS"]) --> NRM["MAGMA_PASCALX_BASELINE_GWAS_CONVERTER"] --> NORM[/"SNP · P"/]
     RAW --> MA["mbat_combo_gwas_converter.py<br/>(beta · SE · freq)"]
-    MAP["Mappings → MERGE"] --> ANNOT[/".annot<br/>gene → SNP set"/]
+    MAP["Mappings → SNP2GENE_MERGE"] --> ANNOT[/".annot<br/>gene → SNP set"/]
     NORM & ANNOT --> MAGMA & BASE["Baselines"] & PX["PascalX"]
     MA & ANNOT --> MB["mbat_combo.py<br/>fastBAT · mBAT · ACAT"]
     MAGMA & BASE & PX & MB --> OUT[/"*.genes.out"/] --> META["GENE_META<br/>(meta rows)"] & REP["Report"]

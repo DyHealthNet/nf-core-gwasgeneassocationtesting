@@ -3,7 +3,7 @@
 
 PyWGCNA port of nMAGMA's Calcu_TOM_extract_signifgenepairs.R (validated, see docs/validation.md):
 variance filter -> goodSamplesGenes -> outlier cut -> |cor|^beta -> TOM -> pairs
-Gene ids stay as in the matrix; tom_mapping.py maps symbols to Ensembl ids
+Gene ids stay as in the matrix; snp2gene_tom.py maps symbols to Ensembl ids
 """
 import argparse
 import sys

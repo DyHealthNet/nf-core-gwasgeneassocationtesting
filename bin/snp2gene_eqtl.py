@@ -7,7 +7,7 @@ import pickle
 
 from snp_matching import clean_chr, find_column, load_reference, match_to_reference
 
-logger = logging.getLogger("eQTL-mapping")
+logger = logging.getLogger("snp2gene_eqtl")
 
 # Header names (lower case) per field, used when no column index is given. GTEx lists
 # several p values (pval_nominal, pval_beta, ...): with more than one the run stops

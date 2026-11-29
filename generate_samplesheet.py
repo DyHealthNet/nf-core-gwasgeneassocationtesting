@@ -44,7 +44,7 @@ hic_tissues = {
     "SmallBowel": f"{hic_base}/Small_Bowel.bedpe"
 }
 
-# GTEx v8 expression per tissue for the TOM (all genes; CALCULATE_TOM applies the top-20% variance filter itself)
+# GTEx v8 expression per tissue for the TOM (all genes; SNP2GENE_TOM_NETWORK applies the top-20% variance filter itself)
 tom_base = "/nfs/data/DyHealthNet/gwasgeneassociationtesting/GTex/GTEx_v8_expression"
 tom_tissues = {
     "Cortex": f"{tom_base}/GTEx_v8_Cortex_Expression.txt.gz",

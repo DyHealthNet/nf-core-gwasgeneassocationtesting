@@ -131,7 +131,7 @@ Rows that are exact duplicates only produce a warning and run once. Further chec
 - the row has no mapping at all (no window, no eQTL file, no Hi-C file);
 - a TOM row has no eQTL file, or sets both `tom_expression_file` and `tom_pairs_file`.
 
-Settings without their mapping only **warn** and are ignored: `eqtl_pval_thresh` / `eqtl_tss_thresh` without `eqtl_tissue_file`, Hi-C settings without `hic_path`, `tom_threshold` / `tom_beta` without a TOM file or with a given `tom_pairs_file` (2026-11-16, code review M5 / H16; before, all of these were silently ignored or failed late in MERGE).
+Settings without their mapping only **warn** and are ignored: `eqtl_pval_thresh` / `eqtl_tss_thresh` without `eqtl_tissue_file`, Hi-C settings without `hic_path`, `tom_threshold` / `tom_beta` without a TOM file or with a given `tom_pairs_file` (2026-11-16, code review M5 / H16; before, all of these were silently ignored or failed late in SNP2GENE_MERGE).
 
 **Recommended:** check the samplesheet by hand before every run as well. The automatic check finds contradictions between rows, but it does not check whether a value is correct, for example whether `num_samples` is the right N.
 

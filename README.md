@@ -207,9 +207,10 @@ Results are written to `--outdir`, one subdirectory per step:
 
 | Directory | Contents |
 | --- | --- |
-| `pos/`, `eqtl/`, `hic/` | Per-strategy SNP-to-gene pickles + a manifest of the parameters behind each id |
-| `tom/` | Co-expressed gene pairs (`<id>.signifgenepairs.txt`), the scale-free-topology fit table (`<id>.sft.tsv`, when beta is auto-selected), the propagated annotation pickle, and `tom_manifest.csv` |
-| `merge/` | The merged `<mapping_id>.annot` per unique mapping combination, plus `merged_mappings_manifest.csv` linking each mapping id back to its component strategies |
+| `snp2gene_positional/`, `snp2gene_eqtl/`, `snp2gene_hic/` | Per-strategy SNP-to-gene pickles + a manifest of the parameters behind each id; `snp2gene_hic/` also the Hi-C regions linked to each gene (`<id>.regions.tsv`) |
+| `snp2gene_tom_network/` | Co-expressed gene pairs (`<id>.signifgenepairs.txt`), the scale-free-topology fit table (`<id>.sft.tsv`, when beta is auto-selected) and `tom_manifest.csv` |
+| `snp2gene_tom/` | The propagated TOM annotation pickle (`tommap_<id>.pkl`) |
+| `snp2gene_merge/` | The merged `<mapping_id>.annot` per unique mapping combination, plus `merged_mappings_manifest.csv` linking each mapping id back to its component strategies |
 | `magma/`, `pascalx/`, `mean_snp_pvalue/`, `mbat_combo_output_converter/`, `vegas2_output_converter/` | Gene scores as `<tool>_<hash>.genes.out`, all in the MAGMA column layout (`GENE CHR START STOP NSNPS NPARAM N ZSTAT P`) |
 | `mbat_combo/`, `fastbat/`, `mbat/`, `vegas2/` | Original output of mBAT-combo / fastBAT / mBAT (`.gene.assoc.mbat`, `.gene_status.tsv`) and VEGAS2 |
 | `summaries/` | Per-result top-gene tables and headline statistics |

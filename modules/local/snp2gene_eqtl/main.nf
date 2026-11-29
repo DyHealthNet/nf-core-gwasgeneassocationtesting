@@ -1,4 +1,5 @@
-process EQTL_MAPPING {
+// eQTL SNP-to-gene mapping: the significant eQTL variants of each gene, as panel SNP ids
+process SNP2GENE_EQTL {
     tag "${meta.id}"
     label 'process_medium'
 
@@ -11,11 +12,11 @@ process EQTL_MAPPING {
     path lookup    // GTEx v8 variant lookup table (b38 -> b37); [] when not given
 
     output:
-    tuple val(meta), path("${meta.id}.pkl"), emit: eqtl_mapping_output
+    tuple val(meta), path("${meta.id}.pkl"), emit: pkl
     path "versions.yml",                     emit: versions
 
     script:
-    // 0-based column indices; unset ones are found by header name in eQTL-mapping.py
+    // 0-based column indices; unset ones are found by header name in snp2gene_eqtl.py
     def gene_col = params.gene_id_col   != null ? "--col_gene ${params.gene_id_col}" : ""
     def var_col  = params.var_id_col    != null ? "--col_variant ${params.var_id_col}" : ""
     def pval_col = params.eqtl_pval_col != null ? "--col_pval ${params.eqtl_pval_col}" : ""
@@ -24,7 +25,7 @@ process EQTL_MAPPING {
     def tss_arg  = meta.tss             ? "--distance ${meta.tss}" : ""
     def lookup_arg = lookup             ? "--lookup ${lookup}" : ""
     """
-    eQTL-mapping.py \\
+    snp2gene_eqtl.py \\
         -i "${eqtl_sumstats}" \\
         ${gene_col} \\
         ${var_col} \\

@@ -10,8 +10,8 @@ same order as the .bim, so variants are matched on chromosome, position and the
 *set* of their two alleles instead.
 
 Used by the GWAS converters (magma_pascalx_baseline_gwas_converter.py,
-vegas2_gwas_converter.py, mbat_combo_gwas_converter.py), eQTL-mapping.py,
-positional_mapping.py and hic_utils.py
+vegas2_gwas_converter.py, mbat_combo_gwas_converter.py), snp2gene_eqtl.py,
+snp2gene_positional.py and hic_utils.py
 """
 import logging
 

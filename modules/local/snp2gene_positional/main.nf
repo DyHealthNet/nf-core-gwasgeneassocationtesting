@@ -1,4 +1,5 @@
-process POSITIONAL_MAPPING {
+// Positional SNP-to-gene mapping: every panel SNP within the gene +- window (strand-aware)
+process SNP2GENE_POSITIONAL {
     tag "${meta.id}"
     label 'process_high'
 
@@ -11,12 +12,12 @@ process POSITIONAL_MAPPING {
     path gtf_file
 
     output:
-    tuple val(meta), path("${meta.id}.pkl"), emit: positional_mapping_output
+    tuple val(meta), path("${meta.id}.pkl"), emit: pkl
     path "versions.yml",                     emit: versions
 
     script:
     """
-    positional_mapping.py \\
+    snp2gene_positional.py \\
         --bim-path ${bim_file} \\
         --gtf-path ${gtf_file} \\
         --pos-window-up ${meta.up} \\

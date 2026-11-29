@@ -16,8 +16,8 @@ Run `results_mbat_combo` of 2026-11-12:
 | MAGMA | 28 | 21 min | 1 h 28 min | 14.9 GB | `magma_num_workers` 16 |
 | PASCALX (GPU) | 28 | 9 min | 25 min | 143.8 GB | GPU: 4 CPUs, 160 GB, 4 h |
 | BUILD_REPORT_DATA | 1 | 1 h 06 min (34 min since 2026-11-14) | – | 21.8 GB | `report_workers` = task CPUs |
-| CALCULATE_TOM | 3 | 36 s | – | 4.9 GB | |
-| MERGE, TOM_MAPPING, GENE_META, MultiQC | – | < 1 min | ~1 min | ≤ 7 GB | |
+| SNP2GENE_TOM_NETWORK | 3 | 36 s | – | 4.9 GB | |
+| SNP2GENE_MERGE, SNP2GENE_TOM, GENE_META, MultiQC | – | < 1 min | ~1 min | ≤ 7 GB | |
 
 - **The expensive steps** were MBAT_COMBO and MAGMA in CPU time, and PascalX in memory.
 - **mBAT chain since 2026-11-14** (fastBAT in Python, no GCTA; measured by hand on the five PGC2 tasks, 8 CPUs): MBAT_COMBO 3–7 min and 4.7–12.7 GB per task (configured: 8 CPUs, 32 GB × attempt); MBAT_COMBO_GWAS_CONVERTER 12 min and 10.8 GB, once per GWAS (24 GB × attempt); MBAT_COMBO_OUTPUT_CONVERTER ~2 s. Details: [pascalx_mbat_combo_internals.md](pascalx_mbat_combo_internals.md#step-2--fastbat-mbat-and-acat-mbat_combo-mbat_combopy).
@@ -32,7 +32,7 @@ Run `results_mbat_combo` of 2026-11-12:
 | Hyperthreading | `--cpus-per-task=N` on exbio-cpu gives N/2 physical cores | – |
 | Reference data | `/nfs/data/DyHealthNet/gwasgeneassociationtesting/` (1000G EUR, GENCODE v19, GTEx lookup) | `custom_nextflow.config` |
 | Work directory | `/nfs/scratch/DyHealthNet/gwasgeneassociationtesting/l.sima/work` | `custom_nextflow.config` |
-| Prebuilt environments | CALCULATE_TOM (PyWGCNA, pip only), HIC_MAPPING | `custom_nextflow.config` |
+| Prebuilt environments | SNP2GENE_TOM_NETWORK (PyWGCNA, pip only), SNP2GENE_HIC | `custom_nextflow.config` |
 | Live monitoring (optional) | Seqera Platform via `-with-tower`, added automatically when `TOWER_ACCESS_TOKEN` is set or `~/.nextflow/seqera_token` exists | `test_results/launch_pipeline.sbatch.sh` |
 
 Live monitoring (2026-11-14): `api.cloud.seqera.io` is reachable from `norm` and from `exbio-cpu` nodes (HTTP 200).
@@ -67,8 +67,8 @@ Do not use `/usr/bin/time -v` for multi-process steps. It reports the largest si
 |---|---|---|
 | Run hangs at "Waiting for file transfers" | NFS `copy_file_range` / async COPY when publishing | Start through `test_results/launch_pipeline.sbatch.sh`, which sets `LD_PRELOAD` to `nocopyoffload.so` |
 | `TypeError: unhashable type: 'Series'` in BUILD_REPORT_DATA at the end of a run | Contradicting samplesheet rows collapse to the same analysis id | `checkSamplesheet()` now catches this before the first task ([usage.md](usage.md#samplesheet-check)) |
-| EQTL_MAPPING: "the eQTL file has GTEx v8 (b38) variant ids but no --lookup table" | GTEx v8 is hg38 | Set `--gtex_lookup_table` |
-| `CALCULATE_TOM`: "no tested soft-thresholding power reaches …" | The tissue does not fit a scale-free network | Set `tom_beta` in the samplesheet ([mapping_strategies.md](mapping_strategies.md#soft-thresholding-power-tom_beta)) |
+| SNP2GENE_EQTL: "the eQTL file has GTEx v8 (b38) variant ids but no --lookup table" | GTEx v8 is hg38 | Set `--gtex_lookup_table` |
+| `SNP2GENE_TOM_NETWORK`: "no tested soft-thresholding power reaches …" | The tissue does not fit a scale-free network | Set `tom_beta` in the samplesheet ([mapping_strategies.md](mapping_strategies.md#soft-thresholding-power-tom_beta)) |
 | MBAT_COMBO log: "Skipping N genes without a usable SNP" | All SNPs of the set fail the allele / frequency / genotype checks (10–28 genes per PGC2 task) | Expected; these genes are not scored. Until 2026-11-14 GCTA fastBAT aborted on such sets with `std::bad_alloc` (exit 134), which `fastbat_run.py` handled by bisection; GCTA is no longer used |
 | Boolean parameter on the command line fails in nf-schema (`--report_snp_lists`) | It is passed as a string | Set booleans through `-params-file` (JSON/YAML) |
 | A change to a shared Python helper has no effect | The package `bin/utils/` shadows `bin/utils.py` on import | Edit both files |

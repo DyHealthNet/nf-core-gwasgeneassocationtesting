@@ -596,7 +596,7 @@
                     "type": "boolean",
                     "default": false,
                     "description": "Also store every gene-SNP pair of every mapping (gene_snps.parquet), the p-value of each mapped SNP (snp_pvalues.parquet) and the Hi-C regions linked to each gene (hic_regions.parquet).",
-                    "help_text": "Enables the SNP lists, the locus plot and the track plot in the report's gene lookup. The Hi-C regions take one extra pass over each Hi-C file (HIC_REGIONS). The file can be several hundred MB, so leave it off for bundles you want to upload to a hosted app.",
+                    "help_text": "Enables the SNP lists, the locus plot and the track plot in the report's gene lookup. The Hi-C regions are always written by SNP2GENE_HIC (no extra pass); this flag only adds them to the bundle. The file can be several hundred MB, so leave it off for bundles you want to upload to a hosted app.",
                     "fa_icon": "fas fa-list"
                 },
                 "report_workers": {

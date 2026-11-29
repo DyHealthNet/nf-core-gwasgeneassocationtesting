@@ -1,4 +1,5 @@
-process MERGE {
+// Union of the SNP-to-gene mappings of one samplesheet row -> MAGMA .annot
+process SNP2GENE_MERGE {
     tag "${meta.mapping_id}"
     label 'process_high'
 
@@ -11,7 +12,7 @@ process MERGE {
     path score_genes   // optional gene list (--score_genes); [] = all genes
 
     output:
-    tuple val(meta), path("${meta.mapping_id}.annot"), emit: final_mapping_output
+    tuple val(meta), path("${meta.mapping_id}.annot"), emit: annot
     path "versions.yml",                               emit: versions
 
     script:
@@ -24,7 +25,7 @@ process MERGE {
         fi
     done
 
-    merge.py \\
+    snp2gene_merge.py \\
         -i \$REAL_FILES \\
         -g ${gtf_file} \\
         ${genes_arg} \\

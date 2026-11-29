@@ -4,13 +4,7 @@
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 */
 
-include { POSITIONAL_MAPPING          } from '../modules/local/positional_mapping/main'
-include { EQTL_MAPPING                } from '../modules/local/eqtl_mapping/main'
-include { HIC_MAPPING                 } from '../modules/local/hic_mapping/main'
-include { HIC_REGIONS                 } from '../modules/local/hic_regions/main'
-include { CALCULATE_TOM               } from '../modules/local/calculate_tom/main'
-include { TOM_MAPPING                 } from '../modules/local/tom_mapping/main'
-include { MERGE                       } from '../modules/local/merge/main'
+include { SNP2GENE                    } from '../subworkflows/local/snp2gene/main'
 include { MAGMA_PASCALX_BASELINE_GWAS_CONVERTER } from '../modules/local/magma_pascalx_baseline_gwas_converter/main'
 include { RUN_MAGMA                   } from '../subworkflows/local/run_magma/main'
 include { MEAN_SNP_PVALUE             } from '../modules/local/mean_snp_pvalue/main'
@@ -169,7 +163,7 @@ workflow GWASGENEASSOCIATIONTESTING {
             }
             tom_file   = file(tom_given ? tom_pairs_path : tom_expr_path, checkIfExists: true)
             tom_base   = tom_file.simpleName
-            // Threshold and beta only apply to CALCULATE_TOM
+            // Threshold and beta only apply to SNP2GENE_TOM_NETWORK
             if (tom_given) {
                 warnOrphans(row, pheno, ['tom_threshold', 'tom_beta'], "'tom_expression_file' (a given pairs file is used as is)")
             }
@@ -267,39 +261,8 @@ workflow GWASGENEASSOCIATIONTESTING {
     ch_meta_requests             = ch_raw_input.map { row -> row.meta_request }.filter { req -> req }.unique()
 
     // =========================================================================
-    // MANIFEST FILES
+    // MAGMA MANIFEST (the mapping manifests are written by SNP2GENE)
     // =========================================================================
-
-    ch_positional_mapping_params
-        .filter { meta -> meta.id != "SKIP_POS" }
-        .map { meta -> "${meta.id},${meta.up},${meta.down}" }
-        .collectFile(name: 'positional_mapping_manifest.csv', storeDir: "${params.outdir}/pos",
-                     newLine: true, sort: true, seed: "id,pos_window_up,pos_window_down")
-
-    ch_eqtl_mapping_params
-        .filter { meta, _f -> meta.id != "SKIP_EQTL" }
-        .map { meta, f -> "${meta.id},${meta.tissue},${meta.pval},${meta.tss},${f.name}" }
-        .collectFile(name: 'eqtl_mapping_manifest.csv', storeDir: "${params.outdir}/eqtl",
-                     newLine: true, sort: true, seed: "id,tissue,pval,tss,original_eqtl_file")
-
-    ch_hic_mapping_params
-        .filter { meta, _f -> meta.id != "SKIP_HIC" }
-        .map { meta, f -> "${meta.id},${meta.hic},${meta.dist},${meta.score},${meta.up},${meta.down},${meta.res},${meta.anchor ?: 'promoter'},${f.name}" }
-        .collectFile(name: 'hic_mapping_manifest.csv', storeDir: "${params.outdir}/hic",
-                     newLine: true, sort: true,
-                     seed: "id,hic_file,hic_max_interaction_distance,min_hic_score,hic_promoter_upstream,hic_promoter_downstream,hic_resolution,hic_anchor,original_hic_file")
-
-    ch_tom_params
-        .filter { meta, _f -> meta.id != "SKIP_TOM" }
-        .map { meta, f -> "${meta.id},${meta.expr},${meta.threshold},${meta.beta},${f.name}" }
-        .collectFile(name: 'tom_manifest.csv', storeDir: "${params.outdir}/tom",
-                     newLine: true, sort: true, seed: "id,expression_matrix,tom_threshold,tom_beta,original_expression_file")
-
-    ch_merge_manifest = ch_merge_params
-        .map { meta -> "${meta.mapping_id},${meta.pos_id},${meta.eqtl_id},${meta.hic_id},${meta.tommap_id}" }
-        .collectFile(name: 'merged_mappings_manifest.csv', storeDir: "${params.outdir}/merge",
-                     newLine: true, sort: true,
-                     seed: "mapping_id,positional_mapping_id,eqtl_mapping_id,hic_mapping_id,tom_mapping_id")
 
     // sort: true keeps the -resume cache, otherwise the new mtime re-runs BUILD_REPORT_DATA
     // GWAS name only here, in meta_magma it would change every task hash
@@ -312,7 +275,8 @@ workflow GWASGENEASSOCIATIONTESTING {
                      newLine: true, sort: true)
 
     // =========================================================================
-    // 2. PRE-PROCESSING & MAPPINGS
+    // 2. SNP-TO-GENE MAPPING: positional, eQTL, Hi-C, TOM, merged per row
+    //    (subworkflows/local/snp2gene)
     // =========================================================================
 
     if (!params.bim_file || !params.gtf_file) {
@@ -321,84 +285,27 @@ workflow GWASGENEASSOCIATIONTESTING {
 
     def bim_file = file(params.bim_file, checkIfExists: true)
     def gtf_file = file(params.gtf_file, checkIfExists: true)
-    // Optional gene list: only these genes are scored (MERGE, PascalX, VEGAS2); [] = all
+    // Optional gene list: only these genes are scored (SNP2GENE_MERGE, PascalX, VEGAS2); [] = all
     def score_genes = params.score_genes ? file(params.score_genes, checkIfExists: true) : []
-
-    ch_positional_mapping_params.branch { meta ->
-        skip: meta.id.startsWith("SKIP")
-        run:  true
-    }.set { pos_branches }
-
-    ch_pos_active = POSITIONAL_MAPPING(pos_branches.run, bim_file, gtf_file).positional_mapping_output
-    ch_versions   = ch_versions.mix(POSITIONAL_MAPPING.out.versions.first())
-    ch_pos_skip   = pos_branches.skip.map { meta -> tuple(meta, []) }
-    ch_pos_res    = ch_pos_active.mix(ch_pos_skip)
-
-    ch_eqtl_mapping_params.branch { row ->
-        skip: row[0].id.startsWith("SKIP")
-        run:  true
-    }.set { eqtl_branches }
-
     // GTEx v8 is hg38, the lookup table maps it to hg19
     def gtex_lookup = params.gtex_lookup_table ? file(params.gtex_lookup_table, checkIfExists: true) : []
-    ch_eqtl_active = EQTL_MAPPING(eqtl_branches.run, bim_file, gtex_lookup).eqtl_mapping_output
-    ch_versions    = ch_versions.mix(EQTL_MAPPING.out.versions.first())
-    ch_eqtl_skip   = eqtl_branches.skip.map { meta, _f -> tuple(meta, []) }
-    ch_eqtl_res    = ch_eqtl_active.mix(ch_eqtl_skip)
 
-    ch_hic_mapping_params.branch { row ->
-        skip: row[0].id.startsWith("SKIP")
-        run:  true
-    }.set { hic_branches }
-
-    ch_hic_active = HIC_MAPPING(hic_branches.run, bim_file, gtf_file).hic_mapping_output
-    ch_versions   = ch_versions.mix(HIC_MAPPING.out.versions.first())
-    ch_hic_skip   = hic_branches.skip.map { meta, _f -> tuple(meta, []) }
-    ch_hic_res    = ch_hic_active.mix(ch_hic_skip)
-
-    // TOM: one network per expression matrix, one propagation per TOM x eQTL
-    ch_tom_params.branch { row ->
-        skip:  row[0].id.startsWith("SKIP")
-        given: row[0].given     // tom_pairs_file
-        run:   true
-    }.set { tom_branches }
-
-    ch_tom_pairs = CALCULATE_TOM(tom_branches.run).tom_pairs.mix(tom_branches.given)
-    ch_versions  = ch_versions.mix(CALCULATE_TOM.out.versions.first())
-
-    ch_tom_map_input = ch_tom_map_params
-        .filter { meta -> meta.id != "SKIP_TOM" }
-        .map { m -> [ m.tom_id, m ] }
-        .combine( ch_tom_pairs.map { meta, f -> [ meta.id, f ] }, by: 0 )
-        .map { _id, m, pairs -> [ m.eqtl_id, m, pairs ] }
-        .combine( ch_eqtl_res.map { meta, f -> [ meta.id, f ] }, by: 0 )
-        .map { _id, m, pairs, eqtl -> [ m, pairs, eqtl ] }
-
-    ch_tom_active = TOM_MAPPING(ch_tom_map_input, gtf_file).tom_mapping_output
-    ch_versions   = ch_versions.mix(TOM_MAPPING.out.versions.first())
-    ch_tom_skip   = ch_tom_map_params.filter { meta -> meta.id == "SKIP_TOM" }.map { meta -> tuple(meta, []) }
-    ch_tom_res    = ch_tom_active.mix(ch_tom_skip)
+    SNP2GENE(
+        ch_positional_mapping_params,
+        ch_eqtl_mapping_params,
+        ch_hic_mapping_params,
+        ch_tom_params,
+        ch_tom_map_params,
+        ch_merge_params,
+        bim_file,
+        gtf_file,
+        gtex_lookup,
+        score_genes
+    )
+    ch_versions = ch_versions.mix(SNP2GENE.out.versions)
 
     // =========================================================================
-    // 3. MERGE
-    // =========================================================================
-
-    ch_merge_input = ch_merge_params
-        .map { m -> [ m.pos_id, m ] }
-        .combine( ch_pos_res.map { m, f -> [ m.id, f ] }, by: 0 )
-        .map { _id, m, p -> [ m.eqtl_id, m, p ] }
-        .combine( ch_eqtl_res.map { m, f -> [ m.id, f ] }, by: 0 )
-        .map { _id, m, p, e -> [ m.hic_id, m, p, e ] }
-        .combine( ch_hic_res.map { m, f -> [ m.id, f ] }, by: 0 )
-        .map { _id, m, p, e, h -> [ m.tommap_id, m, p, e, h ] }
-        .combine( ch_tom_res.map { m, f -> [ m.id, f ] }, by: 0 )
-        .map { _id, m, p, e, h, t -> [ m, p, e, h, t ] }
-
-    MERGE(ch_merge_input, gtf_file, score_genes)
-    ch_versions = ch_versions.mix(MERGE.out.versions.first())
-
-    // =========================================================================
-    // 4. GENE SCORING
+    // 3. GENE SCORING
     // =========================================================================
 
     // fastBAT and mBAT are parts of mBAT-combo, all three come from MBAT_COMBO
@@ -420,7 +327,7 @@ workflow GWASGENEASSOCIATIONTESTING {
     // [ meta, annot ]: the merged mapping of every row (MAGMA, PascalX, baselines, mBAT-combo)
     ch_mapping_input = ch_magma_params
         .map { m -> [ m.mapping_id, m ] }
-        .combine( MERGE.out.final_mapping_output.map { m, f -> [ m.mapping_id, f ] }, by: 0 )
+        .combine( SNP2GENE.out.annot.map { m, f -> [ m.mapping_id, f ] }, by: 0 )
         .map { _id, m, annot -> [ m, annot ] }
 
     ch_gene_scores = channel.empty()
@@ -533,13 +440,8 @@ workflow GWASGENEASSOCIATIONTESTING {
         def ch_source_pkls = channel.value([])
         def ch_hic_regions = channel.value([])
         if (params.report_snp_lists) {
-            ch_source_pkls = ch_pos_active.mix(ch_eqtl_active, ch_hic_active, ch_tom_active)
-                .map { _meta, f -> f }
-                .collect(sort: true)
-                .ifEmpty([])
-            HIC_REGIONS(hic_branches.run, gtf_file)
-            ch_versions    = ch_versions.mix(HIC_REGIONS.out.versions.first())
-            ch_hic_regions = HIC_REGIONS.out.regions.map { _meta, f -> f }.collect(sort: true).ifEmpty([])
+            ch_source_pkls = SNP2GENE.out.source_pkls.map { _meta, f -> f }.collect(sort: true).ifEmpty([])
+            ch_hic_regions = SNP2GENE.out.hic_regions.map { _meta, f -> f }.collect(sort: true).ifEmpty([])
         }
         // Samplesheet row per analysis for the report order (own file, not a manifest column)
         def ch_report_order = ch_parsed_rows.toList()
@@ -550,9 +452,9 @@ workflow GWASGENEASSOCIATIONTESTING {
             .collectFile(name: 'report_order.csv', newLine: true, sort: true)
         BUILD_REPORT_DATA(
             ch_gene_scores.map { _meta, f -> f }.collect(sort: true),
-            MERGE.out.final_mapping_output.map { _meta, f -> f }.collect(sort: true),
+            SNP2GENE.out.annot.map { _meta, f -> f }.collect(sort: true),
             ch_magma_manifest,
-            ch_merge_manifest,
+            SNP2GENE.out.merge_manifest,
             ch_gene_annotation,
             REPORT_GENE_INFO.out.gene_types,
             REPORT_GENE_INFO.out.gene_exons,
@@ -567,7 +469,7 @@ workflow GWASGENEASSOCIATIONTESTING {
     }
 
     // =========================================================================
-    // 5. MULTIQC: nf-core default report (versions, parameters, methods);
+    // 4. MULTIQC: nf-core default report (versions, parameters, methods);
     //    results are compared in the Streamlit report (report_app/)
     // =========================================================================
 
@@ -604,7 +506,7 @@ workflow GWASGENEASSOCIATIONTESTING {
     emit:
     multiqc_report = MULTIQC.out.report.map { _meta, report -> [report] }.toList()
     gene_scores    = ch_gene_scores
-    mappings       = MERGE.out.final_mapping_output
+    mappings       = SNP2GENE.out.annot
     versions       = ch_versions
 }
 

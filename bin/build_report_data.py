@@ -40,7 +40,7 @@ def parse_args():
                    help="Per-source mapping pickles (<source_id>.pkl). With --snp-lists, gene_snps.parquet "
                         "records which source linked each SNP")
     p.add_argument("--hic-regions-dir", type=Path,
-                   help="<hic_id>.regions.tsv files (HIC_REGIONS): written to hic_regions.parquet")
+                   help="<hic_id>.regions.tsv files (SNP2GENE_HIC): written to hic_regions.parquet")
     p.add_argument("--scores-dir", required=True, type=Path, action="append",
                    help="Directory with *.genes.out files (repeatable)")
     p.add_argument("--annots-dir", required=True, type=Path, help="Directory with <mapping_id>.annot files")
@@ -474,7 +474,7 @@ def read_merge_manifest(path):
 
 
 def build_hic_regions(regions_dir, genes):
-    """Hi-C regions per (Hi-C mapping, gene) from the HIC_REGIONS tables, or None without any"""
+    """Hi-C regions per (Hi-C mapping, gene) from the SNP2GENE_HIC regions tables, or None without any"""
     files = sorted(regions_dir.glob("*.regions.tsv")) if regions_dir and regions_dir.is_dir() else []
     parts = []
     for f in files:

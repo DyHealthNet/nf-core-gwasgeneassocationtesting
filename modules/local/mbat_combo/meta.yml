@@ -29,7 +29,7 @@ input:
         ontologies: []
     - mapping_annot:
         type: file
-        description: MAGMA-style SNP sets (gene, location, SNPs) from MERGE
+        description: MAGMA-style SNP sets (gene, location, SNPs) from SNP2GENE_MERGE
         pattern: "*.annot"
         ontologies: []
   - bfile:

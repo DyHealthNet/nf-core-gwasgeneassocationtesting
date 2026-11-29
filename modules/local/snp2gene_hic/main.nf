@@ -1,4 +1,7 @@
-process HIC_MAPPING {
+// Hi-C SNP-to-gene mapping (H-MAGMA): gene -> SNP pickle for SNP2GENE_MERGE and the Hi-C
+// regions each gene is linked to (report track plot), both from one pass over the Hi-C file.
+// The regions are always written, so --report_snp_lists does not change this task's cache key
+process SNP2GENE_HIC {
     tag "${meta.id}"
     label 'process_high'
 
@@ -11,8 +14,9 @@ process HIC_MAPPING {
     path gtf_file
 
     output:
-    tuple val(meta), path("${meta.id}.pkl"), emit: hic_mapping_output
-    path "versions.yml",                     emit: versions
+    tuple val(meta), path("${meta.id}.pkl"),         emit: pkl
+    tuple val(meta), path("${meta.id}.regions.tsv"), emit: regions
+    path "versions.yml",                             emit: versions
 
     script:
     def score_col_arg            = params.hic_score_col     ? "--hic-score-col ${params.hic_score_col}"               : ""
@@ -23,11 +27,12 @@ process HIC_MAPPING {
     def resolution_arg           = meta.res                 ? "--hic-resolution ${meta.res}"                           : ""
     def anchor_arg               = meta.anchor              ? "--anchor ${meta.anchor}"                                : ""
     """
-    hic_chunk_runner.py \\
+    snp2gene_hic.py \\
         --hic-path "${hic_path}" \\
         --bim-path "${bim_file}" \\
         --gtf-path "${gtf_file}" \\
         --output-path "${meta.id}.pkl" \\
+        --regions-output "${meta.id}.regions.tsv" \\
         --hic-chrom1-col "${params.hic_chrom1_col}" \\
         --hic-start1-col "${params.hic_start1_col}" \\
         --hic-end1-col   "${params.hic_end1_col}" \\

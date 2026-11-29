@@ -16,7 +16,7 @@ The requirements, the parameters, the recommendations and which genes each metho
 
 1. **MAGMA_PASCALX_BASELINE_GWAS_CONVERTER** converts each raw GWAS file into two columns, `SNP` (the reference panel's id) + `P`, once per GWAS. Effect sizes (beta, SE, freq) are dropped. MAGMA, PascalX, the baselines and the report read this file; mBAT-combo has its own converter (below).
 
-2. **Mapping modules** (POSITIONAL_MAPPING, EQTL_MAPPING, HIC_MAPPING, TOM_MAPPING) build per-strategy pickle files and **MERGE** unifies them into a single `.annot` file per unique mapping combination. Each line in the `.annot` is:
+2. **Mapping modules** (SNP2GENE_POSITIONAL, SNP2GENE_EQTL, SNP2GENE_HIC, SNP2GENE_TOM) build per-strategy pickle files and **SNP2GENE_MERGE** unifies them into a single `.annot` file per unique mapping combination. Each line in the `.annot` is:
    ```
    ENSG00000XXXXX<TAB>chr:start:end<TAB>CHR:POS:REF:ALT<TAB>CHR:POS:REF:ALT ...
    ```

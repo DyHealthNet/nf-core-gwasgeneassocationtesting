@@ -1,6 +1,6 @@
 // nMAGMA step 1: WGCNA TOM from an expression matrix -> gene pairs with TOM >= threshold
 // Independent of GWAS and eQTL, so computed once per matrix x beta x threshold
-process CALCULATE_TOM {
+process SNP2GENE_TOM_NETWORK {
     tag "${meta.id}"
     label 'process_high'
 
@@ -15,10 +15,10 @@ process CALCULATE_TOM {
     path "versions.yml",                                     emit: versions
 
     script:
-    // Empty beta: calculate_TOM.py picks the power from --tom_rsquared_cut
+    // Empty beta: snp2gene_tom_network.py picks the power from --tom_rsquared_cut
     def beta_arg = meta.beta ? "--beta ${meta.beta}" : ""
     """
-    calculate_TOM.py \\
+    snp2gene_tom_network.py \\
         --expr "${expression_file}" \\
         --out "${meta.id}.signifgenepairs.txt" \\
         --threshold ${meta.threshold} \\
