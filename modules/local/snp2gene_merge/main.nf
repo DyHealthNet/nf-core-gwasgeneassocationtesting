@@ -7,9 +7,9 @@ process SNP2GENE_MERGE {
     container "quay.io/biocontainers/pandas:1.5.2--pyh1a96a4e_1"
 
     input:
-    tuple val(meta), path(pos_pkl), path(eqtl_pkl), path(hic_pkl), path(tom_pkl)
+    // score_genes: the row's gene list (samplesheet column score_genes); [] = all genes
+    tuple val(meta), path(pos_pkl), path(eqtl_pkl), path(hic_pkl), path(tom_pkl), path(score_genes)
     path gtf_file
-    path score_genes   // optional gene list (--score_genes); [] = all genes
 
     output:
     tuple val(meta), path("${meta.mapping_id}.annot"), emit: annot

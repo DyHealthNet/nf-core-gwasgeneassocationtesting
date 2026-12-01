@@ -43,6 +43,7 @@ PARAM_DIMS = {
     "tom_expr": "TOM data",
     "tom_threshold": "TOM threshold",
     "tom_beta": "TOM beta",
+    "score_genes": "Scored genes",
 }
 NA = "n/a"
 

@@ -26,7 +26,6 @@ workflow RUN_VEGAS2 {
     bim_file           // path:    reference .bim used to match the GWAS SNP ids
     bfile_trio         // list:    reference panel [ .bed, .bim, .fam ]
     gtf_file           // path:    gene annotation GTF
-    score_genes        // path:    optional gene list (--score_genes); [] = all genes
 
     main:
     ch_versions = channel.empty()
@@ -49,8 +48,11 @@ workflow RUN_VEGAS2 {
         .combine( VEGAS2_GWAS_CONVERTER.out.snpandp.map { meta, snpandp -> [ meta.phenocode, snpandp ] }, by: 0 )
         .map { _key, meta, snpandp -> [ meta, snpandp ] }
 
-    // Gene list + reduced reference panel
-    VEGAS2_MAPPING_CONVERTER(ch_vegas2_input, bfile_trio, gtf_file, score_genes)
+    // Gene list + reduced reference panel; only the genes of the row's gene list
+    // (samplesheet column score_genes; [] = all genes)
+    ch_mapping_converter_input = ch_vegas2_input
+        .map { meta, snpandp -> [ meta, snpandp, meta.score_genes_file ? file(meta.score_genes_file) : [] ] }
+    VEGAS2_MAPPING_CONVERTER(ch_mapping_converter_input, bfile_trio, gtf_file)
     ch_versions = ch_versions.mix(VEGAS2_MAPPING_CONVERTER.out.versions.first())
 
     // [ meta, snpandp, glist, [ ref .bed, .bim, .fam ] ]

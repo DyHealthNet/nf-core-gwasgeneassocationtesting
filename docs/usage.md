@@ -42,7 +42,7 @@ Further pages:
 | A gene-scoring method | `--run_magma` (on by default) | At least one method must be on. |
 | MAGMA binary | `bin/magma` on `PATH` | MAGMA is licensed and not in a container. It is also needed for meta rows when `--run_magma false`. |
 
-Optional: `--score_genes <file>` scores only the listed genes (one Ensembl gene ID per line, version suffix ignored). The mappings still use the full GTF, so eQTL, Hi-C and TOM links of these genes are complete; the filter is applied when the mappings are merged (MAGMA, baselines, mBAT-combo) and to the gene lists of PascalX and VEGAS2. The test profile uses it to score only the 100 genes its GWAS was sampled from.
+Optional: the samplesheet column `score_genes` scores only the listed genes in that row (see [Samplesheet input](#samplesheet-input)). It replaces the parameter `--score_genes` (until 2026-12-01 one list for the whole run; the parameter now stops the run with a message).
 
 On the exbio cluster, `custom_nextflow.config` sets the reference paths. It also sets the column indexes for GTEx and the prebuilt environments.
 
@@ -110,6 +110,7 @@ atrial_fibrillation_eqtl_tom,/data/afib.tbl,1030836,0,0,/data/Brain_Cortex.v8.si
 | `tom_pairs_file` | no | A finished co-expression network instead of `tom_expression_file` (`gene1_name`, `gene2_name`, `tom_val`). |
 | `tom_threshold` | no | Minimum TOM for a pair (default `--tom_threshold`, 0.15). |
 | `tom_beta` | no | WGCNA power; chosen automatically when empty. |
+| `score_genes` | no | Gene list of the row: only these genes are scored. Text file, one Ensembl gene ID per line (version suffix ignored, `#` lines skipped). The mappings still use the full GTF, so eQTL, Hi-C and TOM links of these genes are complete; the filter is applied when the mappings are merged (MAGMA, baselines, mBAT-combo) and to the gene lists of PascalX and VEGAS2. Rows that differ only in the list are separate mappings (own `merge_` id; the report adds the list name to their label). The test profiles use it to score only the genes their GWAS was sampled from (`genes100.txt`, `genes1000.txt`, `genes10000.txt`). Before 2026-12-01 this was the run-wide parameter `--score_genes`. |
 
 GWAS and eQTL variants are matched to the panel (`--bim_file`) by chromosome, position and allele pair, so the allele order in the input files does not matter.
 
@@ -147,7 +148,7 @@ The hex digits are the start of the MD5 of the step's **signature**: every setti
 |---|---|
 | `eqtl_` | `file=<path>\|pval=<value>\|tss=<value>` |
 | `hic_` | file, max distance, score, promoter up/down, resolution, anchor (`promoter` written out) |
-| `merge_` | the `pos_` / `eqtl_` / `hic_` / `tommap_` ids (`SKIP_*` when unused) |
+| `merge_` | the `pos_` / `eqtl_` / `hic_` / `tommap_` ids (`SKIP_*` when unused), plus the path of the `score_genes` list when the row sets one (rows without a list keep their earlier id) |
 | `magma_` | phenocode, all GWAS paths, all sample sizes, `merge_` id |
 | meta part | `part=meta`, GWAS path, sample size, `merge_` id |
 | `ma_` | GWAS key (name + hash of its path), sample size |

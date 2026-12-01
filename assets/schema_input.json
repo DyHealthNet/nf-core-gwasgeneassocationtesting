@@ -116,6 +116,13 @@
                 "type": "integer",
                 "minimum": 1,
                 "errorMessage": "tom_beta must be a positive integer (soft-thresholding power)"
+            },
+            "score_genes": {
+                "type": "string",
+                "format": "file-path",
+                "exists": true,
+                "errorMessage": "score_genes must be the path of an existing gene list file",
+                "description": "Optional gene list of this row: only these genes are scored. Text file with one Ensembl gene ID per line (version suffix ignored, '#' lines skipped). The mappings use the full GTF, so eQTL, Hi-C and TOM links of the listed genes are complete; the merged .annot (MAGMA, mBAT-combo, baselines), PascalX and the VEGAS2 gene list are restricted to these genes."
             }
         },
         "required": [

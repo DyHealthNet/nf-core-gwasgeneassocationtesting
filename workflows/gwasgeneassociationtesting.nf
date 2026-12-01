@@ -47,8 +47,6 @@ workflow GWASGENEASSOCIATIONTESTING {
 
     def bim_file = file(params.bim_file, checkIfExists: true)
     def gtf_file = file(params.gtf_file, checkIfExists: true)
-    // Optional gene list: only these genes are scored (SNP2GENE_MERGE, PascalX, VEGAS2); [] = all
-    def score_genes = params.score_genes ? file(params.score_genes, checkIfExists: true) : []
     // GTEx v8 is hg38, the lookup table maps it to hg19
     def gtex_lookup = params.gtex_lookup_table ? file(params.gtex_lookup_table, checkIfExists: true) : []
 
@@ -219,7 +217,16 @@ workflow GWASGENEASSOCIATIONTESTING {
                   "${pos_window_up} and pos_window_down ${pos_window_down}. Use equal windows."
         }
 
-        def mapping_sig = sigOf(pos: pos_id, eqtl: eqtl_id, hic: hic_id, tom: tommap_id)
+        // --- Gene list: score only these genes (merged .annot, PascalX, VEGAS2) ---
+        // The mappings use the full GTF; the list filters when they are merged, so it is part
+        // of the merge_ id. Only a set list goes into the signature, so ids of rows without one
+        // stay as they were
+        def score_genes_path = row.score_genes?.toString()?.trim() ?: ''
+        def score_genes_file = score_genes_path ? file(score_genes_path, checkIfExists: true) : null
+        def genes_meta       = score_genes_file ? [ score_genes_file: canonicalPath(score_genes_file) ] : [:]
+
+        def mapping_sig = sigOf([ pos: pos_id, eqtl: eqtl_id, hic: hic_id, tom: tommap_id ] +
+                                (score_genes_file ? [ genes: canonicalPath(score_genes_file) ] : [:]))
         def mapping_id  = sigId('merge', mapping_sig)
         def magma_sig   = sigOf(trait: pheno, gwas: gwas_files.collect { f -> canonicalPath(f) }.join(';'),
                                 n: ns.join(';'), mapping: mapping_id)
@@ -240,7 +247,7 @@ workflow GWASGENEASSOCIATIONTESTING {
                               ? [ id: "SKIP_TOM", tom_id: "SKIP_TOM", eqtl_id: "SKIP_TOM" ]
                               : [ id: tommap_id, tom_id: tom_id, eqtl_id: eqtl_id ]),
             meta_merge:     [ mapping_id: mapping_id, pos_id: pos_id, eqtl_id: eqtl_id, hic_id: hic_id,
-                              tommap_id: tommap_id ],
+                              tommap_id: tommap_id ] + genes_meta,
             meta_magma:     [ id: magma_id, trait_id: pheno, mapping_id: mapping_id, num_samples: num_samples,
                               gwas_key: is_meta ? '' : gwas_keys[0],
                               pos_id: pos_id, pos_up: has_pos ? pos_window_up : '', pos_down: has_pos ? pos_window_down : '',
@@ -248,7 +255,10 @@ workflow GWASGENEASSOCIATIONTESTING {
                               hic_id: hic_id, hic_file: hic_base, hic_dist: h_dist, hic_score: h_score,
                               hic_up: h_up, hic_down: h_down, hic_res: h_res,
                               tom_id: tommap_id, tom_expr: tom_base, tom_threshold: tom_thresh, tom_beta: tom_beta ] +
-                            (h_anchor ? [ hic_anchor: h_anchor ] : [:]),
+                            (h_anchor ? [ hic_anchor: h_anchor ] : [:]) +
+                            // score_genes: list name for the manifest / report labels; the file
+                            // (score_genes_file) is staged by PascalX and VEGAS2
+                            (score_genes_file ? [ score_genes: score_genes_file.baseName ] + genes_meta : [:]),
             gwas_files: gwas_files,
             gwas_name: gwas_name,
             sigs:      sigs,
@@ -312,8 +322,7 @@ workflow GWASGENEASSOCIATIONTESTING {
         ch_merge_params,
         bim_file,
         gtf_file,
-        gtex_lookup,
-        score_genes
+        gtex_lookup
     )
     ch_versions = ch_versions.mix(SNP2GENE.out.versions)
 
@@ -363,7 +372,7 @@ workflow GWASGENEASSOCIATIONTESTING {
 
     // PascalX: build + reference panel + scoring, mode-specific rows (subworkflows/local/run_pascalx)
     if (params.run_pascalx) {
-        RUN_PASCALX(ch_mapping_input, ch_tool_gwas, bfile_trio, bim_file, ch_gene_annotation, score_genes)
+        RUN_PASCALX(ch_mapping_input, ch_tool_gwas, bfile_trio, bim_file, ch_gene_annotation)
         ch_versions    = ch_versions.mix(RUN_PASCALX.out.versions)
         ch_gene_scores = ch_gene_scores.mix(RUN_PASCALX.out.genes_out)
     }
@@ -385,7 +394,7 @@ workflow GWASGENEASSOCIATIONTESTING {
     // VEGAS2: input building + vegas2v2 + .genes.out conversion (subworkflows/local/run_vegas2).
     // Window-only rows; its .genes.out go into the meta-analysis and the report like the others
     if (params.run_vegas2) {
-        RUN_VEGAS2(ch_magma_params, ch_gwas_files, bim_file, bfile_trio, gtf_file, score_genes)
+        RUN_VEGAS2(ch_magma_params, ch_gwas_files, bim_file, bfile_trio, gtf_file)
         ch_versions    = ch_versions.mix(RUN_VEGAS2.out.versions)
         ch_gene_scores = ch_gene_scores.mix(RUN_VEGAS2.out.genes_out)
     }
@@ -693,7 +702,7 @@ def buildMagmaManifest(rows) {
                    "pos_up", "pos_down",
                    "eqtl_tissue", "eqtl_pval", "eqtl_tss",
                    "hic_file", "hic_dist", "hic_score", "hic_up", "hic_down", "hic_res", "hic_anchor",
-                   "tom_expr", "tom_threshold", "tom_beta"]
+                   "tom_expr", "tom_threshold", "tom_beta", "score_genes"]
     def active = headers.findAll { h -> rows.any { r -> isValidManifestValue(r[h]) } }
     // Sorted, so the content is stable across runs and -resume keeps it
     def lines  = [active.join(',')] + rows.collect { r ->

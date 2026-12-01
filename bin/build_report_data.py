@@ -25,6 +25,9 @@ MAPPING_PARAM_COLS = [
     "eqtl_tissue", "eqtl_pval", "eqtl_tss",
     "hic_file", "hic_dist", "hic_score", "hic_up", "hic_down", "hic_res", "hic_anchor",
     "tom_expr", "tom_threshold", "tom_beta",
+    # Samplesheet column score_genes (name of the gene list): rows that differ only in it are
+    # separate mappings
+    "score_genes",
 ]
 GENE_SNPS_ROW_GROUP = 500_000
 # Bit per mapping source in gene_snps.parquet's `source`

@@ -7,12 +7,12 @@ process PASCALX {
     conda "${projectDir}/modules/local/pascalx/environment.yml"
 
     input:
-    tuple val(meta), path(gwas_file), path(mapping_annot)
+    // score_genes: the row's gene list (samplesheet column score_genes); [] = all genes
+    tuple val(meta), path(gwas_file), path(mapping_annot), path(score_genes)
     path refpanel
     path annotation
     path pascalx_runtime
     path bim       // SNP chromosomes, to count trans SNPs in mapping mode
-    path score_genes   // optional gene list (--score_genes); [] = all genes
 
     output:
     tuple val(meta), path("${meta.id}.genes.out"), emit: genes_out

@@ -14,10 +14,10 @@ process VEGAS2_MAPPING_CONVERTER {
     conda "${moduleDir}/environment.yml"
 
     input:
-    tuple val(meta), path(snpandp)
+    // score_genes: the row's gene list (samplesheet column score_genes); [] = all genes
+    tuple val(meta), path(snpandp), path(score_genes)
     path bfile          // reference panel: .bed, .bim and .fam
     path gtf
-    path score_genes    // optional gene list (--score_genes); [] = all genes
 
     output:
     tuple val(meta), path("${meta.id}.glist"),             emit: glist

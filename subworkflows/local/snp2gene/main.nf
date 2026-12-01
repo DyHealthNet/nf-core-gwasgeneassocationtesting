@@ -30,11 +30,10 @@ workflow SNP2GENE {
     ch_hic_params      // channel: [ [ id, hic, dist, score, up, down, res, (anchor) ], Hi-C file ]
     ch_tom_params      // channel: [ [ id, expr, threshold, beta, given ], expression or pairs file ]
     ch_tom_map_params  // channel: [ id, tom_id, eqtl_id ]                   - one per TOM x eQTL
-    ch_merge_params    // channel: [ mapping_id, pos_id, eqtl_id, hic_id, tommap_id ] - one per mapping
+    ch_merge_params    // channel: [ mapping_id, pos_id, eqtl_id, hic_id, tommap_id, (score_genes_file) ] - one per mapping
     bim_file           // path:    --bim_file (SNP ids of the mappings)
     gtf_file           // path:    --gtf_file
     gtex_lookup        // path:    GTEx v8 variant lookup table (b38 -> b37); [] when not given
-    score_genes        // path:    optional gene list (--score_genes); [] = all genes
 
     main:
     ch_versions = channel.empty()
@@ -66,10 +65,11 @@ workflow SNP2GENE {
                      newLine: true, sort: true, seed: "id,expression_matrix,tom_threshold,tom_beta,original_expression_file")
 
     ch_merge_manifest = ch_merge_params
-        .map { meta -> "${meta.mapping_id},${meta.pos_id},${meta.eqtl_id},${meta.hic_id},${meta.tommap_id}" }
+        .map { meta -> "${meta.mapping_id},${meta.pos_id},${meta.eqtl_id},${meta.hic_id},${meta.tommap_id}," +
+                       "${meta.score_genes_file ? file(meta.score_genes_file).name : ''}" }
         .collectFile(name: 'merged_mappings_manifest.csv', storeDir: "${params.outdir}/snp2gene_merge",
                      newLine: true, sort: true,
-                     seed: "mapping_id,positional_mapping_id,eqtl_mapping_id,hic_mapping_id,tom_mapping_id")
+                     seed: "mapping_id,positional_mapping_id,eqtl_mapping_id,hic_mapping_id,tom_mapping_id,score_genes")
 
     // ---- 1. Positional ------------------------------------------------------------
     ch_pos_params.branch { meta ->
@@ -135,9 +135,10 @@ workflow SNP2GENE {
         .combine( ch_hic_res.map { m, f -> [ m.id, f ] }, by: 0 )
         .map { _id, m, p, e, h -> [ m.tommap_id, m, p, e, h ] }
         .combine( ch_tom_res.map { m, f -> [ m.id, f ] }, by: 0 )
-        .map { _id, m, p, e, h, t -> [ m, p, e, h, t ] }
+        // + the row's gene list (samplesheet column score_genes); [] = all genes
+        .map { _id, m, p, e, h, t -> [ m, p, e, h, t, m.score_genes_file ? file(m.score_genes_file) : [] ] }
 
-    SNP2GENE_MERGE(ch_merge_input, gtf_file, score_genes)
+    SNP2GENE_MERGE(ch_merge_input, gtf_file)
     ch_versions = ch_versions.mix(SNP2GENE_MERGE.out.versions.first())
 
     emit:

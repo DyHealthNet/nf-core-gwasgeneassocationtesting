@@ -172,6 +172,11 @@ workflow PIPELINE_COMPLETION {
 // loads them (file(..., checkIfExists: true), bfileTrio() for --bfile_dir, only when needed)
 //
 def validateInputParameters() {
+    // Replaced by the samplesheet column score_genes (2026-12-01), so each row can have its own list
+    if (params.containsKey('score_genes') && params.score_genes) {
+        error("FATAL: --score_genes was replaced by the samplesheet column 'score_genes' (one gene list " +
+              "per row). Move the path into that column of every row it applies to.")
+    }
     // Every samplesheet row needs a SNP-to-gene mapping: panel SNPs (.bim) and genes (GTF)
     if (!params.bim_file || !params.gtf_file) {
         error("FATAL: Both --bim_file and --gtf_file must be provided for the SNP-to-gene mapping.")

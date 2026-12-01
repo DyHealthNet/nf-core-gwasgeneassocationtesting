@@ -26,7 +26,6 @@ workflow RUN_PASCALX {
     bfile_trio         // list:    reference panel [ .bed, .bim, .fam ]; [] with --pascalx_refpanel_dir
     bim_file           // path:    --bim_file, SNP chromosomes for the trans-SNP count when there is no bfile_trio
     gene_annotation    // channel: gene_annotation.tsv (value channel, PASCALX_MBAT_COMBO_REPORT_MAPPING_CONVERTER)
-    score_genes        // path:    optional gene list (--score_genes); [] = all genes
 
     main:
     ch_versions = channel.empty()
@@ -64,16 +63,19 @@ workflow RUN_PASCALX {
             }
     }
 
-    // [ meta, pval, annot ]: every row gets the converted GWAS of its gwas_key
+    // [ meta, pval, annot, gene list ]: every row gets the converted GWAS of its gwas_key and
+    // its gene list (samplesheet column score_genes; [] = all genes)
     ch_pascalx_input = ch_rows
         .map { meta, annot -> [ meta.gwas_key, meta, annot ] }
         .combine( ch_pval.map { meta, pval -> [ meta.phenocode, pval ] }, by: 0 )
-        .map { _key, meta, annot, pval -> [ meta, pval, annot ] }
+        .map { _key, meta, annot, pval ->
+            [ meta, pval, annot, meta.score_genes_file ? file(meta.score_genes_file) : [] ]
+        }
 
     // SNP chromosomes for the trans-SNP count; the panel's .bim when there is one
     def pascalx_bim = bfile_trio ? bfile_trio.find { f -> f.name.endsWith('.bim') } : bim_file
 
-    PASCALX(ch_pascalx_input, ch_panel, gene_annotation, ch_runtime, pascalx_bim, score_genes)
+    PASCALX(ch_pascalx_input, ch_panel, gene_annotation, ch_runtime, pascalx_bim)
     ch_versions = ch_versions.mix(PASCALX.out.versions.first())
 
     emit:
