@@ -41,7 +41,26 @@ workflow GWASGENEASSOCIATIONTESTING {
     ch_versions = channel.empty()
 
     // =========================================================================
-    // 1. PARSE SAMPLESHEET
+    // REFERENCE FILES, checked before any task starts. Checks across
+    // parameters: validateInputParameters() (utils_nfcore_..._pipeline)
+    // =========================================================================
+
+    def bim_file = file(params.bim_file, checkIfExists: true)
+    def gtf_file = file(params.gtf_file, checkIfExists: true)
+    // Optional gene list: only these genes are scored (SNP2GENE_MERGE, PascalX, VEGAS2); [] = all
+    def score_genes = params.score_genes ? file(params.score_genes, checkIfExists: true) : []
+    // GTEx v8 is hg38, the lookup table maps it to hg19
+    def gtex_lookup = params.gtex_lookup_table ? file(params.gtex_lookup_table, checkIfExists: true) : []
+
+    // fastBAT and mBAT are parts of mBAT-combo, all three come from MBAT_COMBO
+    def run_mbat_task = params.run_mbat_combo || params.run_fastbat || params.run_mbat
+    // One PLINK panel for MAGMA, PascalX, mBAT-combo and VEGAS2, checked once
+    def needs_bfile = params.run_magma || run_mbat_task || params.run_vegas2 ||
+                      (params.run_pascalx && !params.pascalx_refpanel_dir)
+    def bfile_trio  = needs_bfile ? bfileTrio(params.bfile_dir) : []
+
+    // =========================================================================
+    // 1. SAMPLESHEET -> ANALYSES
     //    Ids are hashes of all settings of a step (sigId), so equal ids = shared
     //    step; rows with several GWAS files are scored per GWAS and combined by
     //    GENE_META
@@ -260,10 +279,7 @@ workflow GWASGENEASSOCIATIONTESTING {
     ch_magma_params              = ch_raw_input.flatMap { row -> row.scoring_units }.unique()
     ch_meta_requests             = ch_raw_input.map { row -> row.meta_request }.filter { req -> req }.unique()
 
-    // =========================================================================
-    // MAGMA MANIFEST (the mapping manifests are written by SNP2GENE)
-    // =========================================================================
-
+    // Manifests from the samplesheet (the mapping manifests are written by SNP2GENE)
     // sort: true keeps the -resume cache, otherwise the new mtime re-runs BUILD_REPORT_DATA
     // GWAS name only here, in meta_magma it would change every task hash
     ch_magma_manifest = ch_raw_input
@@ -274,21 +290,18 @@ workflow GWASGENEASSOCIATIONTESTING {
         .collectFile(name: 'magma_analyses_manifest.csv', storeDir: "${params.outdir}/magma",
                      newLine: true, sort: true)
 
+    // Samplesheet row per analysis for the report order (own file, not a manifest column)
+    ch_report_order = ch_parsed_rows.toList()
+        .map { rows ->
+            (["analysis_id,sheet_row"] + rows.withIndex().collect { r, i -> "${r.meta_magma.id},${i + 1}".toString() })
+                .join('\n')
+        }
+        .collectFile(name: 'report_order.csv', newLine: true, sort: true)
+
     // =========================================================================
     // 2. SNP-TO-GENE MAPPING: positional, eQTL, Hi-C, TOM, merged per row
     //    (subworkflows/local/snp2gene)
     // =========================================================================
-
-    if (!params.bim_file || !params.gtf_file) {
-        error "FATAL: Both --bim_file and --gtf_file must be provided for positional and Hi-C mapping."
-    }
-
-    def bim_file = file(params.bim_file, checkIfExists: true)
-    def gtf_file = file(params.gtf_file, checkIfExists: true)
-    // Optional gene list: only these genes are scored (SNP2GENE_MERGE, PascalX, VEGAS2); [] = all
-    def score_genes = params.score_genes ? file(params.score_genes, checkIfExists: true) : []
-    // GTEx v8 is hg38, the lookup table maps it to hg19
-    def gtex_lookup = params.gtex_lookup_table ? file(params.gtex_lookup_table, checkIfExists: true) : []
 
     SNP2GENE(
         ch_positional_mapping_params,
@@ -305,32 +318,14 @@ workflow GWASGENEASSOCIATIONTESTING {
     ch_versions = ch_versions.mix(SNP2GENE.out.versions)
 
     // =========================================================================
-    // 3. GENE SCORING
+    // 3. SHARED SCORING INPUTS: built once, used by several methods
     // =========================================================================
 
-    // fastBAT and mBAT are parts of mBAT-combo, all three come from MBAT_COMBO
-    def run_mbat_task = params.run_mbat_combo || params.run_fastbat || params.run_mbat
-    if (!params.run_magma && !params.baseline_methods && !params.run_pascalx && !run_mbat_task && !params.run_vegas2) {
-        error "FATAL: At least one gene-scoring method must be enabled. Set --run_magma, --baseline_methods, " +
-              "--run_pascalx, --run_mbat_combo, --run_mbat, --run_fastbat or --run_vegas2."
-    }
-    if (params.run_pascalx && !(params.pascalx_mode in ['native', 'mapping'])) {
-        error "FATAL: --pascalx_mode must be 'native' (PascalX's own positional window) or " +
-              "'mapping' (score the pipeline's merged .annot); got '${params.pascalx_mode}'."
-    }
-
-    // One PLINK panel for MAGMA, PascalX, mBAT and VEGAS2, checked once
-    def needs_bfile = params.run_magma || run_mbat_task || params.run_vegas2 ||
-                      (params.run_pascalx && !params.pascalx_refpanel_dir)
-    def bfile_trio  = needs_bfile ? bfileTrio(params.bfile_dir) : []
-
-    // [ meta, annot ]: the merged mapping of every row (MAGMA, PascalX, baselines, mBAT-combo)
+    // [ meta, annot ]: the merged mapping of every row (MAGMA, PascalX, mBAT-combo, baselines)
     ch_mapping_input = ch_magma_params
         .map { m -> [ m.mapping_id, m ] }
         .combine( SNP2GENE.out.annot.map { m, f -> [ m.mapping_id, f ] }, by: 0 )
         .map { _id, m, annot -> [ m, annot ] }
-
-    ch_gene_scores = channel.empty()
 
     // GWAS input (SNP P) of MAGMA, PascalX, the baselines and the report's SNP p-values,
     // converted once per GWAS and shared by all of them
@@ -344,11 +339,55 @@ workflow GWASGENEASSOCIATIONTESTING {
         ch_tool_gwas = MAGMA_PASCALX_BASELINE_GWAS_CONVERTER.out.pval   // [ meta (phenocode = gwas_key), <gwas_key>.pval ]
     }
 
+    // Gene annotation (gene_id chr start end strand symbol) for PascalX, mBAT-combo and the report
+    if (params.run_pascalx || run_mbat_task || !params.skip_streamlit_report) {
+        PASCALX_MBAT_COMBO_REPORT_MAPPING_CONVERTER(gtf_file)
+        ch_versions        = ch_versions.mix(PASCALX_MBAT_COMBO_REPORT_MAPPING_CONVERTER.out.versions)
+        // Value channel, so it reaches every scoring task
+        ch_gene_annotation = PASCALX_MBAT_COMBO_REPORT_MAPPING_CONVERTER.out.annotation.first()
+    }
+
+    // =========================================================================
+    // 4. GENE SCORING: MAGMA, PascalX, mBAT-combo (fastBAT, mBAT), VEGAS2,
+    //    baselines (the order of the schema and the report)
+    // =========================================================================
+
+    ch_gene_scores = channel.empty()
+
     // MAGMA: scores the merged .annot of every row (subworkflows/local/run_magma)
     if (params.run_magma) {
         RUN_MAGMA(ch_mapping_input, ch_tool_gwas, bfile_trio)
         ch_versions    = ch_versions.mix(RUN_MAGMA.out.versions)
         ch_gene_scores = ch_gene_scores.mix(RUN_MAGMA.out.genes_out)
+    }
+
+    // PascalX: build + reference panel + scoring, mode-specific rows (subworkflows/local/run_pascalx)
+    if (params.run_pascalx) {
+        RUN_PASCALX(ch_mapping_input, ch_tool_gwas, bfile_trio, bim_file, ch_gene_annotation, score_genes)
+        ch_versions    = ch_versions.mix(RUN_PASCALX.out.versions)
+        ch_gene_scores = ch_gene_scores.mix(RUN_PASCALX.out.genes_out)
+    }
+
+    // mBAT-combo, fastBAT, mBAT: .ma conversion + one MBAT_COMBO task per GWAS x mapping +
+    // one .genes.out per reported tool (subworkflows/local/run_mbat_combo)
+    if (run_mbat_task) {
+        // ma_id: the .ma of the row's GWAS x sample size, shared by all mappings of it
+        RUN_MBAT_COMBO(
+            ch_mapping_input.map { m, annot -> [ m + [ ma_id: maId(m) ], annot ] },
+            ch_gwas_files,
+            bfile_trio,
+            ch_gene_annotation
+        )
+        ch_versions    = ch_versions.mix(RUN_MBAT_COMBO.out.versions)
+        ch_gene_scores = ch_gene_scores.mix(RUN_MBAT_COMBO.out.genes_out)
+    }
+
+    // VEGAS2: input building + vegas2v2 + .genes.out conversion (subworkflows/local/run_vegas2).
+    // Window-only rows; its .genes.out go into the meta-analysis and the report like the others
+    if (params.run_vegas2) {
+        RUN_VEGAS2(ch_magma_params, ch_gwas_files, bim_file, bfile_trio, gtf_file, score_genes)
+        ch_versions    = ch_versions.mix(RUN_VEGAS2.out.versions)
+        ch_gene_scores = ch_gene_scores.mix(RUN_VEGAS2.out.genes_out)
     }
 
     // Baselines: one task and one tool ("baseline-<method>") per method
@@ -370,43 +409,11 @@ workflow GWASGENEASSOCIATIONTESTING {
         ch_gene_scores = ch_gene_scores.mix(MEAN_SNP_PVALUE.out.genes_out)
     }
 
-    // Gene annotation (gene_id chr start end strand symbol) for PascalX, mBAT-combo and the report
-    if (params.run_pascalx || run_mbat_task || !params.skip_streamlit_report) {
-        PASCALX_MBAT_COMBO_REPORT_MAPPING_CONVERTER(gtf_file)
-        ch_versions        = ch_versions.mix(PASCALX_MBAT_COMBO_REPORT_MAPPING_CONVERTER.out.versions)
-        // Value channel, so it reaches every scoring task
-        ch_gene_annotation = PASCALX_MBAT_COMBO_REPORT_MAPPING_CONVERTER.out.annotation.first()
-    }
+    // =========================================================================
+    // 5. META-ANALYSIS: per method over the per-GWAS results of a multi-GWAS
+    //    row, in row order (GENE_META)
+    // =========================================================================
 
-    // PascalX: build + reference panel + scoring, mode-specific rows (subworkflows/local/run_pascalx)
-    if (params.run_pascalx) {
-        RUN_PASCALX(ch_mapping_input, ch_tool_gwas, bfile_trio, bim_file, ch_gene_annotation, score_genes)
-        ch_versions    = ch_versions.mix(RUN_PASCALX.out.versions)
-        ch_gene_scores = ch_gene_scores.mix(RUN_PASCALX.out.genes_out)
-    }
-
-    // VEGAS2: input building + vegas2v2 + .genes.out conversion (subworkflows/local/run_vegas2).
-    // RUN_VEGAS2.out.genes_out is not mixed into ch_gene_scores yet.
-    if (params.run_vegas2) {
-        RUN_VEGAS2(ch_magma_params, ch_gwas_files, bim_file, bfile_trio, gtf_file, score_genes)
-        ch_versions = ch_versions.mix(RUN_VEGAS2.out.versions)
-    }
-
-    // mBAT-combo, fastBAT, mBAT: .ma conversion + one MBAT_COMBO task per GWAS x mapping +
-    // one .genes.out per reported tool (subworkflows/local/run_mbat_combo)
-    if (run_mbat_task) {
-        // ma_id: the .ma of the row's GWAS x sample size, shared by all mappings of it
-        RUN_MBAT_COMBO(
-            ch_mapping_input.map { m, annot -> [ m + [ ma_id: maId(m) ], annot ] },
-            ch_gwas_files,
-            bfile_trio,
-            ch_gene_annotation
-        )
-        ch_versions    = ch_versions.mix(RUN_MBAT_COMBO.out.versions)
-        ch_gene_scores = ch_gene_scores.mix(RUN_MBAT_COMBO.out.genes_out)
-    }
-
-    // Meta-analysis per method over the per-GWAS results, in row order
     // Parts that exist only for the meta-analysis stay out of the reports
     ch_meta_input = ch_meta_requests
         .flatMap { req -> req.parts.withIndex().collect { h, i -> [ h, req, i ] } }
@@ -428,7 +435,10 @@ workflow GWASGENEASSOCIATIONTESTING {
         .filter { m, _f -> !m.meta_part }
         .mix(GENE_META.out.genes_out)
 
-    // Data bundle for the Streamlit report (report_app/)
+    // =========================================================================
+    // 6. REPORT DATA: data bundle for the Streamlit report (report_app/)
+    // =========================================================================
+
     if (!params.skip_streamlit_report) {
         // Gene types and merged exons, only the report needs them
         REPORT_GENE_INFO(gtf_file)
@@ -443,13 +453,6 @@ workflow GWASGENEASSOCIATIONTESTING {
             ch_source_pkls = SNP2GENE.out.source_pkls.map { _meta, f -> f }.collect(sort: true).ifEmpty([])
             ch_hic_regions = SNP2GENE.out.hic_regions.map { _meta, f -> f }.collect(sort: true).ifEmpty([])
         }
-        // Samplesheet row per analysis for the report order (own file, not a manifest column)
-        def ch_report_order = ch_parsed_rows.toList()
-            .map { rows ->
-                (["analysis_id,sheet_row"] + rows.withIndex().collect { r, i -> "${r.meta_magma.id},${i + 1}".toString() })
-                    .join('\n')
-            }
-            .collectFile(name: 'report_order.csv', newLine: true, sort: true)
         BUILD_REPORT_DATA(
             ch_gene_scores.map { _meta, f -> f }.collect(sort: true),
             SNP2GENE.out.annot.map { _meta, f -> f }.collect(sort: true),
@@ -469,7 +472,7 @@ workflow GWASGENEASSOCIATIONTESTING {
     }
 
     // =========================================================================
-    // 4. MULTIQC: nf-core default report (versions, parameters, methods);
+    // 7. MULTIQC: nf-core default report (versions, parameters, methods);
     //    results are compared in the Streamlit report (report_app/)
     // =========================================================================
 
@@ -566,7 +569,8 @@ def idHash(id) { return id.toString().substring(id.toString().lastIndexOf('_') +
 // since each tool would otherwise pick "the first" file on its own
 def bfileTrio(dir) {
     if (!dir) {
-        error "FATAL: --bfile_dir (PLINK reference panel) is required for MAGMA, PascalX and mBAT."
+        error "FATAL: --bfile_dir (PLINK reference panel) is required for MAGMA, mBAT-combo, VEGAS2 and " +
+              "PascalX without --pascalx_refpanel_dir."
     }
     def panel_files = ["bed", "bim", "fam"].collectMany { ext -> files("${dir}/*.${ext}") }
     def by_prefix = panel_files.groupBy { f -> f.baseName }
@@ -708,28 +712,10 @@ def isValidManifestValue(v) {
     v != null && v.toString().trim() != '' && v != 'NONE' && !v.toString().startsWith('SKIP_')
 }
 
-// Same as METHODS in bin/mean_snp_pvalue.py
-def baselineMethodLabels() {
-    return [ meanchi2: 'Baseline mean-chi2',
-             fisher:   'Baseline Fisher',
-             minp:     'Baseline min-p (Sidak)',
-             meanp:    'Baseline mean-p' ]
-}
-
-// params.baseline_methods (list or comma string) -> validated list
+// params.baseline_methods (comma string) -> list. The values (METHODS in bin/mean_snp_pvalue.py)
+// are checked by the pattern in nextflow_schema.json
 def parseBaselineMethods(value) {
-    def valid   = baselineMethodLabels().keySet()
-    def methods = (value instanceof List ? value : value.toString().split(','))
-        .collect { v -> v.toString().trim() }.findAll { v -> v }.unique()
-    if (!methods) {
-        error "FATAL: --baseline_methods is empty. Choose one or more of: ${valid.join(', ')}."
-    }
-    def unknown = methods.findAll { mth -> !valid.contains(mth) }
-    if (unknown) {
-        error "FATAL: unknown --baseline_methods value(s): ${unknown.join(', ')}. " +
-              "Valid methods are: ${valid.join(', ')}."
-    }
-    return methods
+    return value.toString().split(',').collect { v -> v.trim() }.findAll { v -> v }.unique()
 }
 
 // Safe for ids and file names

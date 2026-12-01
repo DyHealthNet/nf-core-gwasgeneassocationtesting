@@ -167,17 +167,20 @@ workflow PIPELINE_COMPLETION {
 */
 
 //
-// Check and validate pipeline parameters
+// Checks across parameters, before the workflow starts. Types, enums (--pascalx_mode) and
+// patterns (--baseline_methods) are checked by the schema; input files where the workflow
+// loads them (file(..., checkIfExists: true), bfileTrio() for --bfile_dir, only when needed)
 //
 def validateInputParameters() {
-    if (!file(params.bim_file).exists()) {
-        error("BIM file not found: ${params.bim_file}")
+    // Every samplesheet row needs a SNP-to-gene mapping: panel SNPs (.bim) and genes (GTF)
+    if (!params.bim_file || !params.gtf_file) {
+        error("FATAL: Both --bim_file and --gtf_file must be provided for the SNP-to-gene mapping.")
     }
-    if (!file(params.gtf_file).exists()) {
-        error("GTF file not found: ${params.gtf_file}")
-    }
-    if (!file(params.bfile_dir).isDirectory()) {
-        error("bfile_dir is not a directory: ${params.bfile_dir}")
+    // fastBAT and mBAT are parts of mBAT-combo
+    def run_mbat_task = params.run_mbat_combo || params.run_fastbat || params.run_mbat
+    if (!params.run_magma && !params.baseline_methods && !params.run_pascalx && !run_mbat_task && !params.run_vegas2) {
+        error("FATAL: At least one gene-scoring method must be enabled. Set --run_magma, --baseline_methods, " +
+              "--run_pascalx, --run_mbat_combo, --run_mbat, --run_fastbat or --run_vegas2.")
     }
 }
 

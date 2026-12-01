@@ -53,7 +53,7 @@ Mappings, Gene scores, Compare, Gene lookup, Reference comparison, About. Data c
   Every list and plot uses it (`order.rank` / `sort_ids` / `sort_labels` / `sort_runs`), including the Overview's
   "All runs" table and grid, the Gene scores run box, Gene lookup's heatmap (was alphabetical) and Z bars, the
   Reference coverage dots and mapping-baseline box. **GWAS** follow the samplesheet (first row), else alphabetical;
-  **methods** a fixed order: MAGMA, PascalX, mBAT-combo, mBAT, fastBAT, other methods, baselines (`order.method_key`; mBAT and fastBAT are the parts of mBAT-combo, `--run_mbat` / `--run_fastbat`, since 2026-11-13).
+  **methods** a fixed order: MAGMA, PascalX, mBAT-combo, mBAT, fastBAT, VEGAS2, other methods, baselines (`order.method_key`; mBAT and fastBAT are the parts of mBAT-combo, `--run_mbat` / `--run_fastbat`, since 2026-11-13).
 - **Per-plot override** (`order.plot_order` / `order_choice` + `apply_order`): a selectbox "Order" above a plot,
   "Global (sidebar order)" by default (a fixed label: a label that changed with the sidebar, "Global (Extensions,
   grouped by tissue)", made Streamlit lose the choice; the current global order is in the tooltip), else the
