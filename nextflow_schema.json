@@ -390,6 +390,14 @@
                     "description": "Run PascalX's per-gene linear algebra on the GPU via cupy. Requires a CUDA-capable node and cupy in the PascalX environment. The process declares one accelerator, which cloud/Kubernetes executors honour; on SLURM, request the GPU partition and --gres=gpu:1 in your cluster config.",
                     "fa_icon": "fas fa-microchip"
                 },
+                "vegas_memory_per_run_gb": {
+                    "type": "integer",
+                    "default": 16,
+                    "minimum": 1,
+                    "description": "Memory (GB) per parallel vegas2v2 run. VEGAS2 tests the chromosomes in parallel inside one task: task memory / this value runs at a time (at most one per CPU).",
+                    "help_text": "One R simulation of a gene with many SNPs and 1e6 simulations needs more than 10 GB. Genes killed for memory in the parallel pass are run again one at a time with the whole task memory; genes that do not fit even then are listed in <id>.vegas2.failed_genes.tsv. Lower this value to run more chromosomes at a time; raise it when many genes need the second pass.",
+                    "fa_icon": "fas fa-memory"
+                },
                 "vegas_max_snps": {
                     "type": "integer",
                     "default": 0,
