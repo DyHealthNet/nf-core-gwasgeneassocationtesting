@@ -7,7 +7,9 @@ ZSTAT is derived from P.
 Mapping mode scores exactly the .annot SNPs on the gene's chromosome: the gene body is
 not added (joint=False), and SNPs on other chromosomes (trans, from TOM or Hi-C) are
 left out because PascalX computes LD per chromosome. With --bim they are counted per
-gene in {out}.trans_snps.tsv (docs/scoring_methods.md)
+gene in {out}.trans_snps.tsv (docs/scoring_methods.md). Only mapped SNPs that are in the
+GWAS are passed to PascalX (it would drop the others itself, after reading their genotypes),
+which keeps the memory of large mappings down
 """
 import argparse
 import multiprocessing
@@ -106,14 +108,17 @@ def snp_chromosomes(bim, wanted):
     return out
 
 
-def annot_to_mapping(sets, out_file, positions=None, snp_chr=None, trans_file=None):
+def annot_to_mapping(sets, out_file, positions=None, snp_chr=None, trans_file=None, gwas_snps=None):
     """Write the one-pair-per-line ``gene_id <tab> snp_id`` format expected by PascalX
     load_mapping. With positions and snp_chr, trans pairs are left out and counted per
-    gene in trans_file. Returns (pairs written, trans pairs, genes with trans pairs)"""
-    n = n_trans = 0
+    gene in trans_file (counted on the full mapping). With gwas_snps, only pairs whose SNP
+    is in the GWAS are written. Returns (pairs mapped, pairs written, trans pairs, genes
+    with trans pairs)"""
+    n_mapped = n = n_trans = 0
     trans_rows = []
     with open(out_file, "w") as fout:
         for gene, snps in sets.items():
+            n_mapped += len(snps)
             if snp_chr is not None and gene in positions:
                 gchr = norm_chr(positions[gene][0])
                 trans = [snp for snp in snps if snp in snp_chr and snp_chr[snp] != gchr]
@@ -122,13 +127,15 @@ def annot_to_mapping(sets, out_file, positions=None, snp_chr=None, trans_file=No
                     n_trans += len(trans)
                     drop = set(trans)
                     snps = [snp for snp in snps if snp not in drop]
+            if gwas_snps is not None:
+                snps = [snp for snp in snps if snp in gwas_snps]
             for snp in snps:
                 fout.write(f"{gene}\t{snp}\n")
                 n += 1
     if trans_file is not None:
         pd.DataFrame(trans_rows, columns=["GENE", "NSNPS_MAPPED", "NSNPS_TRANS"]).to_csv(
             trans_file, sep="\t", index=False)
-    return n, n_trans, len(trans_rows)
+    return n_mapped, n, n_trans, len(trans_rows)
 
 
 def main():
@@ -152,9 +159,18 @@ def main():
         snp_chr = None
         if args.bim:
             snp_chr = snp_chromosomes(args.bim, {snp for snps in sets.values() for snp in snps})
-        n_pairs, n_trans, n_genes = annot_to_mapping(sets, mapping_file, positions, snp_chr,
-                                                     f"{args.out}.trans_snps.tsv" if args.bim else None)
-        print(f"Loaded {n_pairs} gene-SNP pairs from {args.mapping_annot}")
+        # Only SNPs of the GWAS: PascalX reads the panel genotypes of every mapped SNP of a
+        # gene and only then drops the SNPs without a GWAS p-value, and it holds the whole
+        # mapping in every worker. A large mapping (eQTL + Hi-C + TOM of 10,000 genes: 15 M
+        # pairs, ~7 GB per process) ran the workers out of memory and the pool hung; the
+        # scores are the same, as the dropped SNPs are never scored
+        gwas_snps = set(scorer._GWAS)
+        n_mapped, n_pairs, n_trans, n_genes = annot_to_mapping(
+            sets, mapping_file, positions, snp_chr,
+            f"{args.out}.trans_snps.tsv" if args.bim else None, gwas_snps)
+        del sets
+        print(f"Loaded {n_mapped} gene-SNP pairs from {args.mapping_annot}; "
+              f"{n_pairs} with a GWAS SNP passed to PascalX")
         if n_trans:
             print(f"WARNING: {n_trans} gene-SNP pairs of {n_genes} genes lie on another chromosome "
                   f"than their gene; PascalX scores cis SNPs only, so they are left out "
