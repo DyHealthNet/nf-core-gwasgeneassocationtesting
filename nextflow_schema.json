@@ -22,8 +22,8 @@
                     "schema": "assets/schema_input.json",
                     "mimetype": "text/csv",
                     "pattern": "^\\S+\\.csv$",
-                    "description": "Path to comma-separated file containing information about the samples in the experiment.",
-                    "help_text": "You will need to create a design file with information about the samples in your experiment before running the pipeline. Use this parameter to specify its location. It has to be a comma-separated file with 3 columns, and a header row. See [usage docs](https://nf-co.re/gwasgeneassociationtesting/usage#samplesheet-input).",
+                    "description": "Path to comma-separated samplesheet with one row per analysis: GWAS summary statistics and the SNP-to-gene mappings to apply.",
+                    "help_text": "Each row names a GWAS (`gwas_phenocode`), its summary statistics file (`gwas_file`) and sample size (`num_samples`); these three columns are required. Optional columns turn on the SNP-to-gene mappings for that row: positional windows, an eQTL file, a Hi-C file, a TOM co-expression network, and an optional gene list (`score_genes`). A row may list several GWAS files to meta-analyse them. The file needs a header row; it is validated against `assets/schema_input.json` at startup. See [usage docs](https://nf-co.re/gwasgeneassociationtesting/usage#samplesheet-input).",
                     "fa_icon": "fas fa-file-csv"
                 },
                 "outdir": {
