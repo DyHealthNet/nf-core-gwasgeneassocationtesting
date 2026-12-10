@@ -8,9 +8,11 @@ lint:
     - conf/igenomes_ignored.config
   files_unchanged:
     - .gitignore
+    - assets/nf-core-gwasgeneassociationtesting_logo_light.png
+    - docs/images/nf-core-gwasgeneassociationtesting_logo_light.png
+    - docs/images/nf-core-gwasgeneassociationtesting_logo_dark.png
+    - docs/README.md
   template_strings:
-    - docs/pascalx_mbat_combo_flowchart.md
-    - docs/pascalx_mbat_combo_flowchart_simple.md
     - report_app/gwasreport/plots.py
 
 template:
