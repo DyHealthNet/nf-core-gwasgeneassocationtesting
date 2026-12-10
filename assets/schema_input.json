@@ -52,7 +52,9 @@
             },
             "eqtl_tissue_file": {
                 "type": "string",
-                "errorMessage": "eQTL tissue file path must be a string"
+                "format": "file-path",
+                "exists": true,
+                "errorMessage": "eqtl_tissue_file must be the path of an existing eQTL file"
             },
             "eqtl_pval_thresh": {
                 "type": "number",
@@ -64,8 +66,10 @@
             },
             "hic_path": {
                 "type": "string",
+                "format": "file-path",
+                "exists": true,
                 "pattern": "^\\S+\\.(bedpe|bedpe\\.gz|cool|mcool)$",
-                "errorMessage": "Hi-C file must be .bedpe, .bedpe.gz, .cool or .mcool"
+                "errorMessage": "hic_path must be the path of an existing .bedpe, .bedpe.gz, .cool or .mcool file"
             },
             "hic_max_interaction_distance": {
                 "type": "integer",
@@ -99,11 +103,15 @@
             },
             "tom_expression_file": {
                 "type": "string",
-                "errorMessage": "tom_expression_file must be a string (path to a genes x samples expression matrix)"
+                "format": "file-path",
+                "exists": true,
+                "errorMessage": "tom_expression_file must be the path of an existing genes x samples expression matrix"
             },
             "tom_pairs_file": {
                 "type": "string",
-                "errorMessage": "tom_pairs_file must be a string (path to a gene-pair list with columns gene1_name, gene2_name, tom_val)",
+                "format": "file-path",
+                "exists": true,
+                "errorMessage": "tom_pairs_file must be the path of an existing gene-pair list (columns gene1_name, gene2_name, tom_val)",
                 "description": "Ready-made co-expression network instead of tom_expression_file (e.g. nMAGMA's published *_signifgenepairs.txt); the TOM calculation is skipped and the pairs are used as given."
             },
             "tom_threshold": {
