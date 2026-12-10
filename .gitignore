@@ -8,6 +8,8 @@ testing*
 *.pyc
 null/
 .lineage/
+.nf-test/
+.nf-test.log
 .claude/
 CLAUDE.md
 AGENTS.md
@@ -37,8 +39,4 @@ test_results/nocopyoffload/*.so
 geneInput_variancetop*.txt
 bin/geneInput_variancetop*.txt
 GTEx_Analysis_*_Annotations_*.txt
-
-# nf-test working files
-.nf-test/
-.nf-test.log
 docs/nf-core_docs/
