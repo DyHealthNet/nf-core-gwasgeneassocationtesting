@@ -291,7 +291,7 @@ release do look at local modules ([section 6](#6-release-review-and-lint-details
 ## 3. Configs (nf-core/configs)
 
 Applies to institutional configs in nf-core/configs; also the reference for writing good cluster configs. The
-publication rules do not apply to a private `-c` config such as `custom_nextflow.config` (audit 2026-11-16).
+publication rules do not apply to a private `-c` config such as a cluster config (audit 2026-11-16).
 
 - **Permission and policy**: hosting SHOULD be approved by the infrastructure admins (MUST for sensitive-data
   clusters; MAY be marked unofficial). Configs SHOULD reflect and document local policies (e.g. partition rules; if

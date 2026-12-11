@@ -1,0 +1,3900 @@
+Directory structure:
+└── specifications/
+    ├── overview.md
+    ├── components/
+    │   ├── overview.md
+    │   ├── modules/
+    │   │   ├── documentation.md
+    │   │   ├── formatting.md
+    │   │   ├── general.md
+    │   │   ├── input-output-options.md
+    │   │   ├── module-parameters.md
+    │   │   ├── naming-conventions.md
+    │   │   ├── resource-requirements.md
+    │   │   ├── software-requirements.md
+    │   │   └── testing.md
+    │   └── subworkflows/
+    │       ├── documentation.md
+    │       ├── formatting.md
+    │       ├── general.md
+    │       ├── input-output-options.md
+    │       ├── naming-conventions.md
+    │       ├── subworkflow-parameters.md
+    │       └── testing.md
+    ├── configs/
+    │   ├── documentation.md
+    │   ├── formatting.md
+    │   ├── general.md
+    │   ├── maintenance-and-deprecation.md
+    │   └── overview.md
+    ├── pipelines/
+    │   ├── overview.md
+    │   ├── very_important_pipelines.md
+    │   ├── recommendations/
+    │   │   ├── bioconda.md
+    │   │   ├── build_with_community.md
+    │   │   ├── cloud_compatible.md
+    │   │   ├── custom_containers.md
+    │   │   ├── dois.md
+    │   │   ├── file_formats.md
+    │   │   ├── publication_credit.md
+    │   │   └── testing.md
+    │   └── requirements/
+    │       ├── acknowledgements.md
+    │       ├── ci_testing.md
+    │       ├── community_owned.md
+    │       ├── docker.md
+    │       ├── documentation.md
+    │       ├── git_branches.md
+    │       ├── identity_branding.md
+    │       ├── keywords.md
+    │       ├── linting.md
+    │       ├── minimum_inputs.md
+    │       ├── mit_license.md
+    │       ├── nextflow.md
+    │       ├── parameters.md
+    │       ├── ro_crate.md
+    │       ├── semantic_versioning.md
+    │       ├── single_command.md
+    │       ├── use_the_template.md
+    │       ├── workflow_name.md
+    │       ├── workflow_size.md
+    │       └── workflow_specificity.md
+    ├── reviews/
+    │   ├── commit-strategy.md
+    │   ├── overview.md
+    │   ├── rapid-merge.md
+    │   ├── request-reviewers.md
+    │   └── review-scope.md
+    └── test-data/
+        ├── general.md
+        ├── modules.md
+        └── overview.md
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/overview.md
+================================================
+---
+title: nf-core specifications
+subtitle: Guidelines and requirements for nf-core contributions and best practices.
+weight: 1
+---
+
+The nf-core specifications define standards and best practices for developing robust, reproducible, and maintainable Nextflow components and pipelines.
+While these specifications are written primarily for nf-core contributors and are enforced in nf-core repositories, the principles and patterns documented here represent proven approaches to writing high-quality bioinformatics workflows that can benefit the broader Nextflow community.
+
+These specifications are the result of collaborative development by the nf-core community.
+They address common challenges in workflow development, from managing software dependencies and computational resources to ensuring reproducibility and facilitating community contributions.
+
+## Specification categories
+
+The nf-core specifications are organized into three main categories:
+
+### Components
+
+Standards for developing reusable nf-core modules and subworkflows.
+These specifications ensure consistency across the nf-core component library and facilitate sharing and maintenance of workflow building blocks.
+
+- **[Module specifications](../specifications/components/modules/general):** Guidelines for developing individual process wrappers
+- **[Subworkflow specifications](../specifications/components/subworkflows/general):** Standards for combining modules into reusable workflow units
+
+### Pipelines
+
+Requirements and recommendations for nf-core end-to-end analysis pipelines.
+These specifications define what it means to be an nf-core pipeline and provide best practice guidance.
+
+- **[Pipeline requirements](../specifications/pipelines/overview#requirements):** Mandatory standards all nf-core pipelines MUST follow
+- **[Pipeline recommendations](../specifications/pipelines/overview#recommendations):** Best practices nf-core pipelines SHOULD adopt where applicable
+
+### Test Data
+
+Guidelines for managing test data used in continuous integration and testing of nf-core components and pipelines.
+
+- **[Test data specifications](../specifications/test-data/overview):** Standards for test data organization, size, licensing, and documentation
+
+### Reviews
+
+Best practices for reviewing pull requests and managing the collaborative development process within nf-core repositories.
+
+- **[Review guidelines](../specifications/reviews/overview):** Standards for requesting reviews, merging pull requests, managing feedback, and commit strategies
+
+## If the guidelines don't fit
+
+The guidelines are relatively rigid and may not be for everyone.
+If that's the case, there is still a lot of ways that you can get involved with nf-core!
+
+The nf-core best practices, tooling and community are helpful for anyone building Nextflow pipelines, even if they are not a good fit for being listed as official nf-core pipelines.
+You are very welcome to use the helper tools and collaborate on modules / subworkflows / ideas.
+Indeed, numerous pipelines outside of nf-core now extensively use and contribute back to [nf-core/modules](https://github.com/nf-core/modules).
+
+If using nf-core tools and especially the template, you MUST NOT call your pipeline `nf-core/<pipeline>`.
+Your pipeline SHOULD be described as "using" nf-core rather than "being" nf-core.
+Remember that you can generate a pipeline with `nf-core pipelines create` that excludes nf-core branding.
+Citation and acknowledgement of the work that goes into these tools and templates is welcome.
+
+If a pipeline is found to be violating the nf-core guidelines _after_ it has been added to the community, issues will be addressed:
+
+1. The core team will attempt to resolve problems with the pipeline maintainers through discussion. Hopefully the pipeline can then be updated so that it adheres to the guidelines.
+1. If this is not possible, the core team will make a recommendation to the steering committee about what action to take. Such actions could include archiving the pipeline or removing it completely.
+
+All members of the nf-core community must adhere to the [nf-core code of conduct](https://nf-co.re/code_of_conduct).
+The guidelines and actions within the code of conduct take precedence over the development pipelines described in this page.
+
+## Ask the community
+
+The instructions below are subject to interpretation and specific scenarios.
+If in doubt, ask the community for feedback on the [#help slack channel](https://nfcore.slack.com/channels/help).
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/components/overview.md
+================================================
+---
+title: Components
+subtitle: Write nf-core components
+weight: 1
+parentWeight: 10
+---
+
+Components are the building blocks of nf-core pipelines.
+They consist of modules (wrappers around individual tools) and subworkflows (combinations of multiple modules that perform related tasks).
+These specifications define the standards for developing reusable, interoperable components that can be shared across the nf-core ecosystem.
+
+While these specifications are mandatory for components contributed to the nf-core repository, they represent proven best practices for developing high-quality, maintainable Nextflow components that can benefit any workflow development project.
+
+## Module specifications
+
+The following specifications define standards for developing nf-core modules:
+
+- **[General](/docs/specifications/components/modules/general):** Foundation for module development including input/output handling, `ext.args`, multi-tool piping, compression, version emission, and script templating.
+- **[Naming conventions](/docs/specifications/components/modules/naming-conventions):** Standards for naming module files, processes, parameters, functions, channels, and outputs.
+- **[Input/output options](/docs/specifications/components/modules/input-output-options):** Guidelines for defining input channels, output emissions, and handling optional inputs and outputs.
+- **[Documentation](/docs/specifications/components/modules/documentation):** Requirements for `meta.yaml` files including tool descriptions, keywords, and ontology integration.
+- **[Module parameters](/docs/specifications/components/modules/module-parameters):** Guidelines for parameter usage ensuring modules remain flexible and reusable across different pipeline contexts.
+- **[Resource requirements](/docs/specifications/components/modules/resource-requirements):** Standards for specifying computational resources through process labels and the `task` directive.
+- **[Software requirements](/docs/specifications/components/modules/software-requirements):** Guidelines for declaring software dependencies using Conda, Docker, and Singularity through BioContainers.
+- **[Testing](/docs/specifications/components/modules/testing):** Requirements for nf-test including snapshot testing, stub tests, and CI configuration.
+
+## Subworkflow specifications
+
+The following specifications define standards for developing nf-core subworkflows:
+
+- **[General](/docs/specifications/components/subworkflows/general):** Foundation for subworkflow development including minimum subworkflow size and version reporting channels.
+- **[Naming conventions](/docs/specifications/components/subworkflows/naming-conventions):** Standards for naming subworkflow files, parameters, functions, channels, and input/output structures.
+- **[Input/output options](/docs/specifications/components/subworkflows/input-output-options):** Guidelines for defining required input and output channels, and handling optional inputs.
+- **[Subworkflow parameters](/docs/specifications/components/subworkflows/subworkflow-parameters):** Guidelines for parameter usage ensuring subworkflows remain flexible and reusable across different pipeline contexts.
+- **[Documentation](/docs/specifications/components/subworkflows/documentation):** Requirements for documenting channel structures in code comments and `meta.yml` files.
+- **[Testing](/docs/specifications/components/subworkflows/testing):** Requirements for nf-test including scope of testing, tags for dependent modules, assertions, and CI configuration.
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/components/modules/documentation.md
+================================================
+---
+title: Documentation
+subtitle: Document modules
+markdownPlugin: addNumbersToHeadings
+shortTitle: Documentation
+weight: 4
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+## Module documentation is required
+
+The module MUST have a `meta.yaml` in the same directory as the module `main.nf`.
+
+## Number of keywords
+
+Keywords SHOULD be sufficient to make the module findable through research domain, data types, and tool function keywords.
+Keywords MUST NOT be solely the (sub)tool name.
+
+:::info
+For multi-tool modules, add the keyword `multi-tool` and all the (sub)tools.
+:::
+
+## Keyword formatting
+
+Keywords MUST be all lower case.
+
+## Documenting of all tools
+
+The tools section MUST list every tool used in the module.
+For example:
+
+```yml
+tools:
+  - bowtie2: <....>
+  - samtools: <....>
+```
+
+## Documentation of args of each piped or multiple command
+
+The tools section MUST have a `args_id:` field for every tool in the module that describes which `$args` (`$args2`, `$args3`) variable is used for.
+A single tool module will only have `args_id: "$args"`.
+
+```yml
+tools:
+  - bowtie2:
+      <...>
+      args_id: "$args"
+  - samtools:
+      <...>
+      args_id: "$args2"
+```
+
+## Required channel documentation
+
+Only include entries of input and output channels in the Input and Output sections of the `meta.yaml`.
+
+## Meta maps variables should be documented
+
+Each meta map (`meta`, `meta2`, `meta3`, and so on) MUST be documented in the `meta.yaml`.
+
+## Documentation of tuples
+
+Split input and output tuples into separate entries.
+That is, `meta` should be a separate entry to the `file` it is associated with.
+
+## Input and output channel types
+
+Use only the following categories for input/output types:
+
+- `map`
+- `file`
+- `directory`
+- `string`
+- `boolean`
+- `integer`
+- `float`
+- `boolean`
+- `list`
+
+## Correspondence of input/outputs entries to channels
+
+Your input/output entries MUST match a corresponding channel in the module itself:
+
+- There should be a one-to-one relationship between the module's inputs and outputs and those described in `meta.yml`.
+- You MUST NOT combine multiple output channels in input/output entries.
+
+## Useful input/output descriptions
+
+Your input/output descriptions SHOULD be descriptive of the contents of file.
+For example, not only 'A TSV file' but describe what the file contains.
+
+## Input/output glob pattern
+
+Your input/output patterns (if present) MUST follow a [Java glob pattern](https://docs.oracle.com/javase/tutorial/essential/io/fileOps.html#glob).
+
+## Ontology
+
+Your module `meta.yml` files SHOULD contain a [bio.tools](https://bio.tools/) ID when available.
+
+Your module `meta.yml` files SHOULD contain ontology URLs for files when relevant.
+
+Some bioinformatics tools listed on `bio.tools` already have a list of inputs and outputs with their format that you can use (e.g., [FastQC](https://bio.tools/fastqc)), the EDAM ontology term can be obtained by selecting the relevant format in the input section of the diagrams.
+Otherwise, you can get the ontology terms for a given format by searching the term in the EBI's [Ontology Lookup Service](https://www.ebi.ac.uk/ols4/ontologies/edam) (recommended), or the [EDAM browser](https://edamontology.github.io/edam-browser/#topic_0091).
+
+## Indication of input channel requirement
+
+You should mark input entries as Mandatory or Optional
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/components/modules/formatting.md
+================================================
+---
+title: Formatting
+subtitle: Nextflow code formatting requirements
+markdownPlugin: addNumbersToHeadings
+weight: 9
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+## Nextflow syntax formatting
+
+To maintain code quality and prevent issues, all code MUST be free of Nextflow warnings and errors.
+
+Utilize the following command to check your code:
+
+```bash
+NXF_SYNTAX_PARSER=v2 nextflow lint modules/nf-core/module_name
+```
+
+:::note
+The version two the of Nextflow strict syntax will be made default in Nextflow v26.04.
+:::
+
+Common issues within nf-core components to avoid:
+
+| Old syntax                                                 | Prefered syntax                                                                |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Unused `def args = task.ext.args ?: ''{:nextflow}` in stub | Delete the variable definition in the stub block                               |
+| Undeclared variable `my_variable{:nextflow}`               | Specify `def` before the variable: `def my_variable{:nextflow}`                |
+| `input.collect{ it[1].name }{:nextflow}`                   | Specify a variable name: `input.collect{ meta, file -> file.name }{:nextflow}` |
+| `for{:nextflow}` loop                                      | Use the `.each` operator: `.each{}{:nextflow}` operator                        |
+
+## General module code formatting
+
+All code SHOULD otherwise be aligned to follow the automated Nextflow lint formatting (`nextflow lint -format -harshil-alignment`) or manually formatted following '[Harshil Alignment™️](/docs/contributing/code_editors_and_styling/harshil_alignment)', if it does not violate the Nextflow strict syntax specifications.
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/components/modules/general.md
+================================================
+---
+title: General
+subtitle: Follow general module guidelines
+markdownPlugin: addNumbersToHeadings
+shortTitle: General
+weight: 1
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+## Required and optional input files
+
+All mandatory and optional input files MUST be included in `input` channel definitions.
+
+## Non-file mandatory command arguments
+
+Non-file mandatory arguments required for the module to run without error SHOULD be provided as value channels (e.g., `lib_type` in [salmon/quant](https://github.com/nf-core/modules/blob/master/modules/nf-core/salmon/quant/main.nf)).
+
+## Optional command arguments
+
+All _non-mandatory_ command-line tool _non-file_ arguments MUST be provided as a string via the `$task.ext.args` variable.
+
+Supply `task.ext.args` from the `modules.config` file by assigning a closure that returns a string to `ext.args`.
+The closure allows parameters supplied in a config with `-c` to be updated.
+
+```nextflow {2} title="<module>.nf"
+script:
+def args = task.ext.args ?: ''
+def prefix = task.ext.prefix ?: "${meta.id}"
+"""
+fastqc \\
+    ${args} \\
+      <...>
+"""
+```
+
+```nextflow {3-6} title="modules.config"
+  process {
+    withName: <module> {
+        ext.args = { [                                                        // Assign a closure which returns a string
+            '--quiet',
+            params.fastqc_kmer_size ? "-k ${params.fastqc_kmer_size}" : ''    // Parameter-dependent values can be provided in this way
+        ].minus("").join(' ') }                                               // Join converts the list to a string.
+        ext.prefix = { "${meta.id}" }                                         // A closure can be used to access variables defined in the script
+    }
+  }
+```
+
+:::info{title="Rationale" collapse}
+Passing arguments via ext.args splits how information is passed to a module, making it harder to understand where module inputs are defined.
+
+Using `ext.args` provides more flexibility to users.
+As `ext.args` is derived from the configuration (e.g., `modules.config`), advanced users can overwrite the default `ext.args` and supply their own arguments to modify the behaviour of a module.
+This can increase the capabilities of a pipeline beyond what the original developers intended.
+
+Initially, these were passed via the main workflow script using custom functions (e.g., `addParams`) and other additional nf-core custom methods, but this syntax overhead and other limitations were more difficult for pipeline developers to use and understand.
+Using the 'native' `ext` functionality provided by Nextflow was easier to understand, maintain, and use.
+
+Sample-specific parameters can still be provided to an instance of a process by storing these in `meta`, and providing these to the `ext.args` definition in `modules.config`.
+A closure is used to make Nextflow evaluate the code in the string:
+
+```nextflow
+ext.args = { "--id ${meta.id}" }
+```
+
+:::
+
+## Module granularity
+
+A module SHOULD represent a single command or single subcommand with distinct functionality.
+Unless absolutely necessary, the finest level of granularity is `<tool>` or `<tool>/<subtool>`.
+
+This is reflected in the naming of modules:
+
+- A tool with a single execution command uses the naming pattern `<tool>` (or `<tool>/<subtool>` if the tool also has subcommands).
+- A tool with subcommands uses the naming pattern `<tool>/<subtool>`.
+- If a tool has mutually exclusive functionality controlled only by flags (rather than subcommands), the flag name can replace the subcommand in the module name.
+- If a tool has sub-sub-commands, each subcommand SHOULD be appended to the first subcommand.
+
+**Examples:**
+
+| Tool    | Scenario                                                                                               | Module name                  |
+| ------- | ------------------------------------------------------------------------------------------------------ | ---------------------------- |
+| kraken2 | Primary execution command (`kraken2 <params>`), but tool also has subcommands                          | `kraken2/kraken2`            |
+| kraken2 | Build subcommand (`kraken2 build <params>`)                                                            | `kraken2/build`              |
+| ANGSD   | Mutually exclusive functionality controlled by flags (e.g. `-doCounts`, `-GL`) rather than subcommands | `angsd/docounts`, `angsd/gl` |
+| AWS CLI | Sub-sub-command (`aws s3 ls`)                                                                          | `aws/s3ls`                   |
+
+## Use of multi-command piping
+
+Software that can be piped together SHOULD be added to separate module files unless this provides run-time or storage advantages.
+
+For example, using a combination of `bwa` and `samtools` to output a BAM file instead of a SAM file:
+
+```bash
+bwa mem ${args} | samtools view ${args2} -B -T ref.fasta
+```
+
+:::info
+Multi-tool modules in `nf-core/modules` increase the burden on nf-core maintainers.
+Where possible, implement multi-tool modules as local modules in the nf-core pipeline.
+If another nf-core pipeline needs to use this module, make a PR to add it to nf-core/modules.
+For guidelines regarding multi-tool modules, search this page for the phrase `multi-tool`.
+Search for existing local multi-tool modules using the GitHub search box across the nf-core org for terms such as `args2` `samtools` `collate` `fastq`.
+
+```plaintext
+org:nf-core args2 samtools collate fastq
+```
+
+Modules intended to batch process files by parallelizing repeated calls to a tool, for example with
+`xargs` or `parallel`, also fall under the category of multi-tool modules.
+Multi-tool modules should chain tools in an explicit order given by the module name.
+For example, `SAMTOOLS/COLLATEFASTQ`.
+:::
+
+## Each command must have an $args variable
+
+### Use of args variables
+
+Each tool in a module MUST have at a minimum a single `${args}`:
+
+```bash title="main.nf" {3}
+<tool> \\
+  -r ${meta.single_end} \\
+  ${args}
+  input.txt \\
+  output.txt
+```
+
+```bash title="main.nf"
+bwa mem ${args} | samtools view ${args2} -B -T ref.fasta | samtools sort ${args3}
+```
+
+or
+
+```bash {3,5}
+<tool> \\
+   <subcommand> \\
+   ${args}
+
+gzip \\
+    ${args2}
+```
+
+Tools that can have two set of positional arguments MAY specify multiple `args` for the same tool.
+
+```bash {2,4}
+<tool> \\
+   ${args}
+   <subcommand>
+   ${args2}
+```
+
+In the example above, the tool has multiple subcommands.
+In the first position it specifies 'common' options across all subcommands which is specified with `${args}`.
+In the second position it specifies subcommand specific options after the subcommand name (${args2})
+
+### Naming of args variables
+
+Arg variable names MUST use the naming convention of `args<n>`, where `<n>` corresponds to the number of the tool in a pipe.
+
+| Tool position in pipe | `args` variable name |
+| --------------------- | -------------------- |
+| First                 | `args`               |
+| Second                | `args2`              |
+| Third                 | `args3`              |
+| _n_                   | `args<n>`            |
+
+For example, in the first example, `bwa mem` is the first tool so is given `${args}`, `samtools view` is the second tool so is `${args2}`, etc.
+
+## Use of meta maps
+
+### Modules should include meta maps
+
+Modules SHOULD support meta maps in any _file_ input channel.
+They maybe omitted if there is no possible cases where a meta map would be required or used by the module.
+
+Examples:
+
+```nextflow title='main.nf'
+...
+input:
+tuple val(meta), path(fastq)
+tuple val(cleanup)
+...
+```
+
+```nextflow title='main.nf'
+...
+input:
+tuple val(meta), path(fastq)
+tuple val(meta2), path(reference)
+...
+```
+
+### Meta map variable naming
+
+Input channels that expect a meta map MUST use the naming convention
+
+| Channel | Meta map variable name |
+| ------- | ---------------------- |
+| First   | `meta`                 |
+| Second  | `meta2`                |
+| Third   | `meta3`                |
+| _n_     | `meta<n>`              |
+
+Meta variables SHOULD NOT use custom names.
+
+### Types of meta map keys
+
+'Custom' hardcoded `meta` fields MUST NOT be used in modules.
+Do not refer to them within the module as expected input, nor generate new fields as output.
+
+The only accepted meta map keys are `meta.id`, `meta.single_end`, and `meta.strandedness`.
+Discuss proposals for other 'standard' fields for other disciplines with the maintainers team on slack under the [#modules channel](https://nfcore.slack.com/archives/CJRH30T6V).
+
+:::warning
+New modules SHOULD NOT use `meta.strandedness` directly. Use `ext.args` in `modules.config` instead.
+The only exception is sibling modules of a tool that already uses the pattern (e.g., RNA-seq alignment tools in the same family).
+:::
+
+:::info{title="Rationale" collapse}
+Write modules to allow as much flexibility to pipeline developers as possible.
+
+Hardcoding `meta` fields as input and output reduces the freedom of developers to use their own metadata names in their specific context.
+
+As all non-mandatory arguments MUST go via `${args}`, pipeline developers can insert such `meta` information into `${args}` with whatever name they wish.
+
+In the module code DO NOT:
+
+```nextflow title="main.nf"
+"""script
+my_command \\
+  -r ${meta.library_type} \\
+  input.txt \\
+  output.txt
+"""
+```
+
+... but rather:
+
+```nextflow title="modules.conf"
+ext.args = { "-r ${meta.library_type}" }
+```
+
+And then in the module code:
+
+```nextflow title="main.nf"
+script
+"""
+my_command \\
+  ${args} \\
+  input.txt \\
+  output.txt
+"""
+```
+
+:::
+
+:::note
+Modules are intended to be kept as flexible as possible.
+However, once a module is included into a pipeline, they can be customised at the pipeline level.
+This can be performed with `nf-core modules patch`.
+If a hardcoded meta key name is an absolute necessity in a module, it MAY be incorporated and maintained with a patch file.
+
+In this example, `-r ${meta.library_type}` is hardcoded in the `my_command` module.
+
+First install the tool into your pipeline with `nf-core modules install my_command`.
+
+Edit the `main.nf` to include `-r ${meta.library_type}` and save it.
+
+```nextflow title="main.nf"
+script
+"""
+my_command \\
+  -r ${meta.library_type} \\
+  ${args} \\
+  input.txt \\
+  output.txt
+"""
+```
+
+Then use `nf-core modules patch my_command` to create a patch file (`*.diff`), which should be version controlled with the module. The patch file will then be used to modify the module whenever you run `nf-core modules update my_command` preserving your modifications for the pipeline while still allowing module updates.
+:::
+
+## Compression of input and output files
+
+Where applicable, compressed files SHOULD be used as input and output:
+
+- `*.fastq.gz` and NOT `*.fastq`
+- `*.bam` and NOT `*.sam`
+
+If a tool does not support compressed input or output natively, nf-core RECOMMENDS passing the uncompressed data via UNIX pipes so that it never gets written to disk, for example:
+
+```bash
+gzip -cdf $input | tool | gzip > $output
+```
+
+The `-f` option makes `gzip` auto-detect if the input is compressed or not.
+
+If a tool cannot read from STDIN, or has multiple input files, it is possible to use named pipes:
+
+```bash
+ mkfifo input1_uncompressed input2_uncompressed
+ gzip -cdf $input1 > input1_uncompressed &
+ gzip -cdf $input2 > input2_uncompressed &
+ tool input1_uncompressed input2_uncompressed > $output
+```
+
+Only if a tool reads the input multiple times, uncompress the file before running the tool.
+
+## Emission of versions
+
+### Version strings should start with a number
+
+All modules MUST report the versions of all tools used within it.
+
+All reported versions MUST be without a leading `v` or similar (that is, must start with a numeric character), or for unversioned software, a Git SHA commit id (40 character hexadecimal string).
+
+```nextflow title="main.nf"
+tuple val("${task.process}"), val('tool'), val('1.2.3'), emit: versions_tool, topic: versions
+```
+
+:::tip{title="Tips for extracting the version string" collapse}
+
+`sed{:bash}` is a powerful stream editor that can be used to manipulate the input text into the desired output.
+Start by piping the output of the version command to `sed{:bash}` and try to select the line with the version number:
+
+```bash
+tool --version | sed '1!d'
+```
+
+- `sed '1!d'{:bash}` Extracts only line 1 of the output printed by `tools --version{:bash}`.
+- The line to process can also be selected using a pattern instead of a number: `sed '/pattern/!d'{:bash}`. For example, `sed '/version:/!d'{:bash}`.
+- If the line extraction hasn't worked, then it's likely the version information is written to stderr, rather than stdout.
+  In this case capture stderr using `|&{:bash}` which is shorthand for `2>&1 |{:bash}`.
+- `sed 's/pattern/replacement/'{:bash}` can be used to remove parts of a string. `.` matches any character, `+` matches 1 or more times.
+- You can separate `sed{:bash}` commands using `;`. Often the pattern: `sed 'filter line ; replace string'{:bash}` is enough to get the version number.
+- It is not necessary to use `echo`, `head`, `tail`, or `grep`.
+- Use `|| true` for tools that exit with a non-zero error code: `command --version || true{:bash}` or `command --version | sed ... || true{:bash}`.
+
+:::
+
+### Topic qualifiers should be used for emitting versions
+
+Modules SHOULD use the Nextflow topic output qualifier to collect outputs from multiple processes across a pipeline.
+This feature allows collecting of version information from all tools without complex channel mixing logic.
+
+See the [fastqc module](https://github.com/nf-core/modules/blob/0c47e4193ddde2c5edbc206b5420cbcbee5c9797/modules/nf-core/fastqc/main.nf#L16) as an example.
+
+```nextflow title="main.nf"
+tuple val("${task.process}"), val('fastqc'), eval('fastqc --version | sed "/FastQC v/!d; s/.*v//"'), emit: versions_fastqc, topic: versions
+```
+
+:::warning
+For modules that use the template process directive, they will currently continue to depend on the old HEREDOC approach to generate a `versions.yml`.
+
+The topic output qualifier MUST still be used to send the `versions.yml` file to the versions topic:
+
+```nextflow title="main.nf"
+path "versions.yml", emit: versions, topic: versions
+```
+
+:::
+
+:::info{title="Deprecated module HEREDOC version capture " collapse}
+
+Where applicable, each module command MUST emit a file `versions.yml` containing the version number for each tool executed by the module, for example:
+
+```bash
+cat <<-END_VERSIONS > versions.yml
+"${task.process}":
+    fastqc: \$( fastqc --version | sed -e "s/FastQC v//g" )
+    samtools: \$( samtools --version |& sed '1!d ; s/samtools //' )
+END_VERSIONS
+```
+
+resulting in, for instance,
+
+```yaml
+"FASTQC":
+  fastqc: 0.11.9
+  samtools: 1.12
+```
+
+A [HEREDOC](https://tldp.org/LDP/abs/html/here-docs.html) is used over piping into the versions file line-by-line to avoid accidentally overwriting the file.
+The exit status of subshells evaluated within the HEREDOC is ignored, ensuring that a tool's version command does not erroneously terminate the module.
+
+If the software is unable to output a version number on the command-line, manually specify a variable called `VERSION` to provide this information.
+For example, [homer/annotatepeaks module](https://github.com/nf-core/modules/blob/master/modules/nf-core/homer/annotatepeaks/main.nf).
+
+Include the accompanying comments above the software packing directives and beside the version string.
+
+```nextflow {4,15,21}
+process TOOL {
+
+...
+// WARN: Version information not provided by tool on CLI. Update version string below when bumping container versions.
+conda "${moduleDir}/environment.yml"
+   container "${ workflow.containerEngine == 'singularity' && !task.ext.singularity_pull_docker_container ?
+   'https://depot.galaxyproject.org/singularity/tool:0.9.1--pl526hc9558a2_3' :
+   'biocontainers/tool:0.9.1--pl526hc9558a2_3' }"
+
+...
+
+script:
+def args = task.ext.args ?: ''
+def prefix = task.ext.prefix ?: "${meta.id}"
+def VERSION = '0.9.1' // WARN: Version information not provided by tool on CLI. Update this string when bumping container versions.
+"""
+...
+
+cat <<-END_VERSIONS > versions.yml
+"${task.process}":
+    tool: $VERSION
+END_VERSIONS
+"""
+
+}
+```
+
+If the HEREDOC cannot be used because the script is not bash, write the `versions.yml` directly.
+For example, [ascat module](https://github.com/nf-core/modules/blob/master/modules/nf-core/ascat/main.nf).
+:::
+
+### Each tool in a module must report a version
+
+Each tool used in the module MUST have a dedicated version emission output channel, each with a unique `emit` name (e.g., `versions_samtools`).
+
+If the tool does not provide a version via the command line, use `val()` with a hard-coded version string instead of `eval()`:
+
+```nextflow title="main.nf"
+tuple val("${task.process}"), val('tool'), val('1.2.3'), emit: versions_tool, topic: versions
+```
+
+## Presence of when statement
+
+The `when` statement MUST NOT be changed in the process definition.
+Supply `when` conditions using the `process.ext.when` directive in a configuration file instead.
+
+```nextflow
+process {
+    withName: 'FOO' {
+        ext.when = !params.skip_module
+    }
+    withName: 'BAR' {
+        ext.when = { meta.single_end }
+    }
+}
+```
+
+## Capturing STDOUT and STDERR
+
+STDOUT and STDERR may need to be saved to a file for reporting or debugging.
+The `tee` shell command captures and preserves these streams simultaneously.
+
+This setup ensures that the job scheduler can capture stream logs while also printing them to the screen if Nextflow encounters an error.
+This is especially useful when using `process.scratch` (which executes the process in a temporary folder), as logs might otherwise be lost on error.
+The stream output is preserved in the process's `.command.log` and `.command.err` files.
+If information is only written to files, it could be lost if the job scheduler reclaims the job allocation.
+
+```nextflow {7-8}
+script:
+"""
+tool \\
+  --input $input \\
+  --threads $task.cpus \\
+  --output_prefix $prefix \\
+  2>| >( tee ${prefix}.stderr.log >&2 ) \\
+  | tee ${prefix}.stdout.log
+"""
+```
+
+:::tip{title="Reason for forced stream redirect" collapse}
+
+nf-core sets the `-C` (`noclobber`) flag for each shell process, which prevents redirection from overwriting existing files.
+Since some shells also treat this stream redirection as an error, we use the forced redirection `2>|` instead of `2>`.
+
+:::
+
+Similarly, if the tool itself captures STDOUT or STDERR to a file, it's best to redirect those to the corresponding streams as well.
+For instance, if a timeout aborts execution, it's often more reliable to have background tasks handle this redirection.
+
+```nextflow {3-4}
+script:
+"""
+tail -F stored_stderr.log >&2 &
+tail -F stored_stdout.log &
+tool arguments
+wait
+"""
+```
+
+## Capturing exit codes
+
+Some tools do not exit with the expected exit code of 0 upon successful execution.
+In these cases, use the `||` operator to run another useful command when the exit code is not 0 (for example, testing if a file is not size 0).
+
+```nextflow {6}
+script:
+"""
+tool \\
+  --input $input \\
+  --summary ${prefix}.summary \\
+  || test -s ${prefix}.summary
+"""
+```
+
+See the [Bash manual on file operators](https://tldp.org/LDP/abs/html/fto.html) for examples of file properties you can test.
+
+Alternative suggestions:
+
+- Use `grep -c` to search for a valid string match
+- Use another tool that errors when the expected output is not created
+
+## Script inclusion
+
+Module templates separate scientific logic from workflow-specific logic, improving code clarity and maintainability.
+If a module's `script:` block contains a script rather than command invocations, regardless of the language (for example, Bash, R, Python), and the content is more than a readable length (as a rule of thumb, approximately 20 lines), provide it through a [Nextflow module template](https://docs.seqera.io/nextflow/process#template).
+
+:::note
+We recommend use of Nextflow templates as they are the most portable method of separating custom script content and execution across all execution contexts.
+:::
+
+:::note
+Where script content in a module becomes particularly extensive, we strongly encourage packaging and hosting the code externally and provisioning via Conda/Docker as a standalone tool(kit).
+:::
+
+### Inline script code
+
+If the script content remains at a readable length, the code MAY be embedded directly in the module without a dedicated template file.
+However, embedded scripts should still follow the guidance for templates.
+
+### Module template location
+
+Place the template in a directory called `templates/` in the same directory as the module `main.nf`.
+
+Name the template file after the module itself with a language-appropriate file suffix.
+For example, the `deseq2/differential` nf-core module will use the `deseq2_differential.R`.
+
+Refer to the template file within the module using the template function:
+
+```nextflow
+script:
+template 'deseq2_differential.R'
+```
+
+See [`deseq2/differential`](https://github.com/nf-core/modules/blob/master/modules/nf-core/deseq2/differential/main.nf#L47) for an example of a template in an nf-core pipeline.
+
+The resulting structure would look like this.
+
+```tree
+deseq2
+└── differential
+├── environment.yml
+├── main.nf
+├── meta.yml
+├── templates
+│ └── deqseq2_differential.R
+└── tests
+├── main.nf.test
+├── main.nf.test.snap
+└── tags.yml
+```
+
+### Template or inline script-code contents
+
+:::warning
+Be aware that in any script template, Nextflow variables need to be escaped in the same way as in a standard bash `script:` block.
+:::
+
+The script template file or inline script code (used when at a readable length) MUST generate a `versions.yml` file using language-appropriate methods that contains versions of the base language and all relevant libraries and packages.
+
+The generated `versions.yml` MUST have the same structure as a standard nf-core module `versions.yml`.
+
+See the [`deseq2/differential` module](https://github.com/nf-core/modules/blob/4c2d06a5e79abf08ba7f04c58e39c7dad75f094d/modules/nf-core/deseq2/differential/templates/deseq_de.R#L509-L534) for an example using R.
+
+### Stubs in templated modules
+
+A templated module MUST have a stub block in the same way as any other module.
+For example, use `touch` to generate empty files and versions.
+See [`deseq2/differential` module](https://github.com/nf-core/modules/blob/4c2d06a5e79abf08ba7f04c58e39c7dad75f094d/modules/nf-core/deseq2/differential/main.nf#L34-L49) for an example in a nf-core module.
+
+An inline command MAY be used to call the version for libraries for the `versions.yml` in this case.
+For an R example see [deseq2/differential](https://github.com/nf-core/modules/blob/4c2d06a5e79abf08ba7f04c58e39c7dad75f094d/modules/nf-core/deseq2/differential/main.nf#L47).
+
+## Stubs
+
+### Stub block must exist
+
+[A stub block](https://docs.seqera.io/nextflow/process#stub) MUST exist for all modules.
+This is a block of code that replaces the `script` command when the option `-stub` is set.
+This enables quick testing of the workflow logic, as a "dry-run".
+
+### Stub block prefix and versions
+
+Include the same variables (for example, `prefix`) and HEREDOC code in the stub block as in the main script block.
+
+### Stub files for all output channels
+
+Include the creation of at least one file for every output channel (both mandatory and optional) in the stub block, generated with touch, for example:
+
+```nextflow
+stub:
+"""
+touch ${prefix}.txt
+"""
+```
+
+Ideally, the stub block should reproduce as much as possible the number of files and filename structure of the files expected as output.
+
+### Stub gzip files must use echo and pipe
+
+Use the syntax in the following example for stub files output as gzip compressed:
+
+```bash
+echo | gzip > "${prefix}.txt.gz"
+```
+
+:::info{title="Rationale" collapse}
+Touching a file with the filename ending in `.gz` will break nf-test's Gzip file parser, as the file is not actually gzipped and cannot be read.
+
+Generate a valid gzipped file for nf-test to accept it during tests.
+:::
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/components/modules/input-output-options.md
+================================================
+---
+title: Input/output options
+subtitle: Define module inputs and outputs
+markdownPlugin: addNumbersToHeadings
+shortTitle: Input/output Options
+weight: 3
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+## Required `path` channel inputs
+
+Input channel `path` declarations MUST be defined for all _possible_ input files (i.e., both required and optional files).
+
+- Directly associated auxiliary files to an input file MAY be defined within the same input channel alongside the main input channel (e.g., [BAM and BAI](https://github.com/nf-core/modules/blob/e937c7950af70930d1f34bb961403d9d2aa81c7d/modules/samtools/flagstat/main.nf#L22)).
+- Other generic auxiliary files used across different input files MAY be defined using a dedicated input channel (e.g., [reference files](https://github.com/nf-core/modules/blob/3cabc95d0ed8a5a4e07b8f9b1d1f7ff9a70f61e1/modules/bwa/mem/main.nf#L21-L23)).
+
+## Required `val` channel inputs
+
+Input channel `val` declarations SHOULD be defined for all mandatory non-file inputs that are essential for the functioning of the tool (e.g., parameters, flags etc).
+
+- Mandatory non-file inputs are options that the tool MUST have to be able to be run.
+- These non-file inputs are typically booleans or strings, and must be documented as such in the corresponding entry in the `meta.yaml`.
+- Options, flags, parameters that are _not_ required by the tool to function should NOT be included - rather these can be passed via `ext.args`.
+
+:::info{title="Rationale" collapse}
+In 2023, it was decided by a [vote](https://nfcore.slack.com/archives/C043UU89KKQ/p1677581560661679) amongst interested parties to allow non-file mandatory input channels.
+
+It is important to have documented (using the existing display on the website) the bare minimum information required for a module to run.
+It also allows module code to consume parameter values without parsing them out of the `ext.args` string and reduces possible risks of entire breakage of modules with future [expected config changes](https://github.com/nextflow-io/nextflow/issues/2723) at a Nextflow level.
+
+Downsides to this approach are readability (now multiple places must be checked on how to modify a module execution - modules.conf `ext.args`, the module invocation in pipeline code etc.), and reduced user freedom.
+However it was felt that it was more important for stability in and 'installation' and 'execution' of modules was preferred (e.g., for tools that require position arguments etc.)
+:::
+
+:::info{title="Inputs particular cases" collapse}
+When one and only one of multiple argument are required:
+
+- If they all are string argument : use 1 argument that will be equal to the string.
+
+  For example, parameter model of [glimpse2 chunk](https://nf-co.re/modules/glimpse2_chunk).
+
+- If some are files put them all in one channel and test if only one is present.
+
+  For example, grouping output parameters of [glimpse2 concordance](https://nf-co.re/modules/glimpse2_concordance):
+
+  ```
+  if (((file1 ? 1:0) + (val1 ? 1:0) + (val2 ? 1:0)) != 1) error "One and only one argument required"{:bash}
+  ```
+
+  :::
+
+### Random seed
+
+If the main underlying tool accepts a random seed as an argument, the module SHOULD define an optional `val` input for the random seed.
+
+- If the user provides a value, it MUST be appropriately provided to the tool.
+- If the user provides no value (`[]`), the module MUST NOT pass any seed argument to the tool.
+- If a random seed is provided through both the input and `ext.args`, the module SHOULD use the value from `ext.args`.
+
+:::info{title="Tip"}
+Some tools resolve duplicate arguments based on order. However, the most reliable approach is to check whether `ext.args` contain a seed argument, similar to the following snippet:
+
+```
+def seed_flag = random_seed ? "--seed ${random_seed}": ""
+if (task.ext.args.contains("--seed")){
+  // extract the value
+  seed_flag = "..."
+}
+```
+
+:::
+
+:::info{title="Rationale" collapse}
+Random seeds often have major impact on the output of tools. To highlight the fact that a tool accepts a random seed input, we expose it as an input channel rather than relying on `ext.args`. If the user decides not to provide a seed, the module reverts to the default behaviour of the tool, which is often deliberately non-deterministic.
+:::
+
+## Output channel emissions
+
+Named file extensions MUST be emitted for ALL output channels.
+For example, `path "*.txt", emit: txt`.
+
+## Optional inputs
+
+Optional inputs are not currently supported by Nextflow.
+However, passing an empty list (`[]`) instead of a file as a module parameter can be used to work around this issue.
+
+For example, having a module (`MY_MODULE`) that can take a `cram` channel and an optional `fasta` channel as input, can be used in the following ways:
+
+```nextflow
+MY_MODULE(cram, [])     // fasta is optional, the module will run without the fasta present
+MY_MODULE(cram, fasta)  // execution of the module will need an element in the fasta channel
+```
+
+## Optional outputs
+
+Optional outputs SHOULD be marked as optional:
+
+```nextflow
+tuple val(meta), path('*.tab'), emit: tab,  optional: true
+```
+
+## One output channel per output file type
+
+Each output file type SHOULD be emitted in its own channel (and no more than one), along with the `meta` map if provided ( the exception is the versions.yml ).
+
+In some cases the file format can be different between files of the same type or for the same function (e.g., indices: `.bai` and `.crai`).
+These different file formats SHOULD be part of the same output channel since they are they serve the same purpose and are mutually exclusive.
+
+```nextflow
+tuple val(meta), path("*.{bai,crai}"), emit: index
+```
+
+:::info{title="Rationale" collapse}
+This approach allows specific output types to be identified and accessed within their designated channel.
+
+So when the output definition of module called `SAMTOOLS_INDEX` looks like this:
+
+```nextflow
+tuple val(meta), path("*.{bai,crai}"), emit: index
+```
+
+The output files can be accessed like this:
+
+```nextflow
+SAMTOOLS_INDEX.out.index
+```
+
+Regardless whether they are a `bai` or `crai` as downstream SAMTOOLS modules should accept either without an issue.
+
+:::
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/components/modules/module-parameters.md
+================================================
+---
+title: Module parameters
+subtitle: Use module parameters
+markdownPlugin: addNumbersToHeadings
+shortTitle: Parameters
+weight: 5
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+## Module input and outputs
+
+The module file SHOULD only define input and output files as command-line parameters to be executed within the process.
+
+## Use of parameters within modules
+
+Initialise and use `params` only within the module in the local context of the module.
+Do not assume that named `params` defined in the parent workflow will be passed to the module to allow developers to call their parameters whatever they want.
+Use additional `input` value channels for such scenarios.
+
+## Specification of multiple-threads or cores
+
+If the tool supports multi-threading, provide the appropriate parameter using the Nextflow `task` variable.
+For example, `--threads $task.cpus`.
+
+## Evaluation of parameter within a module
+
+Define within the process any parameters that need to be evaluated in the context of a particular sample.
+For example, single-end/paired-end data.
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/components/modules/naming-conventions.md
+================================================
+---
+title: Naming conventions
+subtitle: Follow naming conventions
+markdownPlugin: addNumbersToHeadings
+shortTitle: Naming conventions
+weight: 2
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+## Name format of module files
+
+Use all lowercase for the directory structure of the module name, without punctuation.
+For example, [`modules/nf-core/bwa/mem/`](https://github.com/nf-core/modules/tree/master/modules/nf-core/bwa/mem/).
+
+Make the name of the software (i.e., `bwa`) and tool (i.e., `mem`) all one word.
+
+The nf-core/tools command will validate the suggested name.
+
+## Name format of module processes
+
+Make the process name in the module file all uppercase.
+For example, `process BWA_MEM {`.
+Make the name of the software (i.e., `BWA`) and tool (i.e., `MEM`) all one word separated by an underscore.
+
+## Name format of module parameters
+
+Parameter names MUST follow the `snake_case` convention.
+
+## Name format of module functions
+
+Function names MUST follow the `camelCase` convention.
+
+## Name format of module channels
+
+Channel names MUST follow `snake_case` convention and be all lower case.
+
+## Command file output naming
+
+Output file (and/or directory) names SHOULD consist of only `${prefix}` and the file-format suffix (for example, `${prefix}.fq.gz` or `${prefix}.bam`).
+
+- This provides re-usability, giving developers flexibility to name their output files when using the module.
+- As a result of using this syntax, if the module could _potentially_ have the same named inputs and outputs, add a line in the `script` section like below (another example [here](https://github.com/nf-core/modules/blob/e20e57f90b6787ac9a010a980cf6ea98bd990046/modules/lima/main.nf#L37)) which will raise an error asking the developer to change the `ext.prefix` variable to rename the output files so they don't clash.
+
+  ```nextflow
+  script:
+  if ("$bam" == "${prefix}.bam") error "Input and output names are the same, set prefix in module configuration to disambiguate!"
+  ```
+
+- If the input and output files are likely to have the same name, set an appropriate default prefix, for example:
+
+  ```nextflow
+  def prefix = task.ext.prefix ?: "${meta.id}_sorted"
+  ```
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/components/modules/resource-requirements.md
+================================================
+---
+title: Resource requirements
+subtitle: Specify resource requirements
+markdownPlugin: addNumbersToHeadings
+shortTitle: Resource requirements
+weight: 6
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+## Use of labels in modules
+
+An appropriate resource `label` MUST be provided for the module as listed in the [nf-core pipeline template](https://github.com/nf-core/tools/blob/main/nf_core/pipeline-template/conf/base.config).
+
+The template (since nf-core/tools:4.1.0) defines two kinds of labels:
+
+- **Bundled labels** set CPU, memory and time together. Use exactly one per module: `process_single`, `process_low`, `process_medium`, or `process_high`.
+- **Modifier labels** override a single axis and SHOULD be stacked on top of a bundled label: `process_long` (extends time), `process_low_memory` (drops memory), `process_high_memory` (raises memory).
+
+When a process matches more than one `withLabel:` block, Nextflow applies them in the order they appear in the config file. The order of the `label` directives in the process itself does not affect precedence.
+The nf-core template defines bundled labels first and modifier labels after, so modifier labels always overwrite the corresponding bundled value.
+
+## Source of multiple threads or cores value
+
+If the tool supports multi-threading, provide the appropriate parameter using the Nextflow `task` variable.
+For example, `--threads $task.cpus`.
+
+If the tool does not support multi-threading, consider `process_single` unless large amounts of RAM are required.
+
+## GPU acceleration
+
+Modules that support GPU acceleration SHOULD use `task.accelerator{:nextflow}` to detect whether a GPU has been requested.
+The module SHOULD NOT set the `accelerator` directive itself; pipelines control GPU allocation by setting `accelerator = 1{:nextflow}` in their process config.
+
+Pipelines SHOULD only set `accelerator.request{:nextflow}` (the GPU count), the equivalent of the `cpus` directive for GPUs.
+`accelerator.type{:nextflow}` names a specific GPU model and is infrastructure-dependent; it MUST NOT be hardcoded in pipeline config and is left to institutional profiles or user overrides to set.
+
+Tools that accept a GPU count SHOULD pass `task.accelerator.request{:nextflow}` in the command so users can override it via their pipeline config.
+This value SHOULD NOT be hardcoded.
+
+For container patterns, CUDA version pinning, runtime configuration, and worked examples, see the [GPU-capable modules](/docs/developing/components/gpu-modules) guide.
+
+## Specifying multiple threads for piped commands
+
+If a module contains _multiple_ tools that support multi-threading (e.g., [piping output into a samtools command](https://github.com/nf-core/modules/blob/c4cc1db284faba9fc4896f64bddf7703cedc7430/modules/nf-core/bowtie2/align/main.nf#L47-L54)), assign CPUs per tool:
+
+- [`task.cpus`] is supplied unchanged when a process uses multiple cores.
+- If one tool is multi-threaded and another uses a single thread, specify directly in the command itself. For example, with [`${task.cpus}`](https://github.com/nf-core/modules/blob/master/modules/nf-core/bwa/sampe/main.nf#L34).
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/components/modules/software-requirements.md
+================================================
+---
+title: Software requirements
+subtitle: Specify software dependencies
+markdownPlugin: addNumbersToHeadings
+shortTitle: Software
+weight: 7
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+[BioContainers](https://biocontainers.pro/#/) is a registry of Docker and Singularity containers automatically created from all of the software packages on [Bioconda](https://bioconda.github.io/).
+Where possible nf-core will use BioContainers to fetch pre-built software containers and Bioconda to install software using Conda.
+
+## Use of container directives
+
+Software requirements SHOULD be declared within the module file using the Nextflow `container` directive.
+For single-tool BioContainers, the `nf-core modules create` command will automatically fetch and fill in the appropriate Conda / Docker / Singularity definitions by parsing the information provided in the first part of the module name:
+
+```nextflow
+conda "bioconda::fastqc=0.11.9"
+container "${ workflow.containerEngine == 'singularity' && !task.ext.singularity_pull_docker_container ?
+    'https://depot.galaxyproject.org/singularity/fastqc:0.11.9--0' :
+    'biocontainers/fastqc:0.11.9--0' }"
+```
+
+## Use of conda directive
+
+If the software is available on Conda, also define it in an `environment.yml` file alongside the `main.nf` of the module, and pass it to the Nextflow `conda` directive within `main.nf`.
+
+Using `bioconda::bwa=0.7.17` as an example, pin software to the channel (i.e., `bioconda`) and version (i.e., `0.7.17`).
+
+Do not pin Conda packages to a build because they can vary on different platforms.
+
+## Re-use of multi-tool containers
+
+Multi-tool containers are also available on BioContainers.
+For example, [`bwa` and `samtools`](https://biocontainers.pro/#/tools/mulled-v2-fe8faa35dbf6dc65a0f7f5d4ea12e31a79f73e40).
+Install and use the [`galaxy-tool-util`](https://anaconda.org/bioconda/galaxy-tool-util) package to search for both single- and multi-tool containers available in Conda, Docker and Singularity format.
+For example, to search for Docker (hosted on Quay.io) and Singularity multi-tool containers with both `bowtie` and `samtools` installed, use the following command:
+
+```console
+mulled-search --destination quay singularity --channel bioconda --search bowtie samtools | grep "mulled"
+```
+
+:::note
+Build information for all tools within a multi-tool container can be obtained in the `/usr/local/conda-meta/history` file within the container.
+:::
+
+## Creation of new multi-tool containers
+
+It is also possible for a new multi-tool container to be built and added to BioContainers by submitting a pull request on their [`multi-package-containers`](https://github.com/BioContainers/multi-package-containers) repository.
+
+- Fork the [multi-package-containers repository](https://github.com/BioContainers/multi-package-containers)
+- Make a change to the `hash.tsv` file in the `combinations` directory see [here](https://github.com/aunderwo/multi-package-containers/blob/master/combinations/hash.tsv#L124) for an example where `pysam=0.16.0.1,biopython=1.78` was added.
+- Commit the code and then make a pull request to the original repo, for [example](https://github.com/BioContainers/multi-package-containers/pull/1661)
+- Once the PR has been accepted a container will get built and you can find it using a search tool in the `galaxy-tool-util conda` package
+
+  ```console
+  $ mulled-search --destination quay singularity conda  --search pysam biopython  | grep "mulled"
+  quay         mulled-v2-3a59640f3fe1ed11819984087d31d68600200c3f  185a25ca79923df85b58f42deb48f5ac4481e91f-0  docker pull quay.io/biocontainers/mulled-v2-3a59640f3fe1ed11819984087d31d68600200c3f:185a25ca79923df85b58f42deb48f5ac4481e91f-0
+  singularity  mulled-v2-3a59640f3fe1ed11819984087d31d68600200c3f  185a25ca79923df85b58f42deb48f5ac4481e91f-0  wget https://depot.galaxyproject.org/singularity/mulled-v2-3a59640f3fe1ed11819984087d31d68600200c3f:185a25ca79923df85b58f42deb48f5ac4481e91f-0
+  ```
+
+- Copy and paste the `mulled-*` path into the relevant Docker and Singularity lines in the Nextflow `process` definition of the module
+- To confirm that this is correct, spin up a temporary Docker container:
+
+  ```console
+  docker run --rm -it quay.io/biocontainers/mulled-v2-3a59640f3fe1ed11819984087d31d68600200c3f:185a25ca79923df85b58f42deb48f5ac4481e91f-0  /bin/sh
+  ```
+
+  And in the command prompt type:
+
+  ```console
+  $ grep specs /usr/local/conda-meta/history
+  # update specs: ['biopython=1.78', 'pysam=0.16.0.1']
+  ```
+
+  The packages should reflect those added to the multi-package-containers repo `hash.tsv` file.
+
+- If the multi-tool container already exists, use [this](https://midnighter.github.io/mulled) helper tool to obtain the `mulled-*` path.
+
+## GPU-capable modules
+
+Modules MAY provide GPU-accelerated containers. One of three container approaches SHOULD be chosen according to the tool:
+
+- A **single container**, when GPU overhead is minimal or a CPU fallback fits in one image. This is simplest and preferred.
+- A **dual CPU/GPU container**, when the GPU build is substantially larger (e.g., CUDA PyTorch). The module SHOULD switch containers based on `task.accelerator{:nextflow}`, and a separate `environment.gpu.yml` SHOULD be provided for the GPU dependencies. The CPU `environment.yml` MUST remain unchanged.
+- A **vendor-provided GPU container**, when no conda equivalent exists (e.g., NVIDIA Parabricks). These modules SHOULD guard against conda/mamba profiles.
+
+GPU containers SHOULD be built with [Wave](https://wave.seqera.io), and both Docker and Singularity URLs MUST be provided.
+`cuda-version` MUST be pinned exactly; version ranges are not allowed.
+GPU modules SHOULD emit the CUDA runtime version on the `versions` topic channel.
+Tools that provide separate GPU and CPU binaries SHOULD select between them based on `task.accelerator{:nextflow}`.
+
+For the dual-container pattern, CUDA version pinning strategy, runtime configuration, GPU-enabled Python packages, and worked examples, see the [GPU-capable modules](/docs/developing/components/gpu-modules) guide.
+
+## Software not on Bioconda
+
+If the software is not available on Bioconda a `Dockerfile` MUST be provided within the module directory. nf-core will use GitHub Actions to auto-build the containers on the [GitHub Packages registry](https://github.com/features/packages).
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/components/modules/testing.md
+================================================
+---
+title: Testing
+subtitle: Test modules
+markdownPlugin: addNumbersToHeadings
+shortTitle: Testing
+weight: 8
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+## Scope of testing
+
+Tests for modules SHOULD be executable within the nf-core/modules GitHub repository CI with example test data.
+
+Tests for modules MUST, at a minimum, run on the GitHub repository CI with a stub test that replicates the generation of (empty) output files and a `versions` file.
+
+Module tests do not necessarily need to be able to execute 'standalone', i.e., run outside the nf-core/modules repository.
+For example, they don't need to be executable within a pipeline repository.
+
+:::info{title="Rationale" collapse}
+Some modules may require upstream modules to generate input files for the new module under construction if it is not possible or reasonable to upload those test data files to nf-core/test-datasets.
+
+If the test were to work 'standalone,' the pipeline would need to include all these upstream modules to execute the module test—even if those modules are not used within the pipeline itself.
+This would lead to a lot of file 'pollution' within the pipeline repository.
+
+Modules installed in the pipeline should already be tested to work correctly within the context of the pipeline with workflow- or pipeline-level tests.
+It is considered unnecessary to duplicate module tests again.
+:::
+
+:::note
+CI tests for nf-core modules, subworkflows, or pipeline are **not** required to produce _meaningful_ output.
+
+The main goal for nf-core CI tests are to ensure a given tool 'happily' executes without errors.
+
+It is OK for a test to produce nonsense output, or find 'nothing', as long as the tool does not crash or produce an error.
+:::
+
+## Snapshots
+
+Use only one snapshot per module test, which SHOULD contain all assertions present in this test.
+Having multiple snapshots per test will make the snapshot file less readable.
+
+The snapshot SHOULD include all output channels for each test, or at a minimum, it MUST contain some verification that the file exists.
+
+By default, the `then` block of a test should contain this:
+
+```nextflow
+assert snapshot(process.out).match()
+```
+
+When the snapshot is unstable, use another way to test the output files.
+See [nf-test assertions](/docs/contributing/nf-test/assertions) for examples on how to do this.
+
+## GPU tests
+
+Modules that support both CPU and GPU modes SHOULD include a separate GPU test file (`main.gpu.nf.test`).
+GPU-only modules MAY use a single test file.
+
+GPU tests MUST be tagged with `"gpu"` or `"gpu_highmem"` so the GPU CI workflow discovers and runs them on GPU-enabled runners.
+GPU tests SHOULD include a `nextflow.gpu.config` that sets `accelerator = 1` on the process.
+GPU tests SHOULD use the same assertions as the CPU tests to verify that GPU and CPU modes produce equivalent results, and SHOULD include both a real test and a stub test.
+
+For runner instance types, the GPU concurrency caveat under Singularity, and a worked example, see the [GPU-capable modules](/docs/developing/components/gpu-modules) guide.
+
+## Stub tests
+
+A stub test MUST be included for the module.
+
+## Tags
+
+Tags MUST be specified for any dependent modules to ensure changes to upstream modules will re-trigger tests for the current module.
+
+```nextflow
+tag "modules"
+tag "modules_nfcore"
+tag "<tool>"
+tag "<tool>/<subtool>" // Only if there is a subtool
+tag "<dependent-tool>/<dependent-subtool>" // Only if there is a tool this module depends on
+```
+
+## `assertAll()`
+
+Use the `assertAll()` function to specify an assertion, and there MUST be a minimum of one success assertion and versions in the snapshot.
+
+## Assert each type of input and output
+
+Include a test and assertions for each type of input and output.
+
+Use [different assertion types](/docs/contributing/nf-test/assertions) if a straightforward `process.out` snapshot is not feasible.
+
+:::tip
+Always check the snapshot to ensure that all outputs are correct!
+For example, make sure there are no md5sums representing empty files (with the exception of stub tests!).
+:::
+
+## Test names
+
+Test names SHOULD describe the test dataset and configuration used. some examples below:
+
+```nextflow
+test("homo_sapiens - [fastq1, fastq2] - bam")
+test("sarscov2 - [ cram, crai ] - fasta - fai")
+test("Should search for zipped protein hits against a DIAMOND db and return a tab separated output file of hits")
+```
+
+## Input data
+
+Reference input data with the `modules_testdata_base_path` parameter:
+
+```nextflow
+file(params.modules_testdata_base_path + 'genomics/sarscov2/illumina/bam/test.paired_end.sorted.bam', checkIfExists: true)
+```
+
+:::info
+CI tests for nf-core modules, subworkflows, or pipeline are **not** required to produce _meaningful_ output.
+
+The main goal for nf-core CI tests are to ensure a given tool 'happily' executes without errors.
+
+It is OK for a test to produce nonsense output, or find 'nothing', as long as the tool does not crash or produce an error.
+
+Therefore, reuse existing test-data from the modules branch of [nf-core/test-datasets](https://github.com/nf-core/test-datasets) as far as possible to reduce the size of our test dataset repository.
+
+Upload new test data to nf-core/test-datasets only if there is absolutely no other option within the existing test-data archive.
+:::
+
+## Configuration of ext.args in tests
+
+Module nf-tests SHOULD use a single `nextflow.config` to supply `ext.args` to a module.
+Give `module_args` a default in the config's `params` scope, and apply the config to each test individually rather than once at the top of the file, so a test can override the default in its own `params` block when it needs to:
+
+```nextflow {1-3,7} title="nextflow.config"
+params {
+  module_args = ''
+}
+
+process {
+  withName: 'MODULE' {
+    ext.args = params.module_args
+  }
+}
+```
+
+No other settings should go into this file.
+
+```nextflow {2,4-6,19} title="main.nf.test"
+test("my_tool - custom args") {
+  config './nextflow.config'
+  when {
+    params {
+      module_args = '--extra_opt1 --extra_opt2'
+    }
+    process {
+      """
+      input[0] = [
+        [ id:'test1', single_end:false ], // meta map
+        file(params.modules_testdata_base_path + 'genomics/prokaryotes/bacteroides_fragilis/genome/genome.fna.gz', checkIfExists: true)
+      ]
+      """
+    }
+  }
+}
+
+test("my_tool - stub") {
+  config './nextflow.config'
+  options '-stub'
+  when {
+    process {
+      """
+      input[0] = [
+        [ id:'test1', single_end:false ], // meta map
+        file(params.modules_testdata_base_path + 'genomics/prokaryotes/bacteroides_fragilis/genome/genome.fna.gz', checkIfExists: true)
+      ]
+      """
+    }
+  }
+}
+```
+
+Because `module_args` already has a default in the config, tests that don't need custom args (like the stub test above) don't need to repeat `module_args = ''` — they inherit the default as soon as they apply `config './nextflow.config'`.
+
+:::info
+Modules in pipelines are frequently configured with dynamic inputs. Test parameters do not support this. For example,
+
+```nextflow {3-4} title="nextflow.config"
+process {
+  withName: 'MODULE' {
+    ext.args = { "--sample ${meta.id}" }
+    ext.prefix = { "${meta.id}_prefix" }
+  }
+}
+```
+
+would be implemented as follows:
+
+```nextflow {2,4-6} title="main.nf.test"
+test("my_tool - dynamic args") {
+  config './nextflow.config'
+  when {
+    params {
+      module_args = '--sample test1' // `meta.id` is replaced with the value it would take once dynamically resolved
+    }
+    process {
+      """
+      input[0] = [
+        [ id:'test1', single_end:false ], // meta map
+        file(params.modules_testdata_base_path + 'genomics/prokaryotes/bacteroides_fragilis/genome/genome.fna.gz', checkIfExists: true)
+      ]
+      """
+    }
+  }
+}
+```
+
+```nextflow {1-3,6} title="nextflow.config"
+params {
+  module_args = ''
+}
+process {
+  withName: 'MODULE' {
+    ext.args = params.module_args
+    ext.prefix = { "${meta.id}_prefix" } // Dynamic prefix configuration remains in the config
+  }
+}
+```
+
+:::
+
+## Skipping CI test profiles
+
+If a module does not support a particular test profile, you can skip it by adding the path to corresponding section in `.github/skip_nf_test.json`.
+
+:::note
+Sort the file alphabetically.
+:::
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/components/subworkflows/documentation.md
+================================================
+---
+title: Documentation
+subtitle: Document subworkflows
+weight: 5
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+## Code comment of channel structure
+
+Each input and output channel SHOULD have a comment that describes the output structure of the channel.
+For example:
+
+```nextflow
+input:
+ch_reads // channel: [mandatory] meta, reads
+val_sort // boolean: [mandatory] false
+<...>
+
+emit:
+bam = SAMTOOLS_VIEW.out.bam // channel: [ val(meta), path(bam) ]
+versions = ch_versions      // channel: [ path(versions.yml) ]
+```
+
+## Meta.yml documentation of channel structure
+
+Each input and output channel structure SHOULD also be described in the `meta.yml` file's description entry.
+
+```text
+description: |
+  Structure: [ val(meta), path(tsv)]
+  (Sub)contig coverage table
+```
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/components/subworkflows/formatting.md
+================================================
+---
+title: Formatting
+subtitle: Nextflow code formatting requirements
+markdownPlugin: addNumbersToHeadings
+weight: 7
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+## Nextflow syntax formatting
+
+To maintain code quality and prevent issues, all code MUST be free of Nextflow warnings and errors.
+
+Utilize the following command to check your code:
+
+```bash
+NXF_SYNTAX_PARSER=v2 nextflow lint modules/nf-core/module_name
+```
+
+:::note
+The version two the of Nextflow strict syntax will be made default in Nextflow v26.04.
+:::
+
+Common issues within nf-core components to avoid:
+
+| Old syntax                                   | Prefered syntax                                                                |
+| -------------------------------------------- | ------------------------------------------------------------------------------ |
+| Undeclared variable `my_variable{:nextflow}` | Specify `def` before the variable: `def my_variable{:nextflow}`                |
+| `input.collect{ it[1].name }{:nextflow}`     | Specify a variable name: `input.collect{ meta, file -> file.name }{:nextflow}` |
+| `for{:nextflow}` loop                        | Use the `.each` operator: `.each{}{:nextflow}` operator                        |
+
+## General module code formatting
+
+All code SHOULD otherwise be aligned to follow the '[Harshil Alignment™️](/docs/contributing/code_editors_and_styling/harshil_alignment)' format, if it does not violate the Nextflow strict syntax specifications.
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/components/subworkflows/general.md
+================================================
+---
+title: General
+subtitle: Follow general subworkflow specifications
+weight: 1
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+## Minimum subworkflow size
+
+Subworkflows SHOULD combine tools that make up a logical unit in an analysis step.
+A subworkflow MUST contain at least two modules.
+
+## Version reporting channel
+
+Each subworkflow emits a channel that contains all tool versions from `versions.yml` files.
+Collect the versions within the workflow and add them to the output as `versions`:
+
+```bash
+take:
+  input
+
+main:
+
+  ch_versions = Channel.empty()
+
+  FASTQC(input)
+
+  ch_versions = ch_versions.mix(FASTQC.out.versions())
+
+emit:
+  versions = ch_versions
+```
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/components/subworkflows/input-output-options.md
+================================================
+---
+title: Input/output options
+subtitle: Define subworkflow inputs and outputs
+weight: 3
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+## Required input channels
+
+Input channel declarations MUST be defined for all _possible_ input files that the subworkflow requires (i.e., both required and optional files) within the `take` block.
+
+## Required output channels
+
+Named file extensions MUST be emitted for ALL output channels (e.g., `path "*.txt", emit: txt`).
+
+## Optional inputs
+
+Nextflow does not currently support optional inputs.
+Pass an empty list (`[]`) instead of a file as a subworkflow parameter to work around this limitation.
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/components/subworkflows/naming-conventions.md
+================================================
+---
+title: Naming conventions
+subtitle: Follow naming conventions
+weight: 2
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+## Name format of subworkflow files
+
+Subworkflow names SHOULD be based on their module composition.
+
+For short chains of modules without conditional logic, use the format `<file-type>_<operation-1>_<operation-n>_<tool-1>_<tool-n>`.
+For example, `bam_sort_stats_samtools` where `bam` = `<file-type>`, `sort` = `<operation>` and `samtools` = `<tool>`.
+Exclude routine operations from the name (for example, indexing after BAM creation).
+Collapse directly related steps into a general name.
+For example, if a binning tool has three required steps (`<tool> split`, `<tool> calculate`, `<tool> merge`) to perform contig binning, collapse these into one (for example, `fasta_binning_concoct`, rather than `fasta_split_calculate_merge_concoct`).
+
+The above naming scheme may not be appropriate if:
+
+- The subworkflow has a large number of steps (excluding routine operations)
+- The sequence of steps differs based on input arguments
+- The module complement is likely to change over time
+
+In these cases, name the subworkflow according to its purpose and logical operations rather than the module complement.
+For example, a subworkflow that takes FASTQ files, performs multiple QC checks, applies a trimming operation, filters and sets strandedness would be named `fastq_qc_trim_filter_setstrandedness`.
+This tells users the input and logical steps without including every conditional or module in the name.
+
+Use all lowercase for the directory structure.
+For example, [`subworkflows/nf-core/bam_sort_stats_samtools/`](https://github.com/nf-core/modules/tree/master/subworkflows/nf-core/bam_sort_stats_samtools/).
+
+For assistance with naming subworkflows, particularly complex subworkflows, post on the [nf-core Slack `#subworkflows` channel](https://nfcore.slack.com/channels/subworkflows) (you can join with [this invite](https://nf-co.re/join/slack)) to discuss options.
+
+## Name format of subworkflow parameters
+
+Parameter names MUST use the `snake_case` convention.
+
+## Name format subworkflow functions
+
+Function names MUST use the `camelCase` convention.
+
+## Name format subworkflow channels
+
+Channel names MUST use the `snake_case` convention and be lowercase.
+
+## Input channel name structure
+
+Input channel names SHOULD signify the input object type.
+Prefix single value input channels with `val_`.
+Prefix input channels with multiple elements (e.g., meta map and file) with `ch_`.
+
+## Output channel name structure
+
+Output channel names SHOULD be based on the major output file of that channel.
+For example, emit an output channel of `[[meta], bam]` as `bam`, not `ch_bam`.
+This provides more intuitive use of these output objects downstream with the `.out` attribute.
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/components/subworkflows/subworkflow-parameters.md
+================================================
+---
+title: Subworkflow parameters
+subtitle: Use subworkflow parameters
+weight: 4
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+## Usage of parameters
+
+Subworkflows MUST NOT assume that named `params` defined in the parent workflow will be passed to the subworkflow.
+This allows developers to name their parameters as needed.
+Use additional `input` value channels for such scenarios.
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/components/subworkflows/testing.md
+================================================
+---
+title: Testing
+subtitle: Test subworkflows
+weight: 6
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+## Scope of testing
+
+Tests for subworkflows SHOULD be designed to be executable within the nf-core/modules GitHub repository CI with example test data.
+
+Tests for subworkflows MUST, at a minimum, run on the GitHub repository CI with a stub test that replicates the generation of (empty) output files.
+
+Subworkflows tests do not necessarily need to execute 'standalone' (that is, run outside the nf-core/modules repository).
+For example, they do not need to be executable within a pipeline repository.
+
+:::info{title="Rationale" collapse}
+Some modules may require upstream modules or subworkflows to generate input files for the new module under construction if it is not possible or reasonable to upload those test data files to nf-core/test-datasets.
+
+If the test was to work 'standalone,' the pipeline would need to include all these upstream modules/subworkflows just to execute the module test—even if those modules are not used within the pipeline itself.
+This would lead to a lot of file 'pollution' within the pipeline repository.
+
+Subworkflows installed in the pipeline should already be tested to work correctly within the context of the pipeline with workflow- or pipeline-level tests.
+Thus, it is considered unnecessary to duplicate subworkflow tests again.
+:::
+
+:::note
+CI tests for nf-core modules, subworkflows, or pipeline are **not** required to produce _meaningful_ output.
+
+The main goal for nf-core CI tests are to ensure a given tool 'happily' executes without errors.
+
+It is OK for a test to produce nonsense output, or find 'nothing', as long as the tool does not crash or produce an error.
+:::
+
+## All output channels must be tested
+
+All output channels SHOULD be included in the nf-test snapshot file, or at a minimum, the files MUST be verified to exist.
+
+## Tags
+
+Tags MUST be specified for any dependent modules to ensure changes to upstream modules re-trigger tests for the subworkflow.
+
+```nextflow
+tag "subworkflows"
+tag "subworkflows_nfcore"
+tag "<subworkflow-name>"
+tag "<tool>" // Add each tool as a separate tag
+tag "<tool>/<subtool>" // Add each subtool as a separate tag
+```
+
+## `assertAll()`
+
+The `assertAll()` function MUST be used to specify an assertion, and at least one success assertion and versions MUST be included in the snapshot.
+
+## Assert each type of input and output
+
+A test and assertions SHOULD be written for each type of input and output.
+
+Use [different assertion types](/docs/contributing/nf-test/assertions) if a straightforward `workflow.out` snapshot is not feasible.
+
+:::tip
+Always check the snapshot to ensure that all outputs are correct!
+For exmaple, make sure there are no md5sums representing empty files.
+:::
+
+## Test names
+
+Test names SHOULD describe the test dataset and configuration.
+For example:
+
+```nextflow
+test("homo_sapiens - [fastq1, fastq2] - bam")
+test("sarscov2 - [ cram, crai ] - fasta - fai")
+test("Should search for zipped protein hits against a DIAMOND db and return a tab separated output file of hits")
+```
+
+## Input data
+
+Input data SHOULD be referenced with the `modules_testdata_base_path` parameter:
+
+```nextflow
+file(params.modules_testdata_base_path + 'genomics/sarscov2/illumina/bam/test.paired_end.sorted.bam', checkIfExists: true)
+```
+
+:::info
+CI tests for nf-core modules, subworkflows, or pipeline are **not** required to produce _meaningful_ output.
+
+The main goal for nf-core CI tests are to ensure a given tool 'happily' executes without errors.
+
+It is OK for a test to produce nonsense output, or find 'nothing', as long as the tool does not crash or produce an error.
+
+Existing test-data from the modules branch of [nf-core/test-datasets](https://github.com/nf-core/test-datasets) SHOULD be reused as far as possible to reduce the size of our test dataset repository.
+
+New test data SHOULD only be uploaded to nf-core/test-datasets if there is absolutely no other option within the existing test-data archive.
+:::
+
+## Configuration
+
+Subworkflow nf-tests SHOULD use a single `nextflow.config` to supply `ext.args` to a subworkflow.
+Define them in the `when` block of a test under the `params` scope.
+
+```nextflow {4-7} title="main.nf.test"
+config './nextflow.config'
+
+when {
+  params {
+    moduleA_args = '--extra_opt1 --extra_opt2'
+    moduleB_args = '--extra_optX'
+  }
+  process {
+    """
+    input[0] = [
+      [ id:'test1', single_end:false ], // meta map
+      file(params.modules_testdata_base_path + 'genomics/prokaryotes/bacteroides_fragilis/genome/genome.fna.gz', checkIfExists: true)
+    ]
+    """
+  }
+}
+```
+
+```nextflow {3,6} title="nextflow.config"
+process {
+  withName: 'MODULEA' {
+    ext.args = params.moduleA_args
+  }
+  withName: 'MODULEB' {
+    ext.args = params.moduleB_args
+  }
+}
+```
+
+Do not add other settings to this file.
+
+:::tip
+Supply the config only to the tests that use `params`, otherwise define `params` for every test including the stub test.
+:::
+
+## Skipping CI test profiles
+
+If a subworkflow does not support a particular test profile, skip it by adding the path to the corresponding section in `.github/skip_nf_test.json`.
+
+:::note
+Keep the file sorted alphabetically.
+:::
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/configs/documentation.md
+================================================
+---
+title: Documentation
+subtitle: Follow config documentation guidelines
+markdownPlugin: addNumbersToHeadings
+shortTitle: Documentation
+weight: 1
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+## General
+
+A config MUST have a Markdown-based documentation file describing how to use the config.
+
+- **`docs/<config name>.md`** for an institutional config.
+- **`docs/pipeline/<pipeline>/<config name>.md`** for an institutional pipeline-specific config.
+- **`docs/pipeline/<pipeline>/<pipeline>.md`** for a global pipeline-specific config.
+
+A pipeline-specific config MUST be linked within the institutional-level config documentation.
+
+## Scope of documentation
+
+A config documentation Markdown file MUST contain information on how to use the config in the context of the infrastructure.
+For example, the documentation SHOULD describe how to load Nextflow and other requirements for execution, such as `module load <...>` or `conda activate <...>`.
+
+The documentation MAY also provide additional recommendations, such as how to specify scratch or temporary directories using Nextflow-related [environment variables](https://www.nextflow.io/docs/latest/reference/env-vars.html#nextflow-settings).
+
+The config documentation Markdown file MUST NOT contain generic information, such as installing Nextflow.
+
+For offline or sensitive data infrastructures, the documentation MUST describe
+any special steps required (e.g., pre-pulling containers, local reference paths).
+
+## Description of environmental variables
+
+Any mandatory parameter or environment variable required for pipeline execution MUST be described in the documentation.
+Non-mandatory but common parameters or environment variables SHOULD be described.
+
+## Examples in documentation
+
+It is RECOMMENDED to include copy-pasteable command examples for launching an nf-core workflow with the `test` profile, for example using `$USER` rather than placeholders.
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/configs/formatting.md
+================================================
+---
+title: Formatting
+subtitle: Configuration file formatting requirements
+markdownPlugin: addNumbersToHeadings
+weight: 9
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+## Strict syntax
+
+nf-core/configs MUST be [Nextflow strict syntax](https://www.nextflow.io/docs/latest/strict-syntax.html) compliant to ensure compatibility with all nf-core pipelines.
+
+Compliance of a config to the strict syntax can be checked using the methods described in the strict syntax migration [guide](../../developing/migration-guides/config-strict-syntax).
+
+### Variables
+
+Variables MUST be defined as parameters (`params`) for reusing information in different parts of a config.
+
+```nextflow
+- def variable_name = <code>
++ params.variable_name = <code>
+```
+
+Variables that are defined using a condition MUST be wrapped in a closure and executed with the `.call()` function.
+
+```nextflow
+params.variable_name = {
+    if (large_data == true) {
+        return 'small'
+    } else {
+        return 'big'
+    }
+}.call()
+```
+
+### Functions
+
+Functions MUST NOT be used within a config.
+
+### Conditional statements
+
+Simple if-else statements SHOULD be written using a ternary operator.
+
+```nextflow
+process.executor = params.slurm ? 'slurm' : 'local'
+```
+
+Larger conditions SHOULD be written using if-else statements.
+Switch conditions MUST NOT be used.
+
+```nextflow
+queue = {
+  if (task.memory >= 216.GB) {
+      if (task.time >= 7.d) {
+          return 'longmem'
+      } else {
+          return 'mem'
+      }
+  } else {
+      if (task.time >= 21.d) {
+          return 'long60'
+      } else if (task.time >= 7.d) {
+          return 'long'
+      } else if (task.time >= 48.h) {
+          return 'medium'
+      } else {
+          return 'short'
+      }
+  }
+}
+```
+
+If related HPCs are being referred to in a single config, conditional sub-config files MAY be included by passing a closure to `includeConfig()`:
+
+```nextflow
+includeConfig ({
+    if (condition) {
+        return "conf1.config"
+    } else if (condition2) {
+        return "conf2.config"
+    } else {
+        return "/dev/null"
+    }
+}.call())
+```
+
+### Environmental variables
+
+Environmental variables MUST be referenced with a `System.getenv` call.
+
+```nextflow
+scratch      = "/scratch/${System.getenv('USER')}"
+```
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/configs/general.md
+================================================
+---
+title: General
+subtitle: Follow general config guidelines
+markdownPlugin: addNumbersToHeadings
+weight: 1
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+## Permissions to host on nf-core/configs
+
+Configs hosted on nf-core/configs SHOULD have permission from the administrators of the given infrastructure to host the config publicly within the nf-core GitHub organisation, except for the exceptions described below.
+
+- Configs for sensitive data clusters MUST have permission from the system administrators.
+
+:::tip
+A config MAY be declared unofficial if the system administrators agree to public hosting but do not maintain it.
+:::
+
+## Alignment of config with local policies
+
+Configurations SHOULD comply with, and document, administrative policies of the infrastructure where possible.
+For example, if multiple possible partitions exist but there is a policy to use specific partitions for specific cases, this SHOULD be represented in the config.
+Another example is if executing the main Nextflow run command on login/submit nodes is not allowed, include a sample job submission script (for example a SLURM `sbatch` script) in the documentation.
+
+## Sensitive data and offline environments
+
+### Sensitive data clusters
+
+Configs for infrastructure handling sensitive or restricted data SHOULD document
+any relevant data governance policies that affect pipeline execution.
+A config for sensitive data infrastructure SHOULD use a local container registry
+rather than pulling from public registries (e.g., Docker Hub, Quay.io).
+
+### Offline/air-gapped clusters
+
+A config for infrastructure without external internet access SHOULD describe how to set
+`singularity.cacheDir` or `apptainer.cacheDir` to a directory pre-populated
+using [`nf-core pipelines download`](https://nf-co.re/docs/nf-core-tools/cli/pipelines/download) rather than configuring a container registry.
+It SHOULD set `params.igenomes_ignore = true` and provide paths to locally
+available reference genomes instead.
+
+## Size of configs
+
+### Number of infrastructures in a config
+
+A single configuration file SHOULD only be used to represent a single cluster or type of infrastructure.
+
+For HPC infrastructure, a single config MAY represent multiple similar or linked HPCs that are dynamically selected within the config.
+
+### Structure when multiple configs
+
+If multiple HPCs are supported in a single config, any sub-configs that are selected based on a condition in the main config MUST be placed in a subdirectory.
+The subdirectory MUST have the same base name as the config file, for example, for a config called `myinstitute.config`, a directory named `myinstitute`, and it MUST be loaded in the main config with `includeConfig()`.
+
+Example:
+
+```tree
+conf/
+├── <myinstitute>/
+│   ├── <hpc1>.config
+│   └── <hpc2>.config
+└── <myinstitute>.config
+```
+
+## Scope of configs
+
+Two config types are possible:
+
+- **[Institutional config](#institutional-config)** that directs how any pipeline works on a given infrastructure.
+- **[Pipeline-specific config](#pipeline-specific-institutional-config)** that optimises how a specific pipeline works on a given infrastructure.
+
+### Institutional config
+
+An institutional config MUST be compatible with any nf-core pipeline or user.
+It defines how the pipeline interacts with the infrastructure, such as scheduling options, software environment settings, and resource limits.
+
+An institutional config SHOULD NOT define any resource defaults with `withName` or `withLabel`.
+It SHOULD provide reasonable default settings for operating on the infrastructure (e.g. `resourceLimits`, `beforeScript`, `clusterOptions`, `runOptions`).
+
+### Pipeline-specific institutional config
+
+A pipeline-specific config MAY modify the default resource values (memory, CPUs, and time).
+
+Where possible, it is RECOMMENDED to provide defaults for using locally available references and similar resources.
+
+## Naming
+
+### Size of name
+
+Institutional configs SHOULD use a short name or acronym as the config name.
+
+### Formatting
+
+Config names MUST be written, for example in file names, or referred to in documentation, in all lowercase letters or numbers.
+
+Config names MAY use an underscore.
+Config names MUST NOT use any other symbols.
+
+### Names when multiple infrastructure in a single institution
+
+When multiple computational infrastructures exist for a single institution, an institutional prefix SHOULD be used.
+
+For example, for the Max Planck Computing and Data Facilitation (MPCDF) institution that has two HPCs named `raven` and `viper`:
+
+```nextflow
+mpcdf_raven.conf
+mpcdf_viper.conf
+```
+
+## Required files
+
+An institutional config MUST consist of two files:
+
+- **`conf/<config name>.config`** for the config itself.
+- **`docs/<config name>.md`** for documentation about the config.
+
+Files for a pipeline-specific institutional config must be located:
+
+- **[`conf/pipeline/<pipeline name>/<config name>.config`](https://github.com/nf-core/configs/tree/master/conf/pipeline)**
+- **[`docs/pipeline/<pipeline name>/<config name>.md`](https://github.com/nf-core/configs/tree/master/docs/pipeline)**
+
+Furthermore, the config MUST be referred to in one additional place:
+
+- **[nf-core_custom.config](https://github.com/nf-core/configs/blob/master/nfcore_custom.config)**: so the configs can be loaded by any nf-core pipeline
+
+## Required information
+
+A config MUST have a current contact person responsible for maintaining the config.
+
+## Parameters
+
+### Required parameters
+
+A config MUST include three descriptive parameters:
+
+| Parameter                    | Purpose                                                                    |
+| ---------------------------- | -------------------------------------------------------------------------- |
+| `config_profile_description` | A short description of which infrastructure the config is used for.        |
+| `config_profile_contact`     | The name and GitHub handle of the person currently maintaining the config. |
+| `config_profile_url`         | A URL to details about the infrastructure or the institution.              |
+
+```nextflow
+params {
+    config_profile_description = 'The <name of infrastructure> cluster profile'
+    config_profile_contact     = '<maintainer name> (@<github handle>)'
+    config_profile_url         = 'https://<url>.com'
+}
+```
+
+### Optional parameters
+
+#### Backwards-compatible max parameters
+
+A config MAY also define the `max_*` parameters with the same values as the `resourceLimits` directive.
+This provides backward compatibility for older pipelines with older Nextflow versions.
+
+```nextflow
+params {
+    igenomes_ignore = true
+    max_memory      = 750.GB
+    max_cpus        = 200
+    max_time        = 30.d
+}
+```
+
+#### Custom parameters
+
+Custom config- or infrastructure-specific parameters MAY be used, such as for cluster scheduler 'account' or 'project' parameters.
+
+Custom config- or infrastructure-specific parameters MUST be documented in the config `.md` file.
+Custom config- or infrastructure-specific parameters MUST be included in an nf-schema validation scope `ignoreParams` parameter.
+
+For example:
+
+```nextflow
+validation {
+    ignoreParams = ['cluster_account']
+}
+```
+
+## Resource limits
+
+### Directive
+
+A config MUST define the maximum resource limits of a computing infrastructure using the [`resourceLimits`](https://www.nextflow.io/docs/latest/reference/process.html#resourcelimits) process directive.
+
+```nextflow
+process {
+    resourceLimits = [
+        memory: 750.GB,
+        cpus: 200,
+        time: 30.d
+    ]
+    executor = 'slurm'
+    queue    = { task.memory <= 250.GB ? (task.time <= 24.h ? 'fast' : 'long') : 'bigmem' }
+}
+```
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/configs/maintenance-and-deprecation.md
+================================================
+---
+title: Maintenance and deprecation
+subtitle: Follow config maintenance and deprecation guidelines
+markdownPlugin: addNumbersToHeadings
+weight: 1
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+## Maintenance
+
+### Primary maintainer(s) responsibility
+
+The names listed in the `config_profile_contact` SHOULD be responsible for maintaining the config as the primary maintainer.
+The primary maintainer MAY be more than one person.
+
+Primary maintainers SHOULD test any changes to configs on their infrastructure.
+Primary maintainers SHOULD merge their own pull requests with changes.
+
+If primary maintainers no longer have access to the infrastructure, they SHOULD make a best effort to transfer maintainership to another contact person who still has access.
+
+### nf-core community
+
+The nf-core community core- and maintainers teams MAY make minor modifications to configs on the nf-core/configs repository to ensure compatibility with Nextflow and the nf-core template.
+The nf-core community core- and maintainers teams MUST NOT make major changes without permission and testing from the primary contact, for example, changing conditionals for selecting queues.
+Should the primary maintainers become unresponsive, the nf-core community core- and maintainers teams MAY transfer maintainership to another, active, member of the institution willing to take the responsibility on.
+
+## Deprecation
+
+Deprecation of a config involves the deletion of all files related to that particular cluster (config, pipeline-specific configs, and documentation) from the nf-core/configs repository.
+
+### Deprecation through change of primary maintainer
+
+A primary maintainer MAY only deprecate a config if they are no longer able to maintain it and found no person to transfer maintainership to.
+
+### Deprecation through decommissioning
+
+Primary maintainers SHOULD deprecate a config if a particular infrastructure is decommissioned.
+
+### Deprecation by the nf-core community
+
+The nf-core community core- and maintainers teams MAY deprecate a config in certain circumstances.
+
+The nf-core community core- and maintainers teams MAY only deprecate a config if problems with the config affect the entire repository of configs.
+
+nf-core community core- and maintainers MUST follow the procedure below for deprecation:
+
+1. Contact the lead maintainer about fixing and testing the config via GitHub, Slack, and email (if available).
+2. Modify the config's `config_profile_description` with a large warning for users to contact the nf-core community.
+3. Deprecate the config if no contact is made by the primary maintainer or users within two months.
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/configs/overview.md
+================================================
+---
+title: Config specifications
+subtitle: nf-core/config specifications
+weight: 1
+parentWeight: 10
+---
+
+nf-core/configs are centrally-hosted Nextflow configuration files that allow preconfigured execution of all nf-core pipelines on institutional computational infrastructure.
+These specifications define the standards for writing nf-core/config configs.
+
+While these specifications are mandatory for configs contributed to the nf-core/configs repository, they also represent proven best practices for developing high-quality, maintainable Nextflow configs that can benefit any nf-core pipeline user.
+
+## Configs specifications
+
+The following specifications define standards for developing nf-core configs:
+
+- **[General](./general)**
+- **[Documentation](./documentation)**
+- **[Formatting](./formatting)**
+- **[Maintenance and deprecation](./maintenance-and-deprecation)**
+
+## Additional resources
+
+- [Migration to strict syntax](../../developing/migration-guides/strict-syntax.md)
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/pipelines/overview.md
+================================================
+---
+title: Pipelines
+subtitle: Specifications for nf-core pipelines
+weight: 1
+parentWeight: 20
+---
+
+nf-core pipelines are end-to-end analysis workflows that combine multiple tools and processes to analyze biological data.
+These specifications define the standards for developing high-quality, reproducible pipelines that can be shared and maintained by the nf-core community.
+
+The specifications are organized into **requirements** (mandatory standards all nf-core pipelines MUST follow) and **recommendations** (best practices pipelines SHOULD adopt where applicable).
+While these specifications are mandatory for pipelines contributed to the nf-core repository, they represent proven best practices for developing professional-grade Nextflow pipelines that can benefit any workflow development project.
+
+:::tip
+If you're thinking of adding a new pipeline to nf-core or contributing to an existing pipeline, see [adding a new pipeline](../../contributing/contribute-new-pipelines) and [contributing to a pipeline](../../contributing/contribute-existing-pipelines).
+:::
+
+:::danger{title="Build with the community"}
+nf-core is a community of builders, not a registry of pipelines.
+Propose your pipeline and develop with us, rather than proposing an already-complete pipeline.
+See recommendation: [Build with the community](recommendations/build_with_community) and [Propose before you build](../../contributing/contribute-new-pipelines#propose-before-you-build).
+:::
+
+## Requirements
+
+The following specifications define mandatory standards that all nf-core pipelines MUST follow:
+
+- **[Nextflow](requirements/nextflow):** Pipelines MUST be built using Nextflow and adhere to DSL2 syntax standards.
+- **[Community owned](requirements/community_owned):** Pipelines are owned collectively by the community with contributions welcomed from all members.
+- **[Identity and branding](requirements/identity_branding):** Primary development MUST occur within the nf-core GitHub organisation with appropriate branding.
+- **[Workflow specificity](requirements/workflow_specificity):** Each data or analysis type MUST have only one canonical nf-core pipeline to avoid fragmentation.
+- **[Workflow size](requirements/workflow_size):** Pipelines MUST have appropriate scope—comprehensive enough to be useful but focused enough to maintain.
+- **[Workflow name](requirements/workflow_name):** Pipeline names MUST be lowercase, use hyphens for separation, and avoid punctuation.
+- **[Use the template](requirements/use_the_template):** All pipelines MUST be built using the nf-core template and maintain synchronization through automated processes.
+- **[Software license](requirements/mit_license):** Pipelines MUST be open source and released under the MIT license.
+- **[Bundled documentation](requirements/documentation):** Comprehensive documentation MUST be bundled with the pipeline and hosted on the nf-core website.
+- **[Docker support](requirements/docker):** Software dependencies MUST be containerized using Docker with specific version tags.
+- **[Continuous integration testing](requirements/ci_testing):** Pipelines MUST implement automated CI tests to verify functionality.
+- **[Semantic versioning](requirements/semantic_versioning):** Pipelines MUST follow semantic versioning with stable release tags.
+- **[Standardised parameters](requirements/parameters):** Pipelines MUST use standardized parameter names and conventions for consistency across nf-core.
+- **[Single command](requirements/single_command):** Pipelines MUST be executable with a single command without requiring manual intervention.
+- **[Keywords](requirements/keywords):** Pipelines MUST have comprehensive documentation and appropriate GitHub repository keywords for discoverability.
+- **[Pass lint tests](requirements/linting):** Pipelines MUST pass all `nf-core pipelines lint` tests without failures.
+- **[Credits and Acknowledgements](requirements/acknowledgements):** Pipelines MUST properly acknowledge and credit prior work, tools, and contributors.
+- **[Minimum inputs](requirements/minimum_inputs):** Pipelines MUST be designed to run with minimal required input, using sensible defaults.
+- **[Use nf-core git branches](requirements/git_branches):** Pipelines MUST use standardized branch structure including `master`, `dev`, and `TEMPLATE`.
+
+## Recommendations
+
+The following specifications define best practices that all nf-core pipelines SHOULD follow where possible or appropriate:
+
+- **[Use Bioconda](recommendations/bioconda):** Software dependencies SHOULD be packaged using Bioconda and distributed through BioContainers for reproducibility.
+- **[File formats](recommendations/file_formats):** Pipelines SHOULD use community-accepted modern file formats such as CRAM for better compression and compatibility.
+- **[Testing](recommendations/testing):** Pipelines SHOULD use nf-test to verify successful completion with valid outputs using minimal test datasets.
+- **[DOIs](recommendations/dois):** Pipeline releases SHOULD be assigned digital object identifiers (DOIs) through Zenodo for citability.
+- **[Cloud compatible](recommendations/cloud_compatible):** Pipelines SHOULD be tested on cloud computing environments to ensure portability.
+- **[Publication credit](recommendations/publication_credit):** Pipeline publications SHOULD acknowledge the nf-core community and cite the nf-core framework paper.
+- **[Build with the community](recommendations/build_with_community):** Pipeline development SHOULD occur collaboratively with the community from the beginning rather than proposing complete pipelines.
+- **[Custom Docker images](recommendations/custom_containers):** Custom containers not available through BioContainers SHOULD be mirrored on quay.io for long-term reproducibility.
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/pipelines/very_important_pipelines.md
+================================================
+---
+title: Very Important Pipelines
+subtitle: Guidelines for Very Important Pipelines.
+---
+
+## Overview
+
+Widely adopted nf-core pipelines play a critical role in the ecosystem. They are widely used by the community and often act as reference for the development of the rest of the pipelines.
+
+This page defines a tier for such pipelines, called **Very Important Pipelines**, with elevated expectations around maintenance, governance, testing, and documentation. The intent is to formalise best practices that many popular pipelines already follow and to provide a clear model for long-term, sustainable pipeline development.
+
+## Scope
+
+Very Important Pipelines are standard nf-core pipelines that have reached high community adoption and visibility. All existing nf-core requirements continue to apply. This tier adds additional recommendations appropriate for pipelines with a large user and contributor base.
+
+This tier is additive, not exclusive.
+
+## Selection
+
+There are no strict thresholds. Selection is based on an overall assessment by the nf-core core team, considering factors such as:
+
+- Number of pull requests and contributors
+- Repository stars and forks
+- Pipeline age and stability
+- Issue volume and responsiveness
+- Website traffic and usage indicators
+
+Selection is expected to evolve organically as pipelines grow and mature.
+
+## Recommendations
+
+### Team and governance
+
+Very Important Pipelines should demonstrate shared ownership and active governance.
+
+Recommended practices:
+
+- A team of active co-developers
+- A dedicated GitHub team
+- Defined code owners using CODEOWNERS
+- Regular development meetings, open to the community
+- Use of milestones to plan and track releases
+- A developer focused Slack channel, separate from user support
+
+### Development and maintenance
+
+Very Important Pipelines should maintain a high standard of technical quality and currency.
+
+Recommended practices:
+
+- Regular review of default configuration usage
+- Pipeline template and tool versions kept within two releases of current
+- Automated testing coverage above eighty percent
+- Clear issue advisories when known problems are identified
+- Participation in an nf-core bytesize talk
+
+### Documentation and user experience
+
+Very Important Pipelines should set the standard for clarity and usability.
+
+Recommended practices:
+
+- A pipeline logo and associated visual assets
+- A pipeline [metro map](/docs/community/brand/workflow-schematics), declared with `manifest.diagram`
+- Extended documentation beyond the minimum requirements
+- All outputs fully described in the documentation
+- Practical usage tutorials for common workflows
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/pipelines/recommendations/bioconda.md
+================================================
+---
+title: Use Conda
+subtitle: Package software using bioconda and biocontainers.
+menu:
+  main:
+    weight: 200
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+All pipeline software SHOULD be packaged using either [Bioconda](https://bioconda.github.io/) or [conda-forge](https://conda-forge.org/).
+
+:::info{title="Rationale" collapse}
+Using conda for software packaging is strongly preferred because:
+
+- Many pipeline users may be unable to use Docker / Singularity and run using Conda
+- Conda packages are automatically packaged into Docker / Singularity images using [biocontainers](https://biocontainers.pro/) (Bioconda) or [Seqera Containers](https://seqera.io/containers/) (bioconda and conda-forge).
+- We have automation to detect new bioconda / conda-forge software releases, which can trigger automated nf-core module updates
+
+Note that all Bioconductor R packages are available via Bioconda.
+Seqera Containers makes it easy to bundle multiple conda packages together into a single container, as well as providing images for both `aarch64` and `arm64` CPU architectures.
+:::
+
+Anyone can package software tools into Bioconda / conda-forge - you do not need to be the original author of the software.
+Many nf-core developers have packaged software for conda, which benefits the wider bioinformatics community.
+
+To get help with packaging on conda, please see the [`#bioconda` slack channel](https://nfcore.slack.com/archives/CM46YC6BZ).
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/pipelines/recommendations/build_with_community.md
+================================================
+---
+title: Build with the community
+subtitle: Package software using bioconda and biocontainers.
+menu:
+  main:
+    weight: 190
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+nf-core is a community of builders, not a registry of pipelines.
+
+You SHOULD come and discuss your ideas and propose your pipeline before starting work on it, rather than proposing an already-complete pipeline.
+
+:::info{title="Rationale" collapse}
+This means that you can develop with the community, potentially finding collaborators.
+It provides a checkpoint that there are not already existing pipelines which you can contribute to, instead of starting new.
+It also means that you can check that your pipeline is suitable for nf-core before putting time into development.
+This includes any necessary adjustments, which are often easier to do early in the development process.
+:::
+
+:::tip
+See [Propose before you build](../../../contributing/contribute-new-pipelines#propose-before-you-build) for guidance on ownership, publication, and private development.
+:::
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/pipelines/recommendations/cloud_compatible.md
+================================================
+---
+title: Cloud compatible
+subtitle: Pipelines should be tested on cloud computing environments.
+menu:
+  main:
+    weight: 230
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+Pipelines SHOULD have explicit support for running in cloud environments.
+
+Pipelines SHOULD use the automated cloud-compute tests that are available for free through nf-core.
+The pipelines created with [nf-core template](/docs/nf-core-tools/pipelines/create) come with all required code to support this setup.
+
+Developers SHOULD create benchmarks for nf-core pipelines describing pricing and performance when running on cloud environments where possible.
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/pipelines/recommendations/custom_containers.md
+================================================
+---
+title: Custom Docker images
+subtitle: What to do with custom containers that are hosted on docker.io or ghcr.io
+menu:
+  main:
+    weight: 200
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+If a pipeline cannot be constructed with bioconda and therefore cannot be found on biocontainers, please contact `@core-team` on Slack to discuss the best way to proceed.
+
+Where possible, we prefer to mirror the container and host it on `quay.io` in the nf-core organisation to ensure future reproducibility.
+
+:::info{title="Rationale" collapse}
+Mirroring ensures that a container that the pipeline relies on will not be deleted by a third party in the future.
+:::
+
+To request the mirroring, please request via the [#request-core](https://nfcore.slack.com/archives/C09H6NYHR9T) channel.
+
+A core-team member will run the following commands:
+
+```bash
+docker pull <organisation>/<tool>:<tag>
+docker tag <organisation>/<tool>:<tag> quay.io/nf-core/tool:<tag>
+docker push quay.io/nf-core/tool:<tag>
+```
+
+Once this is done, please go on to the quay.io website, and check the newly updated repository's settings (that's the quay.io name for the container) and make sure that its visibility is public.
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/pipelines/recommendations/dois.md
+================================================
+---
+title: DOIs
+subtitle: Pipelines should have digital object identifiers (DOIs).
+shortTitle: DOIs
+menu:
+  main:
+    weight: 220
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+Pipelines SHOULD have digital object identifiers (DOIs) for easy referencing in literature.
+
+Each release SHOULD have a DOI generated by [Zenodo](https://zenodo.org/).
+This can be automated through linkage with the GitHub repository.
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/pipelines/recommendations/file_formats.md
+================================================
+---
+title: File formats
+subtitle: Use community accepted modern file formats.
+menu:
+  main:
+    weight: 210
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+Pipelines SHOULD work with best practice modern file formats, as accepted by the community.
+
+Where possible, genomics pipelines SHOULD generate `CRAM` alignment files by default, but SHOULD have a `--bam` option to generate `BAM` outputs if required by the user.
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/pipelines/recommendations/publication_credit.md
+================================================
+---
+title: Publication credit
+subtitle: Recognition for nf-core pipeline publications
+weight: 123
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+**The nf-core community encourages wider dissemination of nf-core pipelines via publications and presentations.**
+
+All pipeline publications and presentations, or those that describe pipelines, SHOULD give attribution to the nf-core community.
+
+All nf-core pipeline publications and presentations SHOULD cite [The nf-core framework for community-curated bioinformatics pipelines](https://www.nature.com/articles/s41587-020-0439-x):
+
+> Ewels, P.A., Peltzer, A., Fillinger, S. et al. The nf-core framework for community-curated bioinformatics pipelines. Nat Biotechnol 38, 276–278 (2020). [https://doi.org/10.1038/s41587-020-0439-x](https://doi.org/10.1038/s41587-020-0439-x)
+
+And [Empowering bioinformatics communities with Nextflow and nf-core](https://doi.org/10.1186/s13059-025-03673-9):
+
+> Langer, B. E., Amaral, A., Baudement, M.-O., Bonath, F., Charles, M., Chitneedi, P. K., Clark, E. L., Di Tommaso, P., Djebali, S., Ewels, P. A., Eynard, S., Fellows Yates, J. A., Fischer, D., Floden, E. W., Foissac, S., Gabernet, G., Garcia, M. U., Gillard, G., Gundappa, M. K., … Community, T. N.-C. (2025). Empowering bioinformatics communities with Nextflow and nf-core. Genome Biology, 26(1), 228. [https://doi.org/10.1186/s13059-025-03673-9](https://doi.org/10.1186/s13059-025-03673-9)
+
+## Community acknowledgment
+
+**At a minimum**, the nf-core community SHOULD be thanked in the acknowledgment section.
+For example, the acknowledgement from the [nf-core/clipseq](https://doi.org/10.12688/wellcomeopenres.19453.1) preprint:
+
+> We would also like to thank the nf-core team, in particular Harshil Patel, Phil Ewels and Maxime Garcia, for welcoming us to the nf-core community and their assistance in reviewing and releasing the pipeline. We would also like to thank the nf-core community for developing the nf-core infrastructure and resources for Nextflow pipelines. A full list of nf-core community members is available at https://nf-co.re/community.
+
+## Co-authorship
+
+### Whole community
+
+**Optionally**, the nf-core community MAY be included as a consortium coauthor.
+
+This option is preferred when a pipeline has made extensive use of existing nf-core pipeline components (e.g., modules and subworkflows) written by other community members who were not directly involved in the pipeline itself.
+For example, see hgtseq: [A Standard Pipeline to Study Horizontal Gene Transfer](https://doi.org/10.3390/ijms232314512).
+
+You can use the core team email address ([core@nf-co.re](mailto:core@nf-co.re)) as a contact email address if required by the journal.
+Ask the core team on Slack if need any more information.
+
+### Specific community members
+
+If members of the nf-core community have provided significant input to the creation or maintenance of a pipeline, you SHOULD consider adding them as coauthors.
+
+We also strongly recommend transparency when working on a project where the pipeline plays a significant role.
+If you plan to write a paper about a pipeline, you SHOULD share this with the community in the pipeline-specific channel on the nf-core Slack workspace prior to and during the manuscript's writing.
+
+You SHOULD invite contributors to self-report their roles and discuss authorship expectations within the project group.
+
+If your pipeline publication or presentation is an extension of a community pipeline, please discuss authorship with the main developers.
+
+### Requirements for specific contributor co-authorship
+
+Determining fair guidelines for authorship in community-driven projects, especially those involving diverse contributors, can be challenging.
+
+Based on [ICMJE's recommendations](https://www.icmje.org/recommendations/) for authorship, we suggest you evaluate the inclusion of contributors as coauthors based on the following four criteria:
+
+    - Substantial contributions to the conception or design of the pipeline; or the acquisition, analysis, or interpretation of data used to test/demo the pipeline; AND
+    - Drafting the work or reviewing it critically for important intellectual content; AND
+    - Final approval of the version to be published; AND
+    - Agreement to be accountable for all aspects of the work in ensuring that questions related to the accuracy or integrity of any part of the work are appropriately investigated and resolved.
+
+:::tip
+There are many different types of contributions in nf-core and these criteria may not fit every situation.
+If in doubt, we encourage authorship decisions to favor inclusivity and equity.
+:::
+
+See [Publications](https://nf-co.re/publications) for more examples of nf-core and nf-core pipeline publications.
+
+:::note
+If you’re unsure how to acknowledge **nf-core** in your publication or presentation, feel free to ping the `@core-team` on Slack for advice.
+:::
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/pipelines/recommendations/testing.md
+================================================
+---
+title: Testing
+subtitle: Use nf-test to validate pipeline
+weight: 210
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+Pipelines SHOULD use nf-test for valid pipeline testing.
+
+All pipelines SHOULD support nf-test and use it for pipeline level tests.
+Additional tests for local subworkflows and local modules are RECOMMENDED.
+Modules and subworkflows from nf-core/modules SHOULD already include nf-tests which can also be used within the pipeline.
+
+:::info{title="Rationale" collapse}
+Pipeline level tests facilitate more reliable and reproducible pipelines by ensuring the pipeline produces identical results with every run.
+:::
+
+You MUST add pipeline tests that work with `-profile test` and you SHOULD reuse this profile within one nf-test.
+
+### Pipeline nf-test overview and structure
+
+Within the base directory of the repository, there is a configuration file for nf-test, named `nf-test.config`.
+This will set the following options:
+
+- Set the `testsDir` to the base of the repository so it includes all files
+- Set the `workDir` to `NFT_WORKDIR` if it is set, otherwise it will default to `.nf-test`
+- Add an additional configuration file specific for nf-test located in `tests/nextflow.config`
+- Set the default profile(s) for nf-test to include `test` (this can be overridden on the command line or in the test files `*.nf.test`. See nf-test docs about [managing profiles](https://www.nf-test.com/docs/configuration/#managing-profiles).)
+- Set filenames that should trigger a full test run when modified (`nextflow.config`, `nf-test.config`, `conf/test.config`, `tests/nextflow.config`)
+- Load the necessary plugins (`nft-utils` is used for parsing the output of the pipeline, and other plugins can be added as needed ie `nft-bam`, `nft-vcf`...)
+
+The `tests/` folder contains all nf-test related files.
+
+The `.nftignore` file that lists files that should be ignored by nf-test using the `nft-utils` plugin.
+Within the nf-test specific configuration file (`tests/nextflow.config`), you can add specific requirements for running nf-tests but this should not include parameters or options as these should be available in all contexts.
+The default pipeline level test (`main.nf.test`) is used to test the pipeline with the profile test, and should be run once to capture the output of the pipeline.
+That will generate snapshots (`main.nf.test.snap`) that will be used to compare the output of the pipeline with the expected output.
+Additional nf-test file must contain related pipeline tests which tests for a single set up.
+It makes it easier to launch related pipeline tests at once.
+Each nf-test file should be named after the set-up it tests in the following format:
+
+```tree
+tests
+├─ alignment-pair-end.nf.test
+├─ alignment-single-end.nf.test
+└─ default.nf.test
+```
+
+### Pipeline nf-tests additional guidance
+
+The same guidelines for test profiles, test data and nf-test also apply to pipeline tests.
+In addition, the following guidelines apply:
+
+- To ensure all output files are caught, the `params.outdir` should be set to the nf-test variable `outputDir`
+- To ensure all output files are caught, it is highly recommended to use the `nft-utils` plugin to parse the output of the pipeline.
+- To ensure a proper execution of the pipeline is captured, it is recommended to capture the number of successful tasks.
+- To ensure that all output files are captured, it is recommended to run the tests once, and rerun to verify they're stable.
+  - If not feasible, such files can be added to the `.nftignore` file.
+
+```nextflow title="main.nf.test"
+nextflow_pipeline {
+
+    name "Test pipeline"
+    script "../main.nf"
+    tag "pipeline"
+
+    test("-profile test") {
+
+        when {
+            params {
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            // stable_name: All files + folders in ${params.outdir}/ with a stable name
+            def stable_name = getAllFilesFromDir(params.outdir, relative: true, includeDir: true, ignore: ['pipeline_info/*.{html,json,txt}'])
+            // stable_path: All files in ${params.outdir}/ with stable content
+            def stable_path = getAllFilesFromDir(params.outdir, ignoreFile: 'tests/.nftignore')
+            assertAll(
+                { assert workflow.success},
+                { assert snapshot(
+                    // Number of successful tasks
+                    workflow.trace.succeeded().size(),
+                    // pipeline versions.yml file for multiqc from which Nextflow version is removed because we tests pipelines on multiple Nextflow versions
+                    removeNextflowVersion("$outputDir/pipeline_info/nf_core_{{ short_name }}_software_mqc_versions.yml"),
+                    // All stable path name, with a relative path
+                    stable_name,
+                    // All files with stable contents
+                    stable_path
+                ).match() }
+            )
+        }
+    }
+}
+```
+
+`stable_name` capture all of the stable files and folders in the output directory.
+`stable_path` capture all of the stable files in the output directory, ignoring the files listed in the `.nftignore` file.
+
+Additional plugins can be used if files with unstable content can be read using a nf-test plugin.
+For example for BAM and CRAM files the `nft-bam` plugin is used, while the `nft-vcf` plugin is also used, both in conjonction with `nft-utils`:
+
+```nextflow
+nextflow_pipeline {
+
+    name "Test pipeline"
+    script "../main.nf"
+    tag "pipeline"
+
+    test("-profile test") {
+
+        when {
+            params {
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            // stable_name: All files + folders in ${params.outdir}/ with a stable name
+            def stable_name = getAllFilesFromDir(params.outdir, relative: true, includeDir: true, ignore: ['pipeline_info/*.{html,json,txt}'])
+            // stable_path: All files in ${params.outdir}/ with stable content
+            def stable_path = getAllFilesFromDir(params.outdir, ignoreFile: 'tests/.nftignore')
+            // bam_files: All bam files
+            def bam_files  = getAllFilesFromDir(params.outdir, include: ['**/*.bam'])
+            // cram_files: All cram files
+            def cram_files  = getAllFilesFromDir(params.outdir, include: ['**/*.cram'])
+            // Fasta file for cram verification with nft-bam
+            def fasta_base  = 'https://raw.githubusercontent.com/nf-core/test-datasets/modules/data/'
+            def fasta       = fasta_base + 'genomics/homo_sapiens/genome/genome.fasta'
+            // vcf_files: All vcf files
+            def vcf_files  = getAllFilesFromDir(params.outdir, include: ['**/*.vcf.gz'])
+            assertAll(
+                { assert workflow.success},
+                { assert snapshot(
+                    // Number of successful tasks
+                    workflow.trace.succeeded().size(),
+                    // pipeline versions.yml file for multiqc from which Nextflow version is removed because we tests pipelines on multiple Nextflow versions
+                    removeNextflowVersion("$outputDir/pipeline_info/nf_core_{{ short_name }}_software_mqc_versions.yml"),
+                    // All stable path name, with a relative path
+                    stable_name,
+                    // All files with stable contents
+                    stable_path,
+                    // All bam files
+                    bam_files.collect { file -> [file.getName(), bam(file.toString()).readsMD5] },
+                    // All cram files
+                    cram_files.collect { file -> [file.getName(), cram(file.toString(), fasta).readsMD5] },
+                    // All vcf files
+                    vcf_files.collect { file -> [file.getName(), path(file.toString()).vcf.variantsMD5] }
+                ).match() }
+            )
+        }
+    }
+}
+```
+
+The lists generated by nft-utils can be empty, and are therefore including an empty line with trailing whitespace in the snapshot.
+It should be removed from the test, but a ternary operator can be used to avoid this and display a string instead of an empty list:
+
+```nextflow
+stable_path.isEmpty() ? 'No files with stable names' : stable_path
+```
+
+This could be useful when the same structure for the test is copied over from one test to another.
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/pipelines/requirements/acknowledgements.md
+================================================
+---
+title: Credits and Acknowledgements
+subtitle: Pipelines must properly acknowledge prior work.
+menu:
+  main:
+    weight: 140
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+Where previous work from other pipelines or projects is used within a pipeline, the original author(s) MUST be properly acknowledged.
+
+The following practices SHOULD be followed to ensure proper acknowledgement:
+
+- Send the original authors a message via Slack to inform them of your use of their work. Check with them to see how they would like to be acknowledged.
+- Check the license of their code and graphics components and ensure you obey the rules that this license imposes (e.g., `CC-BY` requires attribution of the original creator).
+- If you use portions of pipeline code, even small pieces:
+  - Link to the original repository and authors.
+  - Leave existing credits and acknowledgement sections intact - there may be more than just a single author involved.
+- If you find bugs or issues, report and fix them upstream in the main project.
+
+If in doubt about what to do, ask the nf-core community about it on Slack.
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/pipelines/requirements/ci_testing.md
+================================================
+---
+title: Continuous integration testing
+subtitle: Pipelines must run CI tests.
+shortTitle: CI testing
+menu:
+  main:
+    weight: 80
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+Pipelines MUST have automated continuous integration testing running using GitHub Actions.
+There MUST also be CI tests using AWS (`test` and `test_full`).
+
+There MUST be a config `profile` called `test` that SHOULD be as comprehensive as possible - that is, it SHOULD run as much of the pipeline as possible.
+It SHOULD use as tiny a test data set as possible (even if the output that it creates is meaningless).
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/pipelines/requirements/community_owned.md
+================================================
+---
+title: Community owned
+subtitle: Pipelines are owned by the community.
+menu:
+  main:
+    weight: 4
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+:::info{title="Rationale" collapse}
+The nf-core community was founded to allow different groups to collaborate on pipelines.
+One of the strengths of this approach is that pipelines are not tied to a specific group or individual.
+This means that as people's time commitments and funding change, maintenance of a pipeline can shift between groups and stay up to date.
+:::
+
+By adding a pipeline to nf-core, you MUST agree to working in our collaborative ecosystem:
+
+- You MUST be willing to work with other contributors
+- Decisions about the pipeline will be made based on community consensus (with final say from core team and steering if needed, see [governance](/governance))
+- Other people MAY add features and make releases
+
+The following are explicitly permitted:
+
+- Publication of the pipeline by the primary developers
+- Use and publicity of the pipeline and nf-core
+
+:::tip{title="Planning to publish?"}
+You can propose a pipeline to nf-core before you publish a paper or thesis about it.
+See [Ownership and publication](../../../contributing/contribute-new-pipelines#ownership-and-publication).
+:::
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/pipelines/requirements/docker.md
+================================================
+---
+title: Docker Support
+subtitle: Software must be bundled using Docker and versioned.
+menu:
+  main:
+    weight: 70
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+Pipelines MUST have all software bundled using [Docker](https://www.docker.com/) - that is, it MUST be possible to run the pipeline with `-profile docker` and have all software requirements satisfied.
+
+All containers MUST have specific, stable versions pinned.
+Software versions MUST be static and stable.
+Labels such as `latest`, `dev`, `master` and so on are not reproducible over time and MUST NOT be used.
+
+:::note
+Tools SHOULD be packaged with Bioconda / Conda-forge if possible.
+Docker and Singularity images can then be automatically created.
+See the ["Use Conda" recommendation](../recommendations/bioconda).
+
+If packaging with Conda is impossible and a custom docker image MUST be used,
+please contact the nf-core `@core-team`.
+See the ["Custom Docker images" recomendation](../recommendations/custom_containers)
+:::
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/pipelines/requirements/documentation.md
+================================================
+---
+title: Bundled documentation
+subtitle: Pipeline documentation must be hosted on the nf-core website
+menu:
+  main:
+    weight: 60
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+All documentation MUST be bundled with the pipeline code in the main repository, within a directory called `docs`.
+
+Documentation MUST be hosted only on the nf-core website and GitHub.
+Hosting the documentation at a second location (such as custom readthedocs website, or GitHub pages) MUST NOT be permitted.
+
+:::info{title="Rationale" collapse}
+This ensures that users of nf-core pipelines can always intuitively find the documentation for all nf-core pipelines in the same way, providing a consistent user experience.
+:::
+
+Documentation MUST include at least the following files:
+
+- `README.md`
+- `docs/usage.md`
+- `docs/output.md`
+
+Additional markdown pages (e.g., tutorials, FAQs) MAY be added under directories called `docs/usage/` or `docs/output/`, and will be automatically rendered on the nf-core website pipeline page as sub-pages of the corresponding section. These will be only listed in the sidebar. Providing links to the sub-pages within the main `usage.md` or `output.md` is highly recommended.
+Markdown files elsewhere in `docs/` are not rendered on the website: such a page displays correctly on GitHub but returns a 404 on nf-co.re.
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/pipelines/requirements/git_branches.md
+================================================
+---
+title: Use nf-core git branches
+subtitle: Use `master|main`, `dev` and `TEMPLATE`.
+menu:
+  main:
+    weight: 160
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+The latest stable release MUST be on the main `main` or `master` branch.
+No additional changes SHOULD be pushed to master after each release.
+
+The main development code MUST be kept in a branch called `dev`.
+The nf-core `dev` branch SHOULD be set as the default branch up until the first release.
+
+For minor bugfixes a `patch` branch MAY be used and merged directly into `master|main`, leaving `dev` for continued development work.
+
+The `TEMPLATE` branch MUST only contain vanilla nf-core template code.
+It is used for automated synchronisation of template updates.
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/pipelines/requirements/identity_branding.md
+================================================
+---
+title: Identity and branding
+subtitle: Primary development must on the nf-core organisation.
+menu:
+  main:
+    weight: 5
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+All nf-core pipelines are [community owned](/docs/guidelines/pipelines/requirements/community_owned).
+nf-core pipelines MUST be owned by nf-core, and nf-core alone.
+
+:::info{title="Rationale" collapse}
+At its inception, the first step was to remove institutional branding from existing workflows and migrate them to the nf-core organisation and nf-core branding.
+This was done to remove institutional and organisational ownership of pipelines and code, to encourage collaboration and openness.
+:::
+
+Pipelines MAY be forked on GitHub for personal development work, but the nf-core repository MUST be the primary source for all development.
+
+Specifically:
+
+### The nf-core repository must be set as the head repo
+
+Personal or organisation repos MUST show on GitHub as being forked from nf-core, not the other way around.
+This clarifies where the primary development location is.
+It also means that any pull-requests that are created will automatically select the nf-core repository as the target.
+
+When new pipelines are added to nf-core, the repository SHOULD be moved to nf-core instead of being forked.
+
+If you have already forked your pipeline to nf-core, you can [email GitHub support](https://support.github.com/contact?subject=Reroute%20a%20Fork&tags=rr-forks) and request that they reroute the fork.
+
+### Disable GitHub features for forks
+
+To encourage contributors to focus on the nf-core repository, you SHOULD disable GitHub issues, wiki, and projects on your forked repository.
+You'll find these options under the GitHub repository settings.
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/pipelines/requirements/keywords.md
+================================================
+---
+title: Keywords
+subtitle: Excellent documentation and GitHub repository keywords.
+menu:
+  main:
+    weight: 120
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+Pipelines SHOULD have excellent documentation.
+
+Repositories SHOULD have [GitHub Topics](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/classifying-your-repository-with-topics) set on the nf-core repository.
+
+:::info{title="Rationale" collapse}
+GitHub Topics are shown on the nf-core website and used for categorisation and searching.
+They are important for workflow visibility and findability.
+:::
+
+Topics MAY be related to the workflow, tools, data or any related aspect.
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/pipelines/requirements/linting.md
+================================================
+---
+title: Pass lint tests
+subtitle: The pipeline must not have any failures in the `nf-core pipelines lint` tests
+menu:
+  main:
+    weight: 130
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+The pipeline MUST NOT have any failures in the `nf-core pipelines lint` tests.
+
+The `nf-core pipelines lint` command MUST be run by continuous integration tests on GitHub Actions and MUST be passing before release.
+
+:::info{title="Rationale" collapse}
+In order to automate and standardise the nf-core best practices, we have built a code linting tool.
+These tests are run by the [nf-core/tools](https://github.com/nf-core/tools) package to ensure consistent quality and adherence to community standards across all pipelines.
+:::
+
+You can see the list of tests and how to pass them on the [error codes page](https://nf-co.re/tools).
+
+In exceptional circumstances, certain tests MAY be ignored using `nf-core.yml`, if agreed upon by the community.
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/pipelines/requirements/minimum_inputs.md
+================================================
+---
+title: Minimum inputs
+subtitle: Pipelines should be able to run with as little input as possible.
+menu:
+  main:
+    weight: 150
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+Pipelines MAY accept as many input files as needed, but it SHOULD be possible to run with as few as possible.
+
+Pipelines SHOULD auto-generate missing reference files where possible.
+For example, given a reference genome Fasta file a pipeline would build the reference index files.
+The pipeline SHOULD also be able to optionally accept the reference index files if available.
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/pipelines/requirements/mit_license.md
+================================================
+---
+title: Software license
+subtitle: Pipelines must open source, released with the MIT license.
+shortTitle: MIT license
+menu:
+  main:
+    weight: 50
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+All nf-core pipelines MUST be released with an [MIT license](https://choosealicense.com/licenses/mit/).
+
+Other scripts MUST NOT be bundled within the workflow if they have a different or incompatible license (for example, in the `bin` directory).
+If you need such a script, even a simple one, it SHOULD be released on bioconda instead and referenced like any other software.
+
+If adding to bioconda is not possible, custom script files written explicitly for the pipeline MUST include a comment at the top with the license information matching that of the pipeline.
+See [here](https://github.com/nf-core/mag/blob/61c23fe8914503acabf537bef3682f5b84dc7bc0/bin/combine_tables.py#L3-L4) for an example.
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/pipelines/requirements/nextflow.md
+================================================
+---
+title: Nextflow
+subtitle: Pipelines must be built with Nextflow
+menu:
+  main:
+    weight: 3
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+Pipelines MUST be built with Nextflow.
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/pipelines/requirements/parameters.md
+================================================
+---
+title: Standardised parameters
+subtitle: Strive to have standardised usage.
+menu:
+  main:
+    weight: 100
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+Pipelines SHOULD use the same command line option names as other pipelines for comparable options where possible.
+For example, `--input` and `--genome`.
+
+Parameter names SHOULD work in a similar way across pipelines.
+For example, `--input` typically takes a `.csv` sample sheet file where appropriate.
+
+> We're planning to build a tool that lists every parameter used by every pipeline, so that you can check for existing parameters with similar names
+> You can track the progress of this feature request here: [nf-core/website#1251](https://github.com/nf-core/website/issues/1251)
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/pipelines/requirements/ro_crate.md
+================================================
+---
+title: Research Object Crate
+subtitle: Pipelines must come with their own Research Object (RO) Crate
+shortTitle: RO Crate
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+All nf-core pipelines MUST come with their own Research Object (RO) Crate.
+
+:::info{title="Rationale" collapse}
+RO Crate is an open-source standard which we use to describe our pipelines and their components in a structured way and helps with automated provenance tracking.
+:::
+
+:::note
+The RO Crate generated with nf-core/tools describes the pipeline as a whole, not pipeline runs.
+For that kind of provenance, use the new [nf-prov plugin](https://github.com/nextflow-io/nf-prov), which is currently in development.
+:::
+
+More information can be found [here](https://www.researchobject.org/ro-crate/).
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/pipelines/requirements/semantic_versioning.md
+================================================
+---
+title: Semantic versioning
+subtitle: Pipelines must use semantic versioning.
+menu:
+  main:
+    weight: 90
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+- Pipelines MUST be released with stable release tags.
+- Releases MUST use GitHub releases and include a [detailed changelog](https://keepachangelog.com/en/1.0.0/) file.
+- The first release of a pipeline SHOULD be version `1.0.0` (pre-releases are strongly discouraged).
+- Release version tags MUST be numerical only (no `v` prefix) and MUST follow [semantic versioning](https://semver.org/) rules: `[major].[minor].[patch]`
+
+## Semantic Versioning Criteria
+
+When deciding on the release type, consider the impact on users and whether they need to make changes to their existing workflows or configurations.
+If in doubt, opt for a higher version increment to clearly communicate the extent of changes to users.
+
+Classify your release according to the highest applicable category in this order: **Major**, **Minor**, then **Patch**.
+A single match in a higher category overrides all lower categories.
+
+### Major Release (e.g., 1.4.3 to 2.0.0)
+
+Changes that are **not backwards compatible** and may require users to adjust their existing workflows or configurations.
+
+- **Breaking Changes**:
+  - Modifications to pipeline user interaction that are not backwards compatible.
+  - Renaming or deprecation of existing parameter(s).
+  - Changes to input sample sheet specifications (adding, dropping, or renaming mandatory columns).
+  - Major alterations to existing output formats (e.g., BAM to CRAM, or changed TSV headers names) or directory structures.
+  - Removal of previously supported features or tools.
+  - Upgrades to dependencies that introduce breaking changes. For example if the new version of the tool requires additional parameters, removes parameters passed by the pipeline, or changes its outputs in a way that necessitates changes to module output definitions.
+
+:::note
+A major release does not necessarily require new functionality; it can result solely from breaking changes.
+:::
+
+### Minor Release (e.g., 1.4.3 to 1.5.0)
+
+Introduction of new features that are **backwards compatible** and do not alter existing functionality.
+
+- **Feature Additions**:
+  - Adding new parameters that introduce additional functionality or options to existing modules (without fundamentally changing output file types or structure).
+  - Incorporating new optional or default processes without changing user interaction with previous steps.
+  - Introducing new output files or metrics without modifying existing ones.
+  - Supporting new input formats or data types without removing support for old ones.
+- **Improvements**:
+  - Implementing performance enhancements that don't affect the pipeline's interface (e.g. refined default memory or CPU requirements).
+  - Expanding documentation or adding new examples without altering core functionality.
+  - A template update to a newer nf-core template.
+
+### Patch Release (e.g., 1.4.3 to 1.4.4)
+
+Minor changes that do not affect user interaction or existing functionality.
+
+- **Bug Fixes**:
+  - Correcting minor bugs that do not change how the user interacts with the pipeline.
+  - Fixing the logic of pipeline operators to ensure correct inputs for a process.
+  - Inserting missing arguments into process command lines that should have existed before (but without modifying output file types/output file content structure).
+- **Updates and Corrections**:
+  - Updating a container build version of a tool without changing the tool's version itself (e.g. so it can execute correctly).
+  - Correcting typos in documentation or code comments.
+  - Updating metadata or non-functional elements (e.g., README, CONTRIBUTING files).
+  - Making minor adjustments to log messages or error handling.
+  - Applying small optimizations that don't affect functionality or user interaction.
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/pipelines/requirements/single_command.md
+================================================
+---
+title: Single command
+subtitle: Pipelines should run in a single command.
+menu:
+  main:
+    weight: 110
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+Every nf-core pipeline repository MUST contain a single pipeline.
+That is, there MUST be a `main.nf` file that is the single way to launch a pipeline.
+
+- It is acceptable to have multiple 'tracks' within the pipeline, selectable with configuration options.
+- It is acceptable to have workflows that use the output of another nf-core pipeline as input.
+
+It MUST be possible to run all parts of the workflow using `nextflow run nf-core/<pipeline>`, without any specific filename.
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/pipelines/requirements/use_the_template.md
+================================================
+---
+title: Use the template
+subtitle: All nf-core pipelines must be built using the nf-core template.
+menu:
+  main:
+    weight: 40
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+All nf-core pipelines MUST be built using the nf-core template.
+
+:::note
+If you plan to contribute your pipeline to nf-core, propose it to the community before you create it.
+See [Propose before you build](../../../contributing/contribute-new-pipelines#propose-before-you-build).
+:::
+
+Workflows MUST be started using the `nf-core pipelines create` command which makes a new git repository and the initial commits and branches.
+This ensures that the automated sync process that keeps all nf-core pipelines up to date can work.
+See the [sync docs](/docs/tutorials/sync/overview) for details.
+
+:::info{title="Rationale" collapse}
+The automated sync process relies on specific git history and branch structures created by the `nf-core pipelines create` command.
+Without this initial setup, the sync tool cannot properly track and merge template updates.
+:::
+
+Workflow authors SHOULD follow nf-core conventions for filenames and code locations where possible.
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/pipelines/requirements/workflow_name.md
+================================================
+---
+title: Workflow name
+subtitle: Names should be lower case and without punctuation.
+menu:
+  main:
+    weight: 35
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+All nf-core pipelines MUST have consistent naming that adheres to the following rules:
+
+- Lower case only
+- No special characters (a-z only)
+- Descriptive and intuitive
+- MUST NOT clash with different data or analysis types
+
+:::info{title="Rationale" collapse}
+The first two points maximise compatibility with other platforms, so that the pipeline assets are named consistently across systems.
+:::
+
+Names SHOULD be self-descriptive towards the data or analysis type the pipeline will be using or performing.
+Users of the pipeline SHOULD be able to get a good idea of what the pipeline does from just the name.
+
+Names MUST be approved by the nf-core community [(nf-core/proposals)](https://github.com/nf-core/proposals/issues).
+
+Pipelines SHOULD be referred to with the `nf-core` prefix in written materials, for example `nf-core/yourpipeline`.
+
+:::note
+In _very_ rare occasions, we may be willing to bend this requirement.
+This has happened in the past when
+a pipeline predates nf-core or comes with a substantial existing community.
+This has happened for only a small handful of pipelines out of the >100 that we have in the community.
+:::
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/pipelines/requirements/workflow_size.md
+================================================
+---
+title: Workflow size
+subtitle: Not too big, not too small
+menu:
+  main:
+    weight: 30
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+nf-core pipelines SHOULD follow a _"not too big, not too small"_ rule.
+
+Workflows SHOULD contain at least three processes and be simple enough to run that a new user can realistically run the pipeline after spending ten minutes reading the docs.
+
+Pipelines SHOULD be general enough to be of use to multiple groups and research projects, but comprehensive enough to cover most steps in a primary analysis.
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/pipelines/requirements/workflow_specificity.md
+================================================
+---
+title: Workflow specificity
+subtitle: There should only be a single pipeline per data / analysis type.
+menu:
+  main:
+    weight: 20
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+Different pipelines MUST NOT overlap one another: there MUST be only a single pipeline for a given data and analysis type.
+
+If the purpose of the pipeline tasks and results are different, then this MUST be a separate pipeline.
+
+Different sets of tools to perform comparable analysis SHOULD be added to the existing pipeline instead of creating a new pipeline.
+
+:::info{title="Rationale" collapse}
+The nf-core community was founded to allow different groups to collaborate on pipelines instead of reinventing the same workflows in each institute.
+Maintaining a single pipeline per analysis type reduces duplication, consolidates community effort, and ensures better long-term maintenance and support.
+:::
+
+If in doubt, you can always ask on the [`#help`](https://nfcore.slack.com/channels/help) nf-core Slack channel, which is designed for exactly these kinds of discussions.
+
+:::danger
+If you build a pipeline privately before you propose it, it might duplicate an existing or proposed pipeline.
+If that happens, you may be asked to contribute to the other pipeline instead.
+See [Propose before you build](../../../contributing/contribute-new-pipelines#propose-before-you-build).
+:::
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/reviews/commit-strategy.md
+================================================
+---
+title: Commit strategy
+subtitle: Best practices for managing commits and merges
+weight: 5
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+## Merge commit preference
+
+We prefer to use merge commits when merging pull requests.
+This approach helps avoid merge conflicts when multiple people are working with overlapping feature branches.
+
+:::info{title="Rationale" collapse}
+While merge commits create a more verbose git history, they make it much easier to manage parallel development.
+When multiple contributors are working on related features or pulling from overlapping branches, merge commits preserve the individual branch histories and reduce the likelihood of conflicts.
+:::
+
+## Commit history philosophy
+
+We prefer verbose commit histories but easy merges.
+
+This means:
+
+- Individual commits within a pull request can be small and frequent
+- The full development history is preserved
+- Each merge creates a clear record of when features were integrated
+- Conflicts are minimized through the merge commit strategy
+
+## Feature branch cleanup
+
+Feature branches SHOULD be immediately deleted after merge.
+
+The easiest way to ensure this happens is to enable the automatic deletion feature in your GitHub repository settings.
+This keeps the repository clean and makes it clear which work is complete.
+
+:::note
+Squashing commits in a PR before merging is acceptable if preferred by the individuals working on that pull request.
+The key is to choose an approach that works for your team while maintaining a clear history.
+:::
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/reviews/overview.md
+================================================
+---
+title: Review guidelines
+subtitle: Best practices for reviewing contributions
+weight: 1
+parentWeight: 30
+---
+
+Pull request reviews are essential to maintaining code quality and fostering collaboration in the nf-core community.
+These guidelines help ensure that reviews are thorough, timely, and constructive while keeping development momentum moving forward.
+
+The specifications define best practices for requesting reviews, approving and merging pull requests, managing reviewer feedback, and handling commits.
+While these guidelines apply to all nf-core repositories, they represent proven practices for collaborative software development that can benefit any open-source project.
+
+:::tip
+New to reviewing pull requests?
+Start with our [contribution guide](/docs/tutorials/contributing_to_nf-core/overview) to learn the basics of the review process.
+:::
+
+## Guidelines
+
+The following specifications define best practices for the pull request review process:
+
+- **[Request reviewers and feedback](/docs/guidelines/reviews/request-reviewers):** Best practices for actively requesting reviews through Slack channels and encouraging collaborative improvements to pull requests.
+- **[Rapid merge after review](/docs/guidelines/reviews/rapid-merge):** Guidelines for merging pull requests promptly after approval, including exceptions for releases and handling major changes during review.
+- **[Review process scope](/docs/guidelines/reviews/review-scope):** Guidelines for managing review feedback, dismissing outdated reviews, addressing open questions, and handling abandoned reviews.
+- **[Commit strategy](/docs/guidelines/reviews/commit-strategy):** Best practices for using merge commits, maintaining commit history, and cleaning up feature branches after merging.
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/reviews/rapid-merge.md
+================================================
+---
+title: Rapid merge after review
+subtitle: Guidelines for merging pull requests after approval
+weight: 3
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+## Pull request rapid merge after review
+
+To maintain momentum and avoid unnecessary delays, authors and reviewers SHOULD merge pull requests promptly after receiving approval.
+
+A pull request SHOULD be merged after:
+
+- One positive review has been received, AND
+- There are no obvious open questions or unresolved concerns
+
+## Exceptions
+
+### Release pull requests
+
+Pull requests to the master branch for releases have stricter requirements:
+
+- MUST receive **two** positive reviews before merging
+
+### First releases
+
+Pseudo pull requests to master for [first releases](/docs/tutorials/adding_a_pipeline/first_release) have special requirements:
+
+- MUST receive **at least one review from core or maintainer team**
+
+## Addressing major change reviews
+
+When significant changes occur during the review process:
+
+- If there is a major change in any type of PR (from modules to pipelines), developers SHOULD request a second review
+- Either the author or reviewer can request this additional review
+
+### Reviewer reservations
+
+If a reviewer has strong reservations about proposed changes:
+
+- The reviewer SHOULD NOT leave only a comment or approval
+- The reviewer SHOULD leave a "request changes" review instead
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/reviews/request-reviewers.md
+================================================
+---
+title: Request reviewers and feedback
+subtitle: Best practices for requesting and engaging reviewers
+weight: 2
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+## Actively request reviewers and feedback
+
+Pull request authors and reviewers SHOULD proactively request help for review in the nf-core Slack workspace.
+
+For general pull request reviews, use the `#request-review` channel.
+For pipeline release reviews specifically, please use the [#release-review-trading](https://nfcore.slack.com/archives/C08K66XCZSL) channel.
+
+:::tip
+Requesting reviews in the appropriate Slack channel helps ensure your pull request gets timely attention from community members with relevant expertise.
+:::
+
+## Collaborative improvements
+
+We encourage collaboration on pull requests.
+Other contributors are welcome to:
+
+- Fix linting errors identified by automated checks
+- Make improvements to the code if necessary
+- Mention relevant bot commands to help resolve issues
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/reviews/review-scope.md
+================================================
+---
+title: Review process scope
+subtitle: Guidelines for managing review feedback and resolution
+weight: 4
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+## Managing review feedback
+
+The review process should be flexible and pragmatic while ensuring code quality.
+These guidelines help balance thoroughness with forward progress.
+
+## Dismissing outdated reviews
+
+**Request changes** reviews MAY be [dismissed](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/dismissing-a-pull-request-review) by the PR author if considered out of date and resolved.
+
+## Addressing open questions
+
+Pull requests that have approving reviews but remaining open questions MAY be merged by the author after addressing the questions to a common-sense level of satisfaction.
+
+Not every question requires a perfect answer before merging.
+Use reasonable judgment to determine when concerns have been adequately addressed.
+
+## Handling abandoned reviews
+
+If a PR has comments from one reviewer with open questions, and they request to re-review but do not perform the re-review:
+
+- The PR MAY be merged if the first reviewer does not finish the review after **3 months**
+- The PR must have received an independent approval from someone else
+
+:::tip
+If you find yourself waiting for a re-review, consider:
+
+- Following up with the reviewer in Slack
+- Requesting review from additional community members
+- Clearly documenting how you addressed the original concerns
+  :::
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/test-data/general.md
+================================================
+---
+title: General
+subtitle: General guidelines for nf-core test data
+shortTitle: General
+weight: 2
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+## Replication of test data
+
+New test data files within a branch (modules or pipelines) SHOULD NOT replicate existing test data unless absolutely necessary.
+
+Files that can be generated from upstream files SHOULD be derived from existing test data on the test-datasets branch.
+For example, if a particular bioinformatic index file is needed for a tool, index an existing FASTA file from the test-datasets branch rather than uploading a new index file.
+
+:::info{title="Rationale" collapse}
+CI tests for nf-core modules, subworkflows, or pipelines are not required to produce meaningful output.
+
+The main goal of nf-core CI tests is to ensure that a given tool executes without errors.
+
+A test may produce nonsense output or find nothing, as long as the tool does not crash or produce an error.
+
+You SHOULD reuse existing test data as much as possible to reduce the size of the test dataset repository.
+
+You SHOULD upload new test data only if there is no other option within the existing test-data archive.
+:::
+
+## Size of test data
+
+Test data SHOULD be as small as possible.
+
+Test data files MUST NOT exceed the GitHub file size maximum.
+
+Data SHOULD be sub-sampled as aggressively as possible while still allowing the tool to execute successfully.
+
+## License of test data
+
+Test data MUST be publicly available and have licenses that allow public reuse.
+
+## Documentation of test data
+
+Test data files SHOULD be described in the given branch's README file.
+
+The README SHOULD include the source of the data, how it was generated, and license information.
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/test-data/modules.md
+================================================
+---
+title: Modules
+subtitle: Test data guidelines specific to nf-core modules
+shortTitle: Modules
+weight: 3
+---
+
+The keywords "MUST", "MUST NOT", "SHOULD", etc. are to be interpreted as described in [RFC 2119](https://tools.ietf.org/html/rfc2119).
+
+## Reuse of existing test data
+
+Pre-existing files from [`nf-core/test-datasets`](https://github.com/nf-core/test-datasets/tree/modules/data) MUST be reused if at all possible to keep the size of the test data repository minimal.
+
+If appropriate test data does not exist in the `modules` branch of [`nf-core/test-datasets`](https://github.com/nf-core/test-datasets/tree/modules/data), contact the nf-core community on the [nf-core Slack `#modules` channel](https://nfcore.slack.com/channels/modules) to discuss possible options.
+
+## Test data alternatives for large datasets
+
+Adding test data may not be possible for some modules if the input data is too large or requires a local database.
+
+In these scenarios, use the Nextflow [`stub`](https://docs.seqera.io/nextflow/process#stub) feature to test the module.
+
+Refer to the [`gtdbtk/classify`](https://github.com/nf-core/modules/blob/79d38a306bdaf07000e0d6f300684d3ed38c8919/modules/gtdbtk/classifywf/main.nf#L66) module and its corresponding [test script](https://github.com/nf-core/modules/blob/79d38a306bdaf07000e0d6f300684d3ed38c8919/tests/modules/gtdbtk/classifywf/main.nf#L20) for an example of how to use this feature for module development.
+
+## Module test data organisation
+
+Files SHOULD be organised based on the [existing structure](/docs/tutorials/tests_and_test_data/test_data#field-specific-guidance).
+
+For bioinformatics pipelines, files are typically organised by discipline, organism, platform, or format.
+
+## Relatedness of module test data
+
+Downstream or related test data files SHOULD be named based on the upstream file name.
+
+For example, if `genome.fasta` is used as the upstream file, the output file should be named `genome.<new-extension>`.
+
+## Module test data documentation
+
+Test data files MUST have an entry in the nf-core/test-datasets repository README.
+
+
+
+================================================
+FILE: sites/docs/src/content/docs/specifications/test-data/overview.md
+================================================
+---
+title: Test Data
+subtitle: Specifications for managing test data in nf-core
+weight: 1
+parentWeight: 40
+---
+
+Test data is essential for automated testing and continuous integration of nf-core components and pipelines.
+These specifications define standards for organizing, documenting, and managing test datasets to ensure reproducible testing across the nf-core ecosystem.
+
+All test data used by nf-core components and pipelines is centrally stored in the [nf-core/test-datasets](https://github.com/nf-core/test-datasets) repository.
+This centralized approach ensures test data remains accessible, properly licensed, and efficiently reused across multiple projects.
+
+While these specifications are mandatory for test data contributed to nf-core repositories, they represent proven best practices for managing test data in any Nextflow workflow development project.
+
+## Test data specifications
+
+The following specifications define standards for managing test data in nf-core:
+
+- **[General](/docs/specifications/test-data/general):** Guidelines for test data replication, file size limits, licensing requirements, and documentation standards to ensure test data is accessible and properly managed.
+- **[Modules](/docs/specifications/test-data/modules):** Module-specific guidelines for reusing existing test data, handling large datasets with stub runs, proper organization structure in test-datasets repository, and naming conventions for test files.
+
+
