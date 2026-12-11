@@ -11,6 +11,10 @@ pipeline_info/*.{html,json,txt,yml}
 # VEGAS2 p-values are simulation-based (vegas2v2 sets no seed): path checked, content not
 vegas2/*.vegas2.out
 vegas2_output_converter/*.genes.out
+# ... and they are part of the report bundle (gene scores, min_p / n_nominal per run);
+# every tool's scores are still checked through its own .genes.out
+report_data/gene_scores.parquet
+report_data/runs.parquet
 # Not reproducible byte-for-byte: creation timestamp / pickled sets (order follows the
 # per-process string hash seed); the content is checked through snp2gene_merge/*.annot
 report_data/meta.json
