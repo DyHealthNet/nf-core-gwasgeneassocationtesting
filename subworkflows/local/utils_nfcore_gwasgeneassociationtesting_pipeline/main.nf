@@ -86,7 +86,8 @@ workflow PIPELINE_INITIALISATION {
         show_hidden,
         before_text,
         after_text,
-        command
+        command,
+        null        // cli_typecast: null keeps the nf-schema default
     )
 
     //
