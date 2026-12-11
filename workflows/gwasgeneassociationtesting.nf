@@ -4,8 +4,8 @@
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 */
 
-include { PARSE_SAMPLESHEET           } from '../subworkflows/local/parse_samplesheet/main'
-include { maId; idHash; idTool        } from '../subworkflows/local/parse_samplesheet/main'
+include { PARSE_SAMPLESHEET           } from '../subworkflows/local/utils_nfcore_gwasgeneassociationtesting_pipeline'
+include { maId; idHash; idTool        } from '../subworkflows/local/utils_nfcore_gwasgeneassociationtesting_pipeline'
 include { SNP2GENE                    } from '../subworkflows/local/snp2gene/main'
 include { MAGMA_PASCALX_BASELINE_GWAS_CONVERTER } from '../modules/local/magma_pascalx_baseline_gwas_converter/main'
 include { RUN_MAGMA                   } from '../subworkflows/local/run_magma/main'
@@ -60,7 +60,8 @@ workflow GWASGENEASSOCIATIONTESTING {
     def bfile_trio  = needs_bfile ? bfileTrio(params.bfile_dir) : []
 
     // =========================================================================
-    // 1. SAMPLESHEET -> ANALYSES (subworkflows/local/parse_samplesheet)
+    // 1. SAMPLESHEET -> ANALYSES (PARSE_SAMPLESHEET in
+    //    subworkflows/local/utils_nfcore_gwasgeneassociationtesting_pipeline)
     //    Ids are hashes of all settings of a step (sigId), so equal ids = shared
     //    step; rows with several GWAS files are scored per GWAS and combined by
     //    GENE_META

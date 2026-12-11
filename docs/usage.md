@@ -142,7 +142,7 @@ Why the check exists: on 2026-11-11, single-GWAS rows carried the file list of t
 
 Every step gets an id `<step>_<12 hex digits>` (`pos_`, `eqtl_`, `hic_`, `tom_`, `tommap_`, `merge_`, `magma_`, `ma_`; the scoring tools replace `magma_` by their prefix). Equal id = equal step, computed once and reused by `-resume`.
 
-The hex digits are the start of the MD5 of the step's **signature**: every setting by name, empty ones written as `<none>`, input files by their full path (`sigOf()` / `sigId()` in `subworkflows/local/parse_samplesheet/main.nf`). Examples:
+The hex digits are the start of the MD5 of the step's **signature**: every setting by name, empty ones written as `<none>`, input files by their full path (`sigOf()` / `sigId()` in `subworkflows/local/utils_nfcore_gwasgeneassociationtesting_pipeline/main.nf`). Examples:
 
 | Id | Signature |
 |---|---|
