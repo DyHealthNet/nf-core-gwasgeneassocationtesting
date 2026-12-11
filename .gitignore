@@ -30,10 +30,7 @@ bin/sets.txt
 results_*/
 nextflow_run_*.log
 magma.log
-test_results/*
-!test_results/*.sbatch.sh
-!test_results/nocopyoffload/
-test_results/nocopyoffload/*.so
+test_results/
 
 # Large local input data (lives under /nfs/data, not in git)
 geneInput_variancetop*.txt
