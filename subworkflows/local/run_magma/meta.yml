@@ -1,0 +1,46 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/nf-core/modules/master/subworkflows/yaml-schema.json
+name: "run_magma"
+description: |
+  Score genes with MAGMA (SNP-wise mean model) on the pipeline's merged SNP-to-gene mapping.
+  Every samplesheet row is scored with the SNP p-values of its GWAS. The resulting .genes.out
+  is the reference format the other gene-scoring methods are converted to.
+keywords:
+  - gwas
+  - gene-based test
+  - magma
+  - gene scoring
+components:
+  - magma
+input:
+  - ch_mapping_input:
+      description: |
+        Merged SNP-to-gene mapping, one per samplesheet row (all mapping strategies).
+        meta must contain id and gwas_key.
+        Structure: [ val(meta), path(annot) ]
+      pattern: "*.annot"
+  - ch_pval:
+      description: |
+        SNP p-values (SNP = reference panel id), one per GWAS, from MAGMA_PASCALX_BASELINE_GWAS_CONVERTER.
+        Joined to the rows by meta.phenocode == gwas_key.
+        Structure: [ val(meta), path(pval) ]
+      pattern: "*.pval"
+  - bfile_trio:
+      type: list
+      description: |
+        PLINK reference panel used for the LD.
+        Structure: [ path(bed), path(bim), path(fam) ]
+output:
+  - genes_out:
+      description: |
+        MAGMA gene results, one per samplesheet row.
+        Structure: [ val(meta), path(genes_out) ]
+      pattern: "*.genes.out"
+  - versions:
+      description: |
+        File containing software versions.
+        Structure: [ path(versions.yml) ]
+      pattern: "versions.yml"
+authors:
+  - "@JannikGeissner"
+maintainers:
+  - "@JannikGeissner"

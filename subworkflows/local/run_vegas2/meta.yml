@@ -1,0 +1,63 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/nf-core/modules/master/subworkflows/yaml-schema.json
+name: "run_vegas2"
+description: |
+  Score genes with VEGAS2 (vegas2v2). Converts each raw GWAS to a SNP p-value list, builds the
+  gene list from the GTF and a reduced reference panel, runs vegas2v2 and converts its output to a
+  .genes.out (MAGMA layout). VEGAS2 builds its own gene windows, so only window-only samplesheet
+  rows (no eQTL, Hi-C or TOM mapping) are scored, with window = pos_window_up.
+keywords:
+  - gwas
+  - gene-based test
+  - vegas2
+  - gene scoring
+components:
+  - vegas2/gwas/converter
+  - vegas2/mapping/converter
+  - vegas2
+  - vegas2/output/converter
+input:
+  - ch_rows:
+      description: |
+        One meta map per samplesheet row (all mapping strategies; the subworkflow keeps the
+        window-only rows). meta must contain id (magma_<hash>, renamed to vegas2_<hash>), gwas_key,
+        eqtl_id, hic_id, tom_id, pos_up and, if set, score_genes_file.
+        Structure: val(meta)
+  - ch_gwas_raw:
+      description: |
+        Raw GWAS summary statistics, one per GWAS. Joined to the rows by meta.phenocode == gwas_key.
+        Structure: [ val(meta), path(gwas) ]
+  - bim_file:
+      type: file
+      description: |
+        Reference .bim used to match the GWAS SNPs to reference panel ids.
+      pattern: "*.bim"
+  - bfile_trio:
+      type: list
+      description: |
+        PLINK reference panel, reduced per row to the SNPs of its GWAS.
+        Structure: [ path(bed), path(bim), path(fam) ]
+  - gtf_file:
+      type: file
+      description: |
+        Gene annotation GTF the VEGAS2 gene list is built from.
+      pattern: "*.{gtf,gtf.gz}"
+output:
+  - results:
+      description: |
+        Original vegas2v2 output, one per scored row.
+        Structure: [ val(meta), path(results) ]
+      pattern: "*.vegas2.out"
+  - genes_out:
+      description: |
+        VEGAS2 gene results in MAGMA layout, one per scored row.
+        Structure: [ val(meta), path(genes_out) ]
+      pattern: "*.genes.out"
+  - versions:
+      description: |
+        File containing software versions.
+        Structure: [ path(versions.yml) ]
+      pattern: "versions.yml"
+authors:
+  - "@JannikGeissner"
+maintainers:
+  - "@JannikGeissner"

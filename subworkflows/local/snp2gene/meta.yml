@@ -1,0 +1,94 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/nf-core/modules/master/subworkflows/yaml-schema.json
+name: "snp2gene"
+description: |
+  Map SNPs to genes with up to four strategies and merge them per samplesheet row: positional
+  (gene window), eQTL, Hi-C chromatin contacts and TOM co-expression (nMAGMA). Every mapping step
+  is deduplicated by its id (a hash of its settings), so rows sharing a setting share the task;
+  ids starting with SKIP mark a strategy a row does not use. Writes a manifest (id -> settings)
+  per step and returns one merged .annot (MAGMA layout) per mapping.
+keywords:
+  - gwas
+  - snp-to-gene mapping
+  - eqtl
+  - hi-c
+  - co-expression
+components:
+  - snp2gene/positional
+  - snp2gene/eqtl
+  - snp2gene/hic
+  - snp2gene/tom/network
+  - snp2gene/tom
+  - snp2gene/merge
+input:
+  - ch_pos_params:
+      description: |
+        One entry per positional setting (id SKIP_POS: not used).
+        Structure: val(meta) with meta = [ id, up, down ]
+  - ch_eqtl_params:
+      description: |
+        One entry per eQTL setting (id SKIP_EQTL: not used).
+        Structure: [ val(meta), path(eqtl) ] with meta = [ id, tissue, pval, tss ]
+  - ch_hic_params:
+      description: |
+        One entry per Hi-C setting (id SKIP_HIC: not used).
+        Structure: [ val(meta), path(hic) ] with meta = [ id, hic, dist, score, up, down, res, anchor ]
+      pattern: "*.{bedpe,bedpe.gz,cool,mcool}"
+  - ch_tom_params:
+      description: |
+        One entry per TOM network: an expression matrix the network is computed from, or a given
+        gene-pair list (given = true, tom_pairs_file). id SKIP_TOM: not used.
+        Structure: [ val(meta), path(expression_or_pairs) ] with meta = [ id, expr, threshold, beta, given ]
+  - ch_tom_map_params:
+      description: |
+        One entry per TOM x eQTL combination (id SKIP_TOM: not used).
+        Structure: val(meta) with meta = [ id, tom_id, eqtl_id ]
+  - ch_merge_params:
+      description: |
+        One entry per mapping (samplesheet row settings): the ids of its four strategies and the
+        row's optional gene list.
+        Structure: val(meta) with meta = [ mapping_id, pos_id, eqtl_id, hic_id, tommap_id, score_genes_file ]
+  - bim_file:
+      type: file
+      description: |
+        --bim_file. SNP ids and positions of the reference panel the mappings use.
+      pattern: "*.bim"
+  - gtf_file:
+      type: file
+      description: |
+        --gtf_file. Gene annotation.
+      pattern: "*.{gtf,gtf.gz}"
+  - gtex_lookup:
+      type: file
+      description: |
+        GTEx v8 variant lookup table (hg38 -> hg19) for GTEx v8 eQTL files; [] when not given.
+output:
+  - annot:
+      description: |
+        Merged SNP-to-gene mapping in MAGMA .annot layout, one per mapping.
+        Structure: [ val(meta), path(annot) ]
+      pattern: "*.annot"
+  - merge_manifest:
+      description: |
+        Manifest of the merged mappings: mapping id -> ids of its four strategies and gene list.
+        Structure: path(merged_mappings_manifest.csv)
+      pattern: "merged_mappings_manifest.csv"
+  - source_pkls:
+      description: |
+        Results of the single mapping strategies (positional, eQTL, Hi-C, TOM), used for the SNP
+        lists in the report.
+        Structure: [ val(meta), path(pkl) ]
+      pattern: "*.pkl"
+  - hic_regions:
+      description: |
+        Hi-C regions each gene is linked to (gene_id, chrom, start, end), for the report's track plot.
+        Structure: [ val(meta), path(regions) ]
+      pattern: "*.regions.tsv"
+  - versions:
+      description: |
+        File containing software versions.
+        Structure: [ path(versions.yml) ]
+      pattern: "versions.yml"
+authors:
+  - "@JannikGeissner"
+maintainers:
+  - "@JannikGeissner"

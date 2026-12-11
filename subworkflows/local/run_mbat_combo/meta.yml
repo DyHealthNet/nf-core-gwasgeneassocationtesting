@@ -1,0 +1,66 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/nf-core/modules/master/subworkflows/yaml-schema.json
+name: "run_mbat_combo"
+description: |
+  Score genes with mBAT-combo, fastBAT and mBAT on the pipeline's merged SNP-to-gene mapping.
+  Converts each raw GWAS to a GCTA COJO .ma file (one per GWAS x sample size), computes all three
+  tests per samplesheet row from one LD matrix, and writes a .genes.out (MAGMA layout) for each test
+  selected with --run_mbat_combo, --run_fastbat and --run_mbat.
+keywords:
+  - gwas
+  - gene-based test
+  - mbat-combo
+  - fastbat
+  - gene scoring
+components:
+  - mbat/combo/gwas/converter
+  - mbat/combo
+  - mbat/combo/output/converter
+input:
+  - ch_mapping_input:
+      description: |
+        Merged SNP-to-gene mapping, one per samplesheet row. meta must contain id (magma_<hash>,
+        renamed to mbat_combo_<hash>), gwas_key, num_samples and ma_id (id of the .ma of the row's
+        GWAS x sample size, from maId()).
+        Structure: [ val(meta), path(annot) ]
+      pattern: "*.annot"
+  - ch_gwas_raw:
+      description: |
+        Raw GWAS summary statistics, one per GWAS (the .ma needs effect allele, other allele,
+        beta or OR, SE and p). Joined to the rows by meta.phenocode == gwas_key.
+        Structure: [ val(meta), path(gwas) ]
+  - bfile_trio:
+      type: list
+      description: |
+        PLINK reference panel used for the LD; its .bim also provides the SNP ids for the .ma.
+        Structure: [ path(bed), path(bim), path(fam) ]
+  - gene_annotation:
+      description: |
+        Gene annotation table (value channel).
+        Structure: [ path(gene_annotation.tsv) ]
+      pattern: "*.tsv"
+output:
+  - genes_out:
+      description: |
+        Gene results in MAGMA layout, one per row and selected test (id prefix mbat_combo_,
+        fastbat_ or mbat_).
+        Structure: [ val(meta), path(genes_out) ]
+      pattern: "*.genes.out"
+  - assoc:
+      description: |
+        Original MBAT_COMBO output with the p-values of all three tests.
+        Structure: [ val(meta), path(assoc) ]
+      pattern: "*.gene.assoc.mbat"
+  - gene_status:
+      description: |
+        Genes that were skipped or failed, with the number of SNPs and the reason.
+        Structure: [ val(meta), path(gene_status) ]
+      pattern: "*.gene_status.tsv"
+  - versions:
+      description: |
+        File containing software versions.
+        Structure: [ path(versions.yml) ]
+      pattern: "versions.yml"
+authors:
+  - "@JannikGeissner"
+maintainers:
+  - "@JannikGeissner"

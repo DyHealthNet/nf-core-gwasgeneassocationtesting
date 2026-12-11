@@ -1,0 +1,67 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/nf-core/modules/master/subworkflows/yaml-schema.json
+name: "run_pascalx"
+description: |
+  Score genes with PascalX (chi2sum). Compiles the bundled PascalX, builds a PascalX reference
+  panel from the PLINK panel (or reuses one given with --pascalx_refpanel_dir) and scores the
+  genes. With --pascalx_mode mapping every samplesheet row is scored on its merged .annot (like
+  MAGMA, trans SNPs left out); with --pascalx_mode native only window-only rows are scored, with
+  PascalX's own gene window.
+keywords:
+  - gwas
+  - gene-based test
+  - pascalx
+  - gene scoring
+components:
+  - pascalx/compile
+  - pascalx/refpanel/converter
+  - pascalx
+input:
+  - ch_mapping_input:
+      description: |
+        Merged SNP-to-gene mapping, one per samplesheet row. meta must contain id (magma_<hash>,
+        renamed to pascalx_<hash>), gwas_key, eqtl_id, hic_id, pos_up and, if set, score_genes_file.
+        Structure: [ val(meta), path(annot) ]
+      pattern: "*.annot"
+  - ch_pval:
+      description: |
+        SNP p-values (SNP = reference panel id), one per GWAS, from MAGMA_PASCALX_BASELINE_GWAS_CONVERTER.
+        Joined to the rows by meta.phenocode == gwas_key.
+        Structure: [ val(meta), path(pval) ]
+      pattern: "*.pval"
+  - bfile_trio:
+      type: list
+      description: |
+        PLINK reference panel the PascalX reference panel is built from; empty ([]) when
+        --pascalx_refpanel_dir is given.
+        Structure: [ path(bed), path(bim), path(fam) ]
+  - bim_file:
+      type: file
+      description: |
+        --bim_file. SNP chromosomes for the trans-SNP count when there is no bfile_trio.
+      pattern: "*.bim"
+  - gene_annotation:
+      description: |
+        Gene annotation table from PASCALX_MBAT_COMBO_REPORT_MAPPING_CONVERTER (value channel).
+        Structure: [ path(gene_annotation.tsv) ]
+      pattern: "*.tsv"
+output:
+  - genes_out:
+      description: |
+        PascalX gene results in MAGMA layout, one per scored row.
+        Structure: [ val(meta), path(genes_out) ]
+      pattern: "*.genes.out"
+  - trans_snps:
+      description: |
+        SNPs of the mapping on another chromosome than their gene, left out of the PascalX score
+        (--pascalx_mode mapping).
+        Structure: [ val(meta), path(trans_snps) ]
+      pattern: "*.trans_snps.tsv"
+  - versions:
+      description: |
+        File containing software versions.
+        Structure: [ path(versions.yml) ]
+      pattern: "versions.yml"
+authors:
+  - "@JannikGeissner"
+maintainers:
+  - "@JannikGeissner"
